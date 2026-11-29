@@ -30,8 +30,9 @@ The design-pages check measures keyboard focus, event listeners and requests
 over ten dialog cycles. Keep the run credentials private. Stop the disposable
 instances with `make starter-smoke-down RUN_ID=<printed-id>`.
 
-Before tagging, verify the candidate through the test deployment's real HTTPS
-proxy with one active web process. Record its origin, commit, image digest,
+Before tagging, [deploy the starter with Dokploy Compose](examples/starter/README.md#deploy-the-source-starter-on-dokploy)
+and verify the candidate through its HTTPS proxy with one active web process.
+Record its origin, commit, image digest,
 trusted peer, session backend, consent, revocation and original-UUID lookup.
 After the tag resolves publicly, use `make release-readiness VERSION=v0.34.0`
 and `python3 scripts/starter-smoke/confirmed-https.py --published v0.34.0`.
