@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"net/netip"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -170,22 +169,28 @@ func (g *grantStore) lookup(token string) (readGrant, bool) {
 }
 
 func (g *grantStore) active(owner host.Actor) []string {
+	return connectionIDs(g.connectionDetails(owner))
+}
+
+func (g *grantStore) connectionDetails(owner host.Actor) []catalogConnection {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.prune(g.now())
-	codes := []string{}
+	connections := []catalogConnection{}
+	add := func(grant readGrant) {
+		if grant.owner == owner {
+			connections = append(connections, catalogConnection{ID: grant.code, Kind: "read", ExpiresAt: grant.expires})
+		}
+	}
 	for _, p := range g.devices {
-		if p.approved != nil && p.approved.owner == owner {
-			codes = append(codes, p.code)
+		if p.approved != nil {
+			add(*p.approved)
 		}
 	}
 	for _, grant := range g.tokens {
-		if grant.owner == owner {
-			codes = append(codes, grant.code)
-		}
+		add(grant)
 	}
-	slices.Sort(codes)
-	return codes
+	return sortedConnections(connections)
 }
 
 func (g *grantStore) revoke(code string, owner host.Actor) bool {

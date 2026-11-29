@@ -2,6 +2,20 @@
 
 This module is published as `github.com/assurrussa/goadmin`.
 
+## v0.34.0 design and MCP candidate
+
+Run `make publish-readiness VERSION=v0.34.0` on the committed candidate.
+Exercise the default and topbar packs with the real starter. Run
+`python3 scripts/starter-smoke/confirmed-https.py --candidate` with the
+default PostgreSQL session backend and with `--sessions redis`.
+
+Before tagging, verify the candidate through the test deployment's real HTTPS
+proxy with one active web process. Record its origin, commit, image digest,
+trusted peer, session backend, consent, revocation and original-UUID lookup.
+After the tag resolves publicly, use `make release-readiness VERSION=v0.34.0`
+and `python3 scripts/starter-smoke/confirmed-https.py --published v0.34.0`.
+The local proxy uses a private test CA and its results cover local deployment.
+
 ## v0.33.0 request review queues
 
 Run `make starter-smoke` on the release candidate. The Chromium scenarios

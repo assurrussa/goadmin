@@ -5,6 +5,7 @@ package crud
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/assurrussa/goadmin/host"
 	"github.com/assurrussa/goadmin/toolkit/datagrid"
@@ -152,10 +153,14 @@ func newModule[R, C, U any](d Definition[R, C, U], mode resourceMode, adapter *R
 	d = cloneDefinition(d)
 	f := feature[R, C, U]{d: d, mode: mode, adapter: adapter}
 	namespaces := []string{d.BasePath}
+	key := "crud." + d.Key
 	if adapter != nil {
+		if adapter.ExpectedOwnerModule != "" && adapter.ExpectedOwnerModule != key {
+			return host.Module{}, fmt.Errorf("crud: adapter expects owner %q, got %q", adapter.ExpectedOwnerModule, key)
+		}
 		namespaces = append(namespaces, adapter.BasePath)
 	}
-	return host.DefinedFeatureModule(host.ModuleDescriptor{Key: "crud." + d.Key, RouteNamespaces: namespaces}, f), nil
+	return host.DefinedFeatureModule(host.ModuleDescriptor{Key: key, RouteNamespaces: namespaces}, f), nil
 }
 
 type feature[R, C, U any] struct {

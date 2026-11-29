@@ -8,7 +8,7 @@ defineSlots<AdminShellSlots>()
   <div
     data-ui="admin-shell"
     data-part="sidebar"
-    class="min-h-screen bg-background text-text-primary"
+    class="goadmin-canvas min-h-screen text-text-primary"
   >
     <aside
       id="admin-sidebar"

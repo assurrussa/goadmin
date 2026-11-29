@@ -4,20 +4,27 @@
     data-ui="datagrid"
     data-part="header"
     tabindex="-1"
-    class="flex flex-col gap-4 px-0 py-4 xl:flex-row xl:items-start xl:justify-between"
+    class="min-w-0 space-y-4 py-2"
   >
-    <div>
-      <h1 class="text-2xl font-semibold tracking-tight text-text-primary">
-        {{ (props.meta?.title ? t(props.meta.title) : '') || t('Данные') }}
-      </h1>
-      <p v-if="props.meta?.description" class="mt-1 text-sm text-text-secondary">
-        {{ props.meta?.description }}
-      </p>
+    <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="text-2xl font-semibold tracking-tight text-text-primary">
+          {{ (props.meta?.title ? t(props.meta.title) : '') || t('Данные') }}
+        </h1>
+        <p v-if="description || props.meta?.description" class="mt-1 text-sm text-text-secondary">
+          {{ t(description || props.meta?.description || '') }}
+        </p>
+      </div>
+      <!-- Кнопка создания -->
+      <AppButton v-if="config.behaviour?.creatable" @click="$emit('create')" size="sm">
+        <Plus class="-ml-1 mr-2 h-4 w-4" />
+        {{ t(config.ui?.createButtonText || 'Создать') }}
+      </AppButton>
     </div>
 
     <div
       ref="toolbar"
-      class="flex min-w-0 flex-col gap-3 empty:hidden sm:flex-row sm:flex-wrap sm:items-center"
+      class="flex min-w-0 flex-col gap-3 border-t border-border-secondary pt-4 empty:hidden sm:flex-row sm:flex-wrap sm:items-center"
     >
       <!-- Поиск -->
       <div v-if="searchable" class="relative">
@@ -38,11 +45,7 @@
 
       <!-- Дополнительные действия -->
       <div
-        v-if="
-          config.behaviour?.refreshable ||
-          config.behaviour?.exportable ||
-          config.behaviour?.creatable
-        "
+        v-if="config.behaviour?.refreshable || config.behaviour?.exportable"
         class="flex flex-wrap items-center gap-2"
       >
         <!-- Кнопка обновления -->
@@ -67,12 +70,6 @@
           <Download class="-ml-1 mr-2 h-4 w-4" />
           {{ t('Экспорт') }}
         </AppButton>
-
-        <!-- Кнопка создания -->
-        <AppButton v-if="config.behaviour?.creatable" @click="$emit('create')" size="sm">
-          <Plus class="-ml-1 mr-2 h-4 w-4" />
-          {{ t(config.ui?.createButtonText || 'Создать') }}
-        </AppButton>
       </div>
     </div>
   </div>
@@ -89,6 +86,7 @@ import AppInput from '@/components/ui/AppInput.vue'
 
 // Props interface
 interface Props {
+  description?: string
   meta: Meta | null
   config: Config
   searchQuery: string

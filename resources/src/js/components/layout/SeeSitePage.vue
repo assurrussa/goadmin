@@ -1,9 +1,5 @@
 <template>
-  <a
-    :href="props.href"
-    target="_blank"
-    class="text-primary hover:text-primary-dark my-5 inline-block"
-  >
+  <a :href="props.href" target="_blank" class="goadmin-link my-5 inline-block">
     {{ props.text }}
   </a>
 </template>

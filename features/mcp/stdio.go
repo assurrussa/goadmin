@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -15,19 +14,10 @@ import (
 // The admin origin supplies tool metadata. Device secrets and grants remain
 // in local process memory, and credentials are never included in MCP results.
 func RunStdio(ctx context.Context, origin, resourcePath string) error {
-	gateway, err := newGateway(origin, resourcePath)
-	if err != nil {
-		return err
-	}
-	var d description
-	status, err := gateway.post(ctx, "describe", "", struct{}{}, &d)
-	if err != nil || status != http.StatusOK {
-		return errors.New("mcp: could not read the configured resource description")
-	}
-	if err := d.validate(); err != nil {
-		return errors.New("mcp: incompatible resource description")
-	}
-	server := sdk.NewServer(&sdk.Implementation{Name: d.Name, Version: "1.0.0"}, &sdk.ServerOptions{Instructions: d.Description})
+	return RunStdioWithConfig(ctx, StdioConfig{Origin: origin, ResourcePaths: []string{resourcePath}})
+}
+
+func addResourceTools(server *sdk.Server, gateway *gateway, d description) {
 	if d.Action != nil {
 		addActionTools(server, gateway, d)
 	}
@@ -53,7 +43,6 @@ func RunStdio(ctx context.Context, origin, resourcePath string) error {
 				return readDetail(ctx, gateway, in, id, detail.Fields)
 			})
 	}
-	return server.Run(ctx, &sdk.StdioTransport{})
 }
 
 type toolProblem struct {
@@ -68,12 +57,12 @@ func addReadTool(
 	input, output *jsonschema.Schema, valid func(map[string]json.RawMessage) bool,
 	read func(context.Context, map[string]json.RawMessage) (any, *toolProblem),
 ) {
-	addAdminTool(server, name, description, input, output, true, valid, read)
+	addAdminTool(server, name, description, input, output, toolRecovery{readTool: name}, valid, read)
 }
 
 func addAdminTool(
 	server *sdk.Server, name, description string,
-	input, output *jsonschema.Schema, readOnly bool, valid func(map[string]json.RawMessage) bool,
+	input, output *jsonschema.Schema, recovery toolRecovery, valid func(map[string]json.RawMessage) bool,
 	call func(context.Context, map[string]json.RawMessage) (any, *toolProblem),
 ) {
 	problemSchema := objectSchema()
@@ -85,9 +74,13 @@ func addAdminTool(
 	} {
 		addParameter(problemSchema, parameter)
 	}
+	output.Properties[routingKey] = routingSchema()
+	problemSchema.Properties[routingKey] = routingSchema()
 	server.AddTool(&sdk.Tool{
 		Name: name, Description: description, InputSchema: input,
-		Annotations:  &sdk.ToolAnnotations{ReadOnlyHint: readOnly, OpenWorldHint: new(false)},
+		Annotations: &sdk.ToolAnnotations{
+			ReadOnlyHint: recovery.readTool != "" || name == recovery.statusTool, OpenWorldHint: new(false),
+		},
 		OutputSchema: &jsonschema.Schema{Type: "object", AnyOf: []*jsonschema.Schema{output, problemSchema}},
 	}, func(ctx context.Context, request *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		raw := request.Params.Arguments
@@ -97,16 +90,31 @@ func addAdminTool(
 		var in map[string]json.RawMessage
 		if len(raw) > maxRequestSize || !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) ||
 			json.Unmarshal(raw, &in) != nil || !valid(in) {
-			return result(nil, &toolProblem{Error: problemInvalidInput, Message: "Check the declared tool parameters."})
+			problem := &toolProblem{Error: problemInvalidInput, Message: "Check the declared tool parameters."}
+			return result(nil, problem, recovery.steps(nil, nil, problem))
 		}
 		value, problem := call(ctx, in)
-		return result(value, problem)
+		return result(value, problem, recovery.steps(in, value, problem))
 	})
 }
 
-func result(value any, problem *toolProblem) (*sdk.CallToolResult, error) {
-	if problem != nil {
-		value = problem
+func result(value any, problem *toolProblem, meta routingMetadata) (*sdk.CallToolResult, error) {
+	switch v := value.(type) {
+	case map[string]any:
+		v[routingKey] = meta
+	case searchOutput:
+		value = struct {
+			searchOutput
+			Routing routingMetadata `json:"$goadmin"`
+		}{v, meta}
+	default:
+		if problem == nil {
+			return nil, errors.New("mcp: unexpected tool result")
+		}
+		value = struct {
+			*toolProblem
+			Routing routingMetadata `json:"$goadmin"`
+		}{problem, meta}
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
@@ -234,7 +242,7 @@ func objectSchema() *jsonschema.Schema {
 
 func scalarSchema(kind Kind, description string) *jsonschema.Schema {
 	if kind == PositiveID {
-		return &jsonschema.Schema{Type: "string", Pattern: "^[1-9][0-9]{0,18}$", Description: description}
+		return &jsonschema.Schema{Type: string(Text), Pattern: "^[1-9][0-9]{0,18}$", Description: description}
 	}
 	return &jsonschema.Schema{Type: string(kind), Description: description}
 }

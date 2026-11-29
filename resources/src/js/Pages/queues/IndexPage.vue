@@ -34,9 +34,7 @@
           <div class="px-4 py-3 rounded-lg bg-card border border-border-secondary">
             <p class="text-xs text-text-tertiary">{{ t('В очереди') }}</p>
             <p class="text-2xl font-semibold text-text-primary">{{ counters.jobs }}</p>
-            <Link class="text-sm text-primary hover:text-primary-dark" href="/queues/jobs">{{
-              t('Смотреть')
-            }}</Link>
+            <Link class="text-sm goadmin-link" href="/queues/jobs">{{ t('Смотреть') }}</Link>
           </div>
           <div class="px-4 py-3 rounded-lg bg-error/5 border border-error/20">
             <p class="text-xs text-error">{{ t('С ошибкой') }}</p>

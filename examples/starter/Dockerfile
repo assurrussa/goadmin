@@ -13,7 +13,7 @@ COPY infrastructure/core/middlewares/browser-recovery.go /src/infrastructure/cor
 COPY infrastructure/core/middlewares/browser-recovery.css /src/infrastructure/core/middlewares/
 ARG VITE_ADMIN_EXTENSION_MANIFESTS=""
 ENV VITE_ADMIN_EXTENSION_MANIFESTS=$VITE_ADMIN_EXTENSION_MANIFESTS
-RUN npm run test:manifest && npm run test:unit && npm run type-check && npm run build-only
+RUN npm run test:manifest && node scripts/materialize-admin-extensions.cjs && npm run test:unit && npm run type-check && npm run build-only
 
 FROM golang:1.27.3-alpine AS build
 RUN apk add --no-cache git

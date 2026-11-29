@@ -7,13 +7,13 @@
     :use-history="false"
   />
 
-  <div class="max-w-4xl mx-auto space-y-8">
+  <div class="goadmin-record space-y-6">
     <Card class="overflow-hidden">
       <div class="px-6 py-8 sm:px-8">
         <div class="flex flex-col sm:flex-row sm:items-center gap-6">
           <div class="flex-shrink-0">
             <div
-              class="h-24 w-24 bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center shadow-lg"
+              class="h-24 w-24 bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center"
             >
               <span class="text-3xl font-bold text-primary-contrast">{{ userInitials }}</span>
             </div>

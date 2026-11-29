@@ -331,6 +331,34 @@
     color: inherit;
   }
 
+  :where(:root) {
+    --goadmin-link-color: var(
+      --goadmin-brand-link-color,
+      var(--goadmin-project-link-color, var(--color-primary))
+    );
+    --goadmin-canvas-bg: var(
+      --goadmin-brand-canvas-bg,
+      var(--goadmin-project-canvas-bg, var(--color-background))
+    );
+    --goadmin-canvas-image: var(
+      --goadmin-brand-canvas-image,
+      var(--goadmin-project-canvas-image, var(--goadmin-default-canvas-image, none))
+    );
+  }
+  :root:has([data-ui='auth-shell']) {
+    --goadmin-default-canvas-image: var(--goadmin-brand-auth-image, none);
+  }
+  a[href]:not([class]),
+  .goadmin-link {
+    color: var(--goadmin-link-color);
+    text-underline-offset: 0.2em;
+  }
+  a[href]:not([class]):hover,
+  .goadmin-link:not(:disabled):not([aria-disabled='true']):hover {
+    color: var(--goadmin-link-hover-color, var(--goadmin-link-color));
+    text-decoration: underline;
+  }
+
   button,
   input[type='button'],
   input[type='submit'],
@@ -704,8 +732,23 @@
 [data-ui='admin-header'] {
   background-image: var(--goadmin-brand-surface-image, none);
 }
-[data-ui='auth-shell'] {
-  background-image: var(--goadmin-brand-auth-image, none);
-  background-size: 100% 28rem;
-  background-repeat: no-repeat;
+@layer components {
+  .goadmin-canvas,
+  [data-ui='auth-shell'] {
+    background-color: var(--goadmin-canvas-bg);
+    background-image: var(--goadmin-canvas-image);
+    background-repeat: no-repeat;
+  }
+  .goadmin-record {
+    width: 100%;
+    max-width: var(--goadmin-record-max-width, 52rem);
+  }
+  .goadmin-record-footer {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    border-top: 1px solid var(--color-border-primary);
+    background-color: var(--color-surface);
+    padding-block: 0.875rem;
+  }
 }

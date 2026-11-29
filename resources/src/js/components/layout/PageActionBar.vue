@@ -6,12 +6,12 @@
       <ArrowLeft class="h-4 w-4" />
       {{ backText }}
     </BackPage>
-    <a v-if="siteHref" :href="siteHref" target="_blank" rel="noreferrer" class="inline-flex">
-      <AppButton variant="secondary" size="sm" class="gap-2">
+    <AppButton v-if="siteHref" as-child variant="secondary" size="sm" class="gap-2">
+      <a :href="siteHref" target="_blank" rel="noreferrer">
         <ArrowUpRight class="h-4 w-4" />
         {{ siteText }}
-      </AppButton>
-    </a>
+      </a>
+    </AppButton>
     <div v-if="siteHref" class="hidden h-5 w-px bg-border-primary/70 sm:block" aria-hidden="true" />
     <span
       v-if="label"

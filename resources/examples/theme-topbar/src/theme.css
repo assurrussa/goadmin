@@ -16,6 +16,7 @@
     --primary: 174 78% 26%;
     --primary-foreground: 0 0% 100%;
     --ring: 174 78% 26%;
+    --goadmin-project-canvas-bg: #f3f7f6;
     --goadmin-control-radius: 4px;
     --goadmin-control-radius-xs: 4px;
     --goadmin-card-radius: 8px;
@@ -26,6 +27,7 @@
 
   html[data-admin-theme='example.topbar'].dark,
   html[data-admin-theme='example.topbar'][data-theme-mode='dark'] {
+    --goadmin-project-canvas-bg: #182120;
     --primary-l: 70%;
     --color-primary: hsl(174 66% 70%);
     --color-primary-light: hsl(174 66% 78%);

@@ -45,17 +45,21 @@ func run() error {
 			continue
 		}
 		switch key {
-		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", unpublishModuleKey:
+		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", "products-mcp", "requests-mcp", "mcp-connections", unpublishModuleKey:
 			selected[key] = true
 		default:
 			return fmt.Errorf("unknown admin module %q", key)
 		}
 	}
-	if selected["product-events-mcp"] && !selected["product-events"] {
-		return errors.New("product-events-mcp requires explicit product-events module")
-	}
-	if selected[unpublishModuleKey] && !selected["products"] {
-		return errors.New("product-unpublish-mcp requires explicit products module")
+	for _, dependency := range [][2]string{
+		{"product-events-mcp", "product-events"},
+		{unpublishModuleKey, "products"},
+		{"products-mcp", "products"},
+		{"requests-mcp", "requests"},
+	} {
+		if selected[dependency[0]] && !selected[dependency[1]] {
+			return fmt.Errorf("%s requires explicit %s module", dependency[0], dependency[1])
+		}
 	}
 	baseURL, err := required("ADMIN_URL")
 	if err != nil {
@@ -66,16 +70,27 @@ func run() error {
 		return errors.New("ADMIN_URL must be an absolute http(s) URL")
 	}
 	trustedProxyValue := ""
-	if selected["product-events-mcp"] || selected[unpublishModuleKey] {
+	if selected["product-events-mcp"] || selected[unpublishModuleKey] || selected["products-mcp"] || selected["requests-mcp"] {
 		trustedProxyValue = os.Getenv("MCP_PAIRING_TRUSTED_PROXY_IP")
 	}
 	trustedProxy, err := mcp.ParseTrustedProxy(trustedProxyValue)
 	if err != nil {
 		return fmt.Errorf("MCP_PAIRING_TRUSTED_PROXY_IP: %w", err)
 	}
+	agentConfig := mcp.Config{Origin: baseURL, TrustedProxy: trustedProxy}
+	if selected["mcp-connections"] {
+		agentConfig.Catalog, err = mcp.NewCatalog(baseURL)
+		if err != nil {
+			return err
+		}
+	}
 	var agentAdapter *crud.ReadOnlyAdapter
 	if selected["product-events-mcp"] {
-		adapter, err := mcp.Adapter(mcp.Config{Origin: baseURL, TrustedProxy: trustedProxy}, productEventsResource())
+		adapterConfig := agentConfig
+		if adapterConfig.Catalog != nil {
+			adapterConfig.CatalogOwnerModule = "crud.product-events"
+		}
+		adapter, err := mcp.Adapter(adapterConfig, productEventsResource())
 		if err != nil {
 			return err
 		}
@@ -236,8 +251,22 @@ func run() error {
 			}
 			modules = append(modules, products)
 		}
+		if selected["products-mcp"] {
+			read, moduleErr := mcp.Module(agentConfig, productsResource(), productsReader(productRepo{starterDB}))
+			if moduleErr != nil {
+				return moduleErr
+			}
+			modules = append(modules, read)
+		}
+		if selected["requests-mcp"] {
+			read, moduleErr := mcp.Module(agentConfig, requestsResource(), requestsReader(requestRepo{starterDB}))
+			if moduleErr != nil {
+				return moduleErr
+			}
+			modules = append(modules, read)
+		}
 		if selected[unpublishModuleKey] {
-			unpublish, moduleErr := productUnpublishModule(parsedURL, trustedProxy, selected["product-events"])
+			unpublish, moduleErr := productUnpublishModule(agentConfig, selected["product-events"])
 			if moduleErr != nil {
 				return moduleErr
 			}
@@ -250,6 +279,13 @@ func run() error {
 			}
 			modules = append(modules, events)
 		}
+	}
+	if agentConfig.Catalog != nil {
+		catalogModule, moduleErr := agentConfig.Catalog.Module()
+		if moduleErr != nil {
+			return moduleErr
+		}
+		modules = append(modules, catalogModule)
 	}
 	modules = append(modules, starterDashboardModules()...)
 	var runtime *host.Runtime

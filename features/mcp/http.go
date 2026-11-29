@@ -34,6 +34,7 @@ const (
 	propDescription      = "description"
 	problemExpired       = "authorization_expired"
 	problemDenied        = "denied"
+	problemNotFound      = "not_found"
 	problemInvalidInput  = "invalid_input"
 )
 
@@ -101,8 +102,12 @@ func (h *resourceHandler) deviceOnly(c fiber.Ctx) error {
 }
 
 func readAgentJSON(c fiber.Ctx, dest any) bool {
+	return readJSONObject(c, dest, maxRequestSize)
+}
+
+func readJSONObject(c fiber.Ctx, dest any, maxBytes int) bool {
 	media, _, _ := mime.ParseMediaType(c.Get("Content-Type"))
-	if media != "application/json" || len(c.Body()) > maxRequestSize || !bytes.HasPrefix(bytes.TrimSpace(c.Body()), []byte("{")) {
+	if media != "application/json" || len(c.Body()) > maxBytes || !bytes.HasPrefix(bytes.TrimSpace(c.Body()), []byte("{")) {
 		return false
 	}
 	d := json.NewDecoder(bytes.NewReader(c.Body()))
@@ -190,7 +195,7 @@ func agentFailure(c fiber.Ctx, err error) error {
 	case errors.Is(err, host.ErrReadSessionDenied), errors.Is(err, crud.ErrDenied):
 		return agentJSON(c, 403, problemDenied)
 	case errors.Is(err, crud.ErrNotFound):
-		return agentJSON(c, 404, "not_found")
+		return agentJSON(c, 404, problemNotFound)
 	case errors.Is(err, crud.ErrInvalidQuery), errors.As(err, &fields):
 		return agentJSON(c, 422, "invalid_request")
 	default:
@@ -378,7 +383,7 @@ func (h *resourceHandler) approve(c fiber.Ctx) error {
 
 func (h *resourceHandler) decisionResult(c fiber.Ctx, actor host.Actor, updated bool) error {
 	if !updated {
-		return agentJSON(c, 404, "not_found")
+		return agentJSON(c, 404, problemNotFound)
 	}
 	return c.JSON(fiber.Map{propGrants: h.grants.active(actor)})
 }

@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"net/http"
 	"net/netip"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -164,36 +163,47 @@ func (p *actionPairings) bound(id string) (actionGrant, bool) {
 }
 
 func (p *actionPairings) connections(browser string) []string {
+	return connectionIDs(p.connectionDetails(browser))
+}
+
+func (p *actionPairings) connectionDetails(browser string) []catalogConnection {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.prune(p.now())
-	ids := make([]string, 0)
-	for _, pair := range p.pending {
-		if pair.grant.browser == browser {
-			ids = append(ids, pair.grant.id)
+	connections := []catalogConnection{}
+	add := func(grant actionGrant) {
+		if grant.browser == browser && grant.id != "" {
+			connections = append(connections, catalogConnection{ID: grant.id, Kind: "confirmed", ExpiresAt: grant.deadline})
 		}
+	}
+	for _, pair := range p.pending {
+		add(pair.grant)
 	}
 	for _, grant := range p.active {
-		if grant.browser == browser {
-			ids = append(ids, grant.id)
-		}
+		add(grant)
 	}
-	slices.Sort(ids)
-	return ids
+	return sortedConnections(connections)
 }
 
 // An empty id closes all connections for a browser. A nonempty id is private
 // connection metadata, never accepted as a device secret or an access token.
 func (p *actionPairings) revoke(browser, id string) []actionGrant {
+	retired, _ := p.revokeConnection(browser, id)
+	return retired
+}
+
+func (p *actionPairings) revokeConnection(browser, id string) ([]actionGrant, bool) {
 	if browser == "" {
-		return nil
+		return nil, false
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.prune(p.now())
+	found := false
 	for key, pair := range p.pending {
 		if pair.grant.browser == browser && (id == "" || pair.grant.id == id) {
 			delete(p.pending, key)
+			found = true
 		}
 	}
 	for key, grant := range p.active {
@@ -209,7 +219,7 @@ func (p *actionPairings) revoke(browser, id string) []actionGrant {
 			retired = append(retired, grant)
 		}
 	}
-	return retired
+	return retired, found || len(retired) != 0
 }
 
 func (p *actionPairings) cleared(grants []actionGrant) {

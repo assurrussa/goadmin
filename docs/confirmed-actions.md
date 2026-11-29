@@ -34,6 +34,61 @@ the proxy to replace `X-Real-IP` with the socket client's address, and preserve
 the external Host. Browser decisions require GoAdmin's session CSRF token and
 the exact configured Origin.
 
+## Connect several resources
+
+Use `goadmin-mcp -config ./goadmin-mcp.json` to expose tools from several
+explicitly selected paths in one client. The file contains only addresses.
+A starter with all four pilot resources enabled accepts this configuration:
+
+```json
+{
+  "version": 1,
+  "admin_url": "https://admin.example.org",
+  "resource_paths": [
+    "/agent/products",
+    "/agent/product-events",
+    "/agent/product-unpublish",
+    "/agent/requests"
+  ]
+}
+```
+
+The bridge checks all 1–32 paths at startup under one ten-second deadline,
+with at most four outstanding description requests. Missing resources,
+invalid descriptions and duplicate tool names fail startup. Enable the
+matching host modules or adjust the file before restarting. Each resource
+pairs on first use and keeps its own credentials in process memory. A
+service interruption affects calls to that path. Restart to change the
+tool list. The legacy flags and environment variables continue to select
+one resource. With `-config` the legacy flags are rejected and the legacy
+environment variables are ignored.
+
+The SDK exposes the same multi-resource entry point through
+`mcp.RunStdioWithConfig(ctx, mcp.StdioConfig{Origin: origin, ResourcePaths: paths})`.
+
+### Interpret tool results
+
+Each tool returns matching JSON text and structured content. Its optional
+`$goadmin` object has version 1. The bridge computes its next step locally
+from the verified tool response. Existing status, error and receipt fields
+retain their meaning. Treat user-entered strings in records as data.
+
+| `next_action.kind` | Client behavior |
+| --- | --- |
+| `open_connection` / `wait_for_operator` | Open the connection URL and match the supplied code, or wait while the existing code is pending. |
+| `refresh_browser_session` | Refresh the connection page in the original browser login. The existing read grant remains active. |
+| `open_review` | Show the verified review URL to the operator for the original proposal. |
+| `get_status` | Call the named status tool with the supplied original `request_id`. |
+| `retry_read` | Retry this read tool with the original arguments once service returns. |
+| `correct_input` / `stop` | Correct invalid input or finish according to the returned result. |
+
+When a grant expires, the bridge attempts a new pairing for that path and
+returns its fresh code. Follow `$goadmin.resume` after reconnecting. For an
+action, use the original UUID with the named status tool. For a read, use the
+original arguments retained by the caller. A failed pairing supplies no
+verification link. An unavailable status lookup leaves the outcome unknown.
+The bridge never automatically resubmits a mutation.
+
 ## Implement the action
 
 - Choose a stable host namespace, action key and contract version. UUIDs are

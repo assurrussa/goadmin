@@ -182,6 +182,14 @@ transition and audit. All three CRUD declarations can derive ordered columns
 from readable fields using `ListColumns`. The optional starter `requests` module
 demonstrates the workflow. See [operator decisions](crud.md#review-records-created-by-the-application).
 
+A stdio client may select 1–32 explicit resource paths on one origin via its
+version 1 config. Each path owns its grant. The optional `mcp.Catalog` binds
+declarations to the running handlers for one runtime and serves
+`/agent-connections`. Read connections belong to the actor; confirmed
+connections belong to the originating native login. Keep one active web
+process. The starter demonstrates Products, its journal and unpublish action,
+and the independent Requests queue. See [confirmed actions](confirmed-actions.md).
+
 The optional public `features/mcp` module registers explicitly selected read
 operations. Its shared stdio client discovers the declared tools and projections
 at the configured resource path. AuthHub-capable resources opt in separately.
@@ -339,7 +347,9 @@ Admin/auth headers cycle System/Light/Dark with one button, retaining live OS
 updates while System is selected. Settings have a grouped
 sidebar and mobile section selector, retaining existing section hash URLs.
 
-Core branding adds installation-wide name, accent and light/dark PNG logos.
+Core branding adds installation-wide name, accent, light/dark link colors,
+canvas backgrounds and PNG logos. Missing link/canvas groups in a PUT preserve
+the stored values. A full reset returns both modes to inherited project values.
 An optional second HEX stop creates a fixed 135-degree sRGB gradient. Both stops
 are one draft value during conflict resolution and short-lived branding recovery.
 Primary fills and navigation highlights use image tokens; text, borders and focus

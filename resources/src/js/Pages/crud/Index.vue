@@ -101,15 +101,13 @@ async function action(key: string, row: Record<string, unknown>) {
     ref="actionDialog"
     :resource="resource"
   />
-  <p v-if="resource.description" class="mb-4 text-sm text-text-secondary">
-    {{ t(resource.description) }}
-  </p>
   <p v-if="error" role="alert" class="mb-4 text-error">{{ t(error) }}</p>
   <div :inert="mutating || undefined" :aria-busy="mutating">
     <DataGrid
       ref="grid"
       navigation-mode="inertia"
       :api-url="resource.basePath"
+      :description="resource.description"
       :initial-data="data"
       :resolve-row-action-href="rowActionHref"
       @action-create="create"

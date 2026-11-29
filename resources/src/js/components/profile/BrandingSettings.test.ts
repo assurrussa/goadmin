@@ -163,7 +163,7 @@ it('retains conflicting draft and merges untouched fresh fields before explicit 
   fetch.mockResolvedValueOnce(result(brand('Draft', '#113355', 6)))
   click(root, 'Применить')
   await flush()
-  expect(JSON.parse(fetch.mock.calls[3]![1].body)).toMatchObject({
+  expect(JSON.parse(fetch.mock.calls.at(-1)![1].body)).toMatchObject({
     version: 5,
     name: 'Draft',
     accentColor: '#113355',
@@ -906,5 +906,38 @@ it('retains a temporarily empty gradient field for correction and serializes Sol
   expect(JSON.parse(fetch.mock.calls[1]![1].body)).toMatchObject({
     accentColor: '#2563eb',
     accentColorEnd: '',
+  })
+})
+
+it('publishes complete per-mode groups only after Apply, keeps the other link mode and reports a conflict', async () => {
+  const root = await mount()
+  const link = root.querySelector<HTMLInputElement>('[data-part="link-color"]')!
+  link.value = '#314780'
+  link.dispatchEvent(new Event('input'))
+  const mode = root.querySelector<HTMLSelectElement>('[data-part="canvas-mode"]')!
+  mode.value = 'solid'
+  mode.dispatchEvent(new Event('change'))
+  await flush()
+  const panels = root.querySelectorAll<HTMLElement>('[data-part="branding-preview"] > div')
+  expect(panels[0]!.style.getPropertyValue('--goadmin-brand-link-color')).toBe('#314780')
+  expect(panels[1]!.style.getPropertyValue('--goadmin-brand-link-color')).toBe('initial')
+  expect(document.documentElement.style.getPropertyValue('--goadmin-brand-link-color')).toBe('')
+  fetch.mockResolvedValueOnce(result({}, 409))
+  fetch.mockResolvedValueOnce(
+    result({
+      ...brand('Other', '#334455', 3),
+      payload: { name: 'Other', linkColor: { light: '#809090', dark: '#aabbcc' } },
+    }),
+  )
+  click(root, 'Применить')
+  await flush()
+  expect(root.textContent).toContain('Сохранённые настройки')
+  expect(link.value).toBe('#314780')
+  expect(JSON.parse(fetch.mock.calls[1]![1].body)).toMatchObject({
+    linkColor: { light: '#314780', dark: '' },
+    canvasBackground: {
+      light: { mode: 'solid', colorEnd: '' },
+      dark: { mode: 'inherit', color: '', colorEnd: '' },
+    },
   })
 })

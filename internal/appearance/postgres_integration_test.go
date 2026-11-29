@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -91,10 +92,12 @@ func TestPostgresAppearanceCASAuditRollbackAndReplicaConvergence(t *testing.T) {
 	}
 	lightA, darkA := logo(color.RGBA{R: 220, A: 255}), logo(color.RGBA{B: 220, A: 255})
 	lightB, darkB := logo(color.RGBA{G: 220, A: 255}), logo(color.RGBA{R: 100, G: 100, A: 255})
+	colors := json.RawMessage(`{"light":"#aAbBcC","dark":""}`)
+	canvas := json.RawMessage(`{"light":{"mode":"solid","color":"#ddeeff","colorEnd":""},"dark":{"mode":"inherit","color":"","colorEnd":""}}`)
 	endA, endB := "#112233", "#445566"
 	requests := []appearance.SaveBrandingRequest{
-		{Name: "  First  ", AccentColor: "#aabbcc", AccentColorEnd: &endA, LogoLight: &lightA, LogoDark: &darkA},
-		{Name: "  Second  ", AccentColor: "#ddeeff", AccentColorEnd: &endB, LogoLight: &lightB, LogoDark: &darkB},
+		{LinkColor: colors, CanvasBackground: canvas, Name: "  First  ", AccentColor: "#aabbcc", AccentColorEnd: &endA, LogoLight: &lightA, LogoDark: &darkA},
+		{LinkColor: colors, CanvasBackground: canvas, Name: "  Second  ", AccentColor: "#ddeeff", AccentColorEnd: &endB, LogoLight: &lightB, LogoDark: &darkB},
 	}
 	type result struct {
 		index int
@@ -133,7 +136,9 @@ func TestPostgresAppearanceCASAuditRollbackAndReplicaConvergence(t *testing.T) {
 		require.Equal(t, 2, cfg.Height)
 	}
 	expected := appearance.Snapshot{
-		Version: 1, Name: []string{"First", "Second"}[winner.index],
+		LinkColor:        appearance.ThemePair[string]{Light: "#AABBCC"},
+		CanvasBackground: appearance.ThemePair[appearance.Canvas]{Light: appearance.Canvas{Mode: "solid", Color: "#DDEEFF"}, Dark: appearance.Canvas{Mode: "inherit"}},
+		Version:          1, Name: []string{"First", "Second"}[winner.index],
 		AccentColor:    []string{"#AABBCC", "#DDEEFF"}[winner.index],
 		AccentColorEnd: []string{endA, endB}[winner.index],
 		LogoLight:      string(expectedLight), LogoDark: string(expectedDark),
@@ -186,4 +191,13 @@ func TestPostgresAppearanceCASAuditRollbackAndReplicaConvergence(t *testing.T) {
 	require.EqualValues(t, 1, count)
 	_, err = s.SaveBranding(ctx, owner, appearance.SaveBrandingRequest{Version: 0, Name: "Stale"})
 	require.ErrorIs(t, err, adminpreferences.ErrConflict)
+	// v0.33.0 writes precisely these columns, including on a legacy reset.
+	// A rollback followed by a new reader must still find the new values.
+	_, err = db.DB().Exec(ctx, "appearance.test.legacy_save", `UPDATE goadmin_branding SET version=version+1,name=$2,accent_color=$3,logo_light=$4,logo_dark=$5,accent_color_end=$6,updated_at=NOW() WHERE singleton=true AND version=$1`, expected.Version, "Legacy", "", []byte{}, []byte{}, "")
+	require.NoError(t, err)
+	legacy, err := store.Load(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "Legacy", legacy.Name)
+	require.Equal(t, expected.LinkColor, legacy.LinkColor)
+	require.Equal(t, expected.CanvasBackground, legacy.CanvasBackground)
 }

@@ -40,6 +40,7 @@ async function decide(decision: 'approve' | 'decline') {
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ decision }),
       redirect: 'error',
+      handlesTransportFailure: true,
     })
     if (!response.ok) throw new Error()
     const data = await response.json()
@@ -89,10 +90,17 @@ async function decide(decision: 'approve' | 'decline') {
         <dd>{{ value }}</dd>
       </div>
     </dl>
-    <a v-if="status === 'succeeded' && receiptLink" :href="receiptLink.href" class="underline">
+    <a
+      v-if="status === 'succeeded' && receiptLink"
+      :href="receiptLink.href"
+      class="goadmin-link underline"
+    >
       {{ t(receiptLink.label) }}
     </a>
-    <p v-if="notice" role="alert">{{ t(notice) }}</p>
+    <div v-if="notice" class="space-y-2">
+      <p role="alert">{{ t(notice) }}</p>
+      <a :href="path" class="goadmin-link underline">{{ t('Check result') }}</a>
+    </div>
     <p class="break-all text-sm text-text-secondary">UUID {{ requestID }}</p>
   </section>
 </template>

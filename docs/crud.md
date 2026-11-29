@@ -412,3 +412,24 @@ Use the public `features/mcp` package for a resource the host explicitly selects
 Build the standard client with `go build ./cmd/goadmin-mcp` at the release source. Configure the client with `-admin-url <admin-origin> -resource-path <configured-path>`. The program reads its tool descriptions from that resource. A first valid call requests a short-lived pairing code. The operator opens the verification URL, enters the code, and approves reading. Each subsequent operation checks the original login, role and current permission. A local logout, revoke or process restart closes access. Use one server instance for this in-memory grant store. Proxy and quota settings are described in the [starter guide](../examples/starter/README.md#connect-a-local-mcp-client-to-product-activity).
 
 Set `AllowExternalSessions` on individual resources that accept AuthHub consent. An external call requires the same login, canonical identity link and a fresh browser proof. The agent never renews that proof. If it expires, open the admin in the browser and retry after renewal. Consent can continue for the original 15-minute maximum. A central logout takes effect by the existing proof deadline, at most five minutes from issuance. A new login requires new consent.
+
+### Manage selected agent connections
+
+To expose an operator catalog, create one `mcp.NewCatalog(origin)` per host
+assembly. Pass it in `mcp.Config.Catalog` when constructing each selected
+`mcp.Module`, `mcp.ConfirmedModule` or `mcp.Adapter`. For a CRUD adapter also
+set `CatalogOwnerModule` to its actual owner, such as `crud.product-events`.
+After constructing those modules, call `catalog.Module()` and include its
+result in `host.New`. It depends on their owner modules and validates their
+runtime bindings. Create a fresh catalog when retrying a failed assembly.
+
+An authenticated operator can open **Agent connections** at
+`/agent-connections`, select up to 32 available paths and download
+`goadmin-mcp.json`. Run `goadmin-mcp -config ./goadmin-mcp.json`. The file
+uses the catalog's configured origin. Each resource requires its own pairing.
+Read connections follow each resource's external-login policy. Confirmed
+actions require a native login. After a permission change the operator can
+still close an existing read connection. An action connection can be closed
+from its originating native login.
+
+Omit the catalog for hosts that only need individual connection pages.

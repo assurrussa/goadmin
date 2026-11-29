@@ -93,10 +93,15 @@ func (h *actionHandler) checkGrant(ctx context.Context, g actionGrant) error {
 }
 
 func (h *actionHandler) revoke(ctx context.Context, browser, id string) error {
+	_, err := h.revokeConnection(ctx, browser, id)
+	return err
+}
+
+func (h *actionHandler) revokeConnection(ctx context.Context, browser, id string) (bool, error) {
 	_, release := h.fences.acquire(browser)
-	retired := h.grants.revoke(browser, id)
+	retired, found := h.grants.revokeConnection(browser, id)
 	release()
-	return h.clearRetired(ctx, retired)
+	return found, h.clearRetired(ctx, retired)
 }
 
 func (h *actionHandler) clearRetired(ctx context.Context, retired []actionGrant) error {
@@ -288,7 +293,7 @@ func actionFailure(c fiber.Ctx, err error) error {
 	case errors.Is(err, errActionInvalid), errors.Is(err, crud.ErrInvalidQuery):
 		return agentJSON(c, 422, "invalid_request")
 	case errors.Is(err, errActionNotFound), errors.Is(err, crud.ErrNotFound):
-		return agentJSON(c, 404, "not_found")
+		return agentJSON(c, 404, problemNotFound)
 	case errors.Is(err, errActionConflict), errors.Is(err, crud.ErrConflict):
 		return agentJSON(c, 409, "conflict")
 	case errors.Is(err, errActionUnknown):

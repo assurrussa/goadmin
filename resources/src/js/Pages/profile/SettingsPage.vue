@@ -37,7 +37,7 @@
             class="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-surface-variant"
             :class="
               section === item.key
-                ? 'goadmin-selection-fill bg-primary/10 text-primary'
+                ? 'goadmin-selection-fill bg-primary/10 goadmin-link'
                 : 'text-text-secondary'
             "
             @click="section = item.key"
@@ -93,7 +93,7 @@
                       ? '/sso-link'
                       : '/sso?redirectback=%2Fauth%2Fprofile%2Fsettings'
                   "
-                  class="text-primary"
+                  class="goadmin-link"
                 >
                   {{ ssoAccount.pending ? 'Завершить привязку' : 'Привязать AuthHub' }}
                 </a>

@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net/netip"
-	"net/url"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -42,7 +40,7 @@ func normalizeWithdrawal(version string, in map[string]json.RawMessage) (json.Ra
 	return json.Marshal(input)
 }
 
-func productUnpublishModule(origin *url.URL, trustedProxy netip.Addr, showJournal bool) (host.Module, error) {
+func productUnpublishModule(cfg mcp.Config, showJournal bool) (host.Module, error) {
 	action := mcp.Action{
 		Namespace: "starter", Key: "product-unpublish", Version: "1", Path: unpublishAgentPath, Requires: []string{"crud.products"},
 		Title: "Снятие товара с публикации", Description: "Клиент сможет предлагать снятие ваших товаров с публикации. После подтверждения товар перейдёт в черновик, а причина останется в журнале.",
@@ -58,7 +56,7 @@ func productUnpublishModule(origin *url.URL, trustedProxy netip.Addr, showJourna
 			Permission: host.NewPermissionKey(productEventsPermission, "read"),
 		}
 	}
-	return mcp.ConfirmedModule(mcp.Config{Origin: origin.String(), TrustedProxy: trustedProxy}, action)
+	return mcp.ConfirmedModule(cfg, action)
 }
 
 func inspectWithdrawal(ctx context.Context, tx mcp.ActionTx, actor host.Actor, raw json.RawMessage, lock bool) (mcp.ActionSnapshot, error) {

@@ -134,7 +134,7 @@
                     :href="String(notification.payload?.url)"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="inline-flex items-center gap-1 text-sm text-primary hover:underline font-medium"
+                    class="inline-flex items-center gap-1 text-sm goadmin-link font-medium"
                   >
                     {{ notification.payload?.ctaText ?? t('Перейти') }}
                     <svg

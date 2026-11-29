@@ -73,11 +73,13 @@ def exercise(work, root, args):
     database = dict(POSTGRES_USER="fixture", POSTGRES_DB="fixture", POSTGRES_PASSWORD=secrets.token_hex(24))
     setup = secrets.token_hex(32)
     admin = dict(database, ADMIN_URL=origin, FIRST_ADMIN_SETUP_TOKEN=setup, CSRF_SECRET=secrets.token_hex(32),
-                 ADMIN_MODULES="access,users,products,product-events,product-unpublish-mcp", STARTER_MIGRATE="1",
+                 ADMIN_MODULES="access,users,products,requests,product-events,products-mcp,requests-mcp,product-events-mcp,product-unpublish-mcp,mcp-connections", STARTER_MIGRATE="1",
                  APP_ADMIN_CANONICAL_SESSION_BACKEND=args.sessions, REDIS_DSN="redis://redis:6379/0",
                  MCP_PAIRING_TRUSTED_PROXY_IP="${QA_EDGE_IP:-}", UPLOAD_ROOT="/tmp/uploads")
     for key in ("GOAUTH_SIGNING_KEY", "GOAUTH_TOKEN_KEY", "GOAUTH_ENVELOPE_KEY"):
         admin[key] = base64.b64encode(secrets.token_bytes(32)).decode()
+    # The operator browser fills this mounted file with its actual catalog download.
+    (work / "goadmin-mcp.json").touch()
     def mount(name):
         return f"{work / name}:/qa/{name}:ro"
     image = "postgres:17-alpine"
@@ -86,7 +88,7 @@ def exercise(work, root, args):
             "test": ["CMD", "pg_isready", "-U", "fixture", "-d", "fixture"], "interval": "2s", "retries": 30}},
         "edge": {"image": image, "entrypoint": ["/qa/edge", "-listen", f":{port}"],
                  "ports": [f"127.0.0.1:{port}:{port}"],
-                 "volumes": [mount(n) for n in ("edge", "leaf.pem", "leaf.key", "ca.pem", "goadmin-mcp")]},
+                 "volumes": [mount(n) for n in ("edge", "leaf.pem", "leaf.key", "ca.pem", "goadmin-mcp", "goadmin-mcp.json")]},
         "admin": {"image": image, "entrypoint": ["/qa/admin"], "volumes": [mount("admin")], "environment": admin,
                   "depends_on": {"postgres": {"condition": "service_healthy"}}}}
     if args.sessions == "redis":
@@ -101,10 +103,14 @@ def exercise(work, root, args):
         env = dict(os.environ, QA_EDGE_IP=ip, ADMIN_URL=origin, FIRST_ADMIN_SETUP_TOKEN=setup,
                    UNPUBLISH_QA_JOURNAL="1", UNPUBLISH_QA_PROFILE=str(work / "firefox"), UNPUBLISH_QA_COMPOSE=str(composefile),
                    NODE_EXTRA_CA_CERTS=str(work / "ca.pem"), UNPUBLISH_QA_PROJECT=project,
-                   UNPUBLISH_QA_CLI=str(work / "client"))
+                   UNPUBLISH_QA_CLI=str(work / "client"), MULTI_RESOURCE_QA_CLI=str(work / "multi-client"),
+                   MULTI_RESOURCE_QA_CONFIG=str(work / "goadmin-mcp.json"))
         (work / "client").write_text("#!/bin/sh\nexec docker exec -i -e SSL_CERT_FILE=/qa/ca.pem " +
                                      edge + ' /qa/goadmin-mcp -resource-path /agent/product-unpublish "$@"\n')
         (work / "client").chmod(0o700)
+        (work / "multi-client").write_text("#!/bin/sh\nexec docker exec -i -e SSL_CERT_FILE=/qa/ca.pem " +
+                                           edge + " /qa/goadmin-mcp -config /qa/goadmin-mcp.json\n")
+        (work / "multi-client").chmod(0o700)
         run(*compose, "up", "-d", "admin", env=env)
         tls = ssl.create_default_context(cafile=str(work / "ca.pem"))
         for _ in range(90):

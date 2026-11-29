@@ -44,11 +44,7 @@
       <div class="text-center space-y-2">
         <div>
           <span class="text-sm text-text-secondary"> {{ t('Вспомнили пароль?') }} </span>
-          <a
-            v-if="props.loginURL"
-            :href="props.loginURL"
-            class="text-sm text-primary hover:text-primary-dark"
-          >
+          <a v-if="props.loginURL" :href="props.loginURL" class="text-sm goadmin-link">
             {{ t('Войти') }}
           </a>
         </div>

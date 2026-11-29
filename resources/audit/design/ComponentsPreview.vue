@@ -1,6 +1,7 @@
 <template>
   <div class="space-y-6">
     <h1 class="text-2xl font-semibold text-text-primary">Компоненты и состояния</h1>
+    <a href="/__design/products" class="goadmin-link">Список товаров</a>
     <Card class="p-6 space-y-4">
       <h2 class="text-lg font-semibold">Вкладки</h2>
       <Tabs default-value="details">
@@ -22,6 +23,8 @@
         <AppStatus variant="info">Выполняется</AppStatus>
       </div>
       <div class="flex flex-wrap gap-2">
+        <a href="#design-name" class="goadmin-link">К полю имени</a>
+        <AppButton variant="link">Действие-ссылка</AppButton>
         <AppButton id="design-primary">Основное</AppButton>
         <AppButton id="design-success" variant="success">Успех</AppButton>
         <AppButton id="design-warning" variant="warning">Предупреждение</AppButton>

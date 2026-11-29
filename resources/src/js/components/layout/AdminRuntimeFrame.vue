@@ -30,9 +30,11 @@ const confirmation = provideConfirmation()
           : 'Не удалось сохранить настройки интерфейса.',
       )
     }}
-    <a href="/auth/profile/settings#interface" class="ml-2 underline underline-offset-2">{{
-      t('Проверить настройки')
-    }}</a>
+    <a
+      href="/auth/profile/settings#interface"
+      class="goadmin-link ml-2 underline underline-offset-2"
+      >{{ t('Проверить настройки') }}</a
+    >
   </div>
   <slot />
   <ConfirmationDialog :controller="confirmation" />

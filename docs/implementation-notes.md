@@ -1,5 +1,43 @@
 # Implementation Notes
 
+## Design and multi-resource MCP candidate
+
+The comparison starts at `cba6955` (v0.33.0). The first consumer runs one
+active web process. Restart ends device grants. After a new consent the same
+authorized operator can retrieve an existing terminal receipt by its original
+UUID. Confirmation of a pending action still belongs to the original native
+login. A distributed grant store would need atomic pairing-code consumption,
+shared expiry, revocation and in-flight fencing across replicas. Moving only
+browser sessions to Redis does not provide these guarantees.
+
+For a future replicated deployment, keep one shared authoritative expiry and
+revocation decision per origin, resource and grant. Bind it to the canonical
+login and authorization epoch. Recheck this fence before dispatch and again
+before committing a write. A revoked or expired epoch must defeat a concurrent
+confirm on another instance. If the grant store is unreachable, stop delegated
+work, preserve the proposal UUID and return an unavailable/unknown result;
+never infer business failure from a lookup timeout. The receipt stays in the
+host transaction with the business effect. Session affinity alone cannot
+provide these guarantees on restart or failover. Selecting a store or a remote
+transport is deferred until there is a consumer with a replica requirement.
+
+Products is the reference for the quiet Ocean presentation. Compare its list,
+detail, edit form and action dialog on the same fixtures before spreading the
+layout to other screens. Ordinary CRUD form recovery is a separate proposal.
+Track candidate, trusted-proxy staging and clean published-consumer acceptance
+against their exact revision separately.
+
+The v0.33.0 baseline used headless Chromium 155.0.8059.12, synthetic inventory,
+English, reduced motion and both starter packs. Ten warm repetitions per shell
+put the slowest observed dialog, form, input and theme interactions at 68, 97,
+34 and 65 ms. Flag candidate medians above 85, 114, 51 and 82 ms respectively
+(the observed maximum plus one 60 Hz frame, rounded up). Inspect the traces
+and repeat under the same load before attributing a regression. The default
+reference path requested 429279 gzip bytes of JS and 16504 of CSS. The topbar
+path requested 430329 and 16886 bytes respectively. Record each bundle delta
+alongside the interactions.
+
+
 ## Starter request decisions
 
 A shared pending request can move once to approved or rejected. Both commands

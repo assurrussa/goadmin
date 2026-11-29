@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { cpSync, mkdtempSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { firefox, expect } from 'playwright/test'
@@ -126,9 +126,9 @@ function input(product) {
 const propose = (cli, args, err) => tool(cli, 'propose_unpublish', args, err)
 const status = (cli, args, err) =>
   tool(cli, 'get_unpublish_request', { request_id: args.request_id }, err)
-async function pair(page, cli) {
+async function pair(page, cli, previous) {
   const key = { request_id: randomUUID() }
-  const instruction = await status(cli, key, 'authorization_required')
+  const instruction = previous ?? await status(cli, key, 'authorization_required')
   assert.equal(instruction.verification_url, origin + connectPath)
   await page.goto(instruction.verification_url)
   await page.locator('input[name="code"]').fill(instruction.code)
@@ -176,6 +176,102 @@ async function checkActionAppearance(page, reviewURL) {
   }
   if (original) await page.setViewportSize(original)
   await page.emulateMedia({ colorScheme: null })
+}
+
+async function exportCatalog(page) {
+  await page.goto('/agent-connections')
+  const exportButton = page.getByRole('button', { name: /^(Export client configuration|Скачать конфигурацию клиента)$/ })
+  await expect(exportButton).toBeDisabled()
+  const selected = page.getByRole('checkbox')
+  await expect(selected).toHaveCount(4)
+  for (const box of await selected.all()) await box.click()
+  const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()])
+  assert.equal(download.suggestedFilename(), 'goadmin-mcp.json')
+  const raw = readFileSync(await download.path(), 'utf8')
+  const config = JSON.parse(raw)
+  assert.deepEqual(Object.keys(config).sort(), ['admin_url', 'resource_paths', 'version'])
+  assert.equal(config.version, 1)
+  assert.equal(config.admin_url, origin)
+  assert.deepEqual(config.resource_paths.toSorted(), [
+    '/agent/product-events', '/agent/product-unpublish', '/agent/products', '/agent/requests',
+  ])
+  writeFileSync(process.env.MULTI_RESOURCE_QA_CONFIG, raw)
+}
+
+async function multiResourceAcceptance(page, cli, owner) {
+  const names = async () => (await cli.listTools()).tools.map((entry) => entry.name).sort()
+  const tools = ['get_product', 'get_product_event', 'get_request', 'get_unpublish_request',
+    'propose_unpublish', 'search_product_events', 'search_products', 'search_requests']
+  assert.deepEqual(await names(), tools)
+  async function consent(name, args, path) {
+    const start = await tool(cli, name, args, 'authorization_required')
+    assert.equal(start.$goadmin.next_action.kind, 'open_connection')
+    assert.equal(start.verification_url, origin + path + '/connect')
+    await page.goto(start.verification_url)
+    await page.locator('input[name="code"]').fill(start.code)
+    await submit(page, path + '/connect', page.getByRole('button', { name: /^(Allow reading|Разрешить чтение)$/ }))
+  }
+
+  const product = seed(owner)
+  const query = { query: 'MCP fixture', status: 'published' }
+  await consent('search_products', query, '/agent/products')
+  const found = await tool(cli, 'search_products', query)
+  assert.ok(found.rows.some(row => row.id === product))
+  const item = await tool(cli, 'get_product', { product_id: product })
+  assert.deepEqual(Object.keys(item).filter(key => key !== '$goadmin').sort(), ['category', 'id', 'name', 'status', 'stock'])
+  await consent('search_requests', {}, '/agent/requests')
+  const requests = await tool(cli, 'search_requests', {})
+  assert.ok(requests.rows.length > 0)
+  assert.ok(requests.rows.every(row => !Object.hasOwn(row, 'reason')))
+  const request = await tool(cli, 'get_request', { request_id: requests.rows[0].id })
+  assert.equal(request.reason, null)
+
+  await pair(page, cli)
+  const args = input(product)
+  const pending = await propose(cli, args)
+  assert.equal(pending.$goadmin.next_action.kind, 'open_review')
+  await page.goto(pending.review_url)
+  let decisions = 0
+  await page.route(pending.review_url, async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    decisions++
+    const reply = await route.fetch()
+    assert.equal(reply.status(), 200)
+    // The server has committed. Drop its reply before the browser sees it.
+    await route.abort('failed')
+  })
+  await page.getByRole('button', { name: approve, exact: true }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  const lookup = page.getByRole('link', { name: /^(Check result|Проверить результат)$/ })
+  await expect(lookup).toHaveAttribute('href', new URL(pending.review_url).pathname)
+  await lookup.click()
+  await expect(page.getByRole('button', { name: approve, exact: true })).toHaveCount(0)
+  await page.unroute(pending.review_url)
+  assert.equal(decisions, 1)
+  const terminal = await status(cli, args)
+  assert.equal(terminal.status, 'succeeded')
+  assert.equal(terminal.$goadmin.next_action.kind, 'stop')
+  assert.deepEqual(await propose(cli, args), terminal)
+  const eventsArgs = { product_id: product, action: 'unpublish' }
+  await consent('search_product_events', eventsArgs, '/agent/product-events')
+  const journal = await tool(cli, 'search_product_events', eventsArgs)
+  assert.equal(journal.total, 1)
+  assert.equal(journal.rows[0].id, terminal.event_id)
+  assert.equal((await tool(cli, 'get_product_event', { event_id: terminal.event_id })).reason, args.reason)
+  assert.equal(sql(`SELECT status||':'||revision FROM starter_products WHERE id=${product}`), 'draft:2')
+  assert.equal(sql(`SELECT count(*) FROM admin_confirmed_actions WHERE request_id='${args.request_id}'`), '1')
+  assert.equal(sql(`SELECT count(*) FROM starter_product_events WHERE action='unpublish' AND product_id='${product}'`), '1')
+  await page.goto('/agent-connections')
+  const requestsCard = page.locator('section').filter({ has: page.getByRole('link', { name: /^(Open connection|Открыть подключение)$/ }).and(page.locator('a[href="/agent/requests/connect"]')) })
+  const revoke = requestsCard.getByRole('button', { name: /^(Revoke|Отозвать)$/ })
+  await expect(revoke).toHaveCount(1)
+  await revoke.click()
+  await expect(revoke).toHaveCount(0)
+  const closed = await tool(cli, 'search_requests', {}, 'authorization_expired')
+  assert.equal(closed.$goadmin.next_action.kind, 'open_connection')
+  assert.equal((await tool(cli, 'get_product', { product_id: product })).status, 'draft')
+  assert.deepEqual(await names(), tools)
+  console.log('PASS Products, confirmed unpublish, immutable receipt and journal, independent Requests')
 }
 
 async function restrictedOperator(owner) {
@@ -286,6 +382,14 @@ try {
   assert.deepEqual(await propose(first, args), receipt)
   console.log('PASS browser approval, isolated login, unchanged proposal, single event and replay')
 
+  if (process.env.MULTI_RESOURCE_QA_CLI) {
+    stage = 'one client, four independent resources'
+    await exportCatalog(page)
+    const multi = await connectStdio(process.env.MULTI_RESOURCE_QA_CLI, origin)
+    clients.push(multi)
+    await multiResourceAcceptance(page, multi, owner)
+  }
+
   stage = 'status while the database is unavailable'
   compose('pause', 'postgres')
   try {
@@ -382,9 +486,10 @@ try {
       AND request_id='${ended.request_id}' AND binding_id IS NULL AND normalized_input IS NULL AND review_fields IS NULL`),
     'expired',
   )
-  await status(first, ended, 'authorization_expired')
+  const expired = await status(first, ended, 'authorization_expired')
+  assert.equal(expired.$goadmin.resume.request_id, ended.request_id)
   await login(page)
-  await pair(page, first)
+  await pair(page, first, expired)
   assert.equal((await status(first, ended)).status, 'expired')
   await page.goto(open.review_url)
   await expect(page.getByRole('button', { name: approve, exact: true })).toHaveCount(0)

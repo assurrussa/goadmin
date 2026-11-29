@@ -57,6 +57,9 @@ const pageModules = {
   'auth/LoginPage': '/src/js/Pages/auth/LoginPage.vue',
   ...(!baseline
     ? {
+        'crud/Index': '/src/js/Pages/crud/Index.vue',
+        'crud/Show': '/src/js/Pages/crud/Show.vue',
+        'crud/Form': '/src/js/Pages/crud/Form.vue',
         'auth/MFAPage': '/src/js/Pages/auth/MFAPage.vue',
         'auth/ForgotPasswordPage': '/src/js/Pages/auth/ForgotPasswordPage.vue',
         'auth/ResetPasswordPage': '/src/js/Pages/auth/ResetPasswordPage.vue',
@@ -205,6 +208,11 @@ const server = await createServer({
             )
           }
           res.setHeader('Cache-Control', 'no-store')
+          if (baseline && (pathname === '/__design/products' || pathname.startsWith('/__design/products/'))) {
+            res.statusCode = 404
+            res.end('Fixture unavailable for baseline source')
+            return
+          }
           if (pathname === '/auth/profile/appearance') return json(res, makePage('/auth/profile/settings').props.appearance)
           if (pathname === '/auth/branding') return json(res, { version: 0, payload: makePage('/auth/profile/settings').props.branding })
           if (pathname === '/public/favicon.ico' || pathname === '/favicon.ico') {

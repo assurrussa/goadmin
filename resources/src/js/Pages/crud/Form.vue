@@ -447,7 +447,8 @@ onUnmounted(() => {
     :submit-disabled="mode === 'update' && submitDisabled"
     @submit="submit"
   >
-    <p v-if="resource.description" class="mb-4 text-sm text-text-secondary">
+    <h1 class="text-2xl font-semibold tracking-tight">{{ t(resource.title) }}</h1>
+    <p v-if="resource.description" class="text-sm text-text-secondary">
       {{ t(resource.description) }}
     </p>
     <template

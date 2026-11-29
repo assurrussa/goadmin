@@ -3,6 +3,7 @@
     <DataGridHeader
       ref="header"
       :meta="metaInfo"
+      :description="description"
       :config="headerConfig"
       :search-query="searchQuery"
       :export-disabled="loading || !!loadError"
@@ -133,6 +134,7 @@ import DataGridPagination from './DataGridPagination.vue'
 
 // Props interface
 interface Props {
+  description?: string
   apiUrl: string
   initialData?: ApiResponse | null
   syncWithUrl?: boolean

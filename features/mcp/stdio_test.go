@@ -47,7 +47,7 @@ func TestStdioResource(t *testing.T) { //nolint:gocognit,gocyclo // One subproce
 		case testResourcePath + "/pair":
 			pairCalls.Add(1)
 			_ = json.NewEncoder(w).Encode(gatewayPairing{
-				Code: "ABCDE-FGHIJ", DeviceSecret: secret,
+				Code: testPairingCode, DeviceSecret: secret,
 				VerificationURL: "http://" + r.Host + testResourcePath + "/connect", ExpiresIn: 300,
 			})
 		case testResourcePath + "/token":
@@ -97,6 +97,7 @@ func TestStdioResource(t *testing.T) { //nolint:gocognit,gocyclo // One subproce
 				_ = json.NewEncoder(w).Encode(row)
 			default:
 				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, `{"error":"not_found"}`)
 			}
 		default:
 			t.Error("unexpected route")
@@ -149,7 +150,7 @@ func TestStdioResource(t *testing.T) { //nolint:gocognit,gocyclo // One subproce
 	}
 	const search, get = "search_readings", "get_reading"
 	query := map[string]any{testGroupParam: "9", "query": "reading"}
-	detail := func(id string) map[string]string { return map[string]string{"reading_id": id} }
+	detail := func(id string) map[string]string { return map[string]string{testReadingID: id} }
 	for _, invalid := range []map[string]any{
 		{testGroupParam: "9", "admin_id": 3},
 		{testGroupParam: "9", "page": 0},
@@ -167,7 +168,7 @@ func TestStdioResource(t *testing.T) { //nolint:gocognit,gocyclo // One subproce
 	}
 	need := call(search, query, "authorization_required")
 	pending := call(search, query, "authorization_pending")
-	if pairCalls.Load() != 1 || need["code"] != "ABCDE-FGHIJ" ||
+	if pairCalls.Load() != 1 || need["code"] != testPairingCode ||
 		need["verification_url"] != gateway.URL+testResourcePath+"/connect" || pending["code"] != need["code"] {
 		t.Fatal("connection instructions changed or a second pairing was created")
 	}
@@ -193,7 +194,7 @@ func TestStdioResource(t *testing.T) { //nolint:gocognit,gocyclo // One subproce
 	if r, ok := call(get, detail("13"), "")["notes"]; !ok || r != nil {
 		t.Fatal("missing historical null")
 	}
-	call(get, detail("404"), "not_found")
+	call(get, detail("404"), problemNotFound)
 	refresh.Store(true)
 	refreshProblem := call(get, detail("12"), "browser_refresh_required")
 	if refreshProblem["verification_url"] != gateway.URL+testResourcePath+"/connect" {
@@ -206,7 +207,8 @@ func TestStdioResource(t *testing.T) { //nolint:gocognit,gocyclo // One subproce
 	}
 	revoked.Store(true)
 	call(get, detail("12"), "authorization_expired")
-	call(get, detail("12"), "authorization_required")
+	approved.Store(false)
+	call(get, detail("12"), "authorization_pending")
 	if pairCalls.Load() != 2 {
 		t.Fatal("new pairing was not started after revocation")
 	}
@@ -259,6 +261,13 @@ func TestTerminalExchangeClearsPendingCode(t *testing.T) {
 	} {
 		t.Run(test.outcome, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if test.status == http.StatusGone && r.URL.Path == testResourcePath+"/pair" {
+					_ = json.NewEncoder(w).Encode(gatewayPairing{
+						Code: testPairingCode, DeviceSecret: "fresh",
+						VerificationURL: "http://" + r.Host + testResourcePath + "/connect", ExpiresIn: 60,
+					})
+					return
+				}
 				if r.URL.Path != testResourcePath+"/token" {
 					t.Error("unexpected request")
 				}
@@ -272,14 +281,19 @@ func TestTerminalExchangeClearsPendingCode(t *testing.T) {
 			gateway.pending = gatewayPairing{Code: "123456", DeviceSecret: "proof"}
 			gateway.validUntil = time.Now().Add(time.Minute)
 			token, problem := gateway.credential(t.Context())
-			if token != "" || gateway.pending != (gatewayPairing{}) || problem == nil || problem.Error != test.outcome {
+			if token != "" || gateway.pending.DeviceSecret == "proof" || problem == nil || problem.Error != test.outcome {
 				t.Fatal("terminal authorization attempt did not reset pairing")
+			}
+			if test.status == http.StatusGone && (problem.Code != testPairingCode || gateway.pending.DeviceSecret != "fresh") {
+				t.Fatal("expired pairing needs a new code")
 			}
 		})
 	}
 }
 
 const (
+	testPairingCode  = "ABCDE-FGHIJ"
+	testReadingID    = "reading_id"
 	testResourcePath = "/agent/readings"
 	testGroupField   = "groupId"
 	testGroupParam   = "group"
@@ -304,7 +318,7 @@ func testResource() Resource {
 		},
 		Detail: &Detail{
 			ToolName: "get_reading", Description: "Read one reading.",
-			ID:     Parameter{Name: "reading_id", Kind: PositiveID, Required: true, Description: "Reading ID from search_readings."},
+			ID:     Parameter{Name: testReadingID, Kind: PositiveID, Required: true, Description: "Reading ID from search_readings."},
 			Fields: append(slices.Clone(fields), Field{Key: "notes", Kind: Text, Description: "Optional notes.", Nullable: true}),
 		},
 	}

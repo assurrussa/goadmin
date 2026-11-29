@@ -12,6 +12,8 @@ import (
 type ReadOnlyAdapter struct {
 	BasePath string
 	Build    func(*host.App, ReadOnlyReader) (*host.Extension, error)
+	// ExpectedOwnerModule optionally pins this adapter to one CRUD module key.
+	ExpectedOwnerModule string
 }
 
 // ReadOnlyReader applies the resource's current permission, scoped repository,

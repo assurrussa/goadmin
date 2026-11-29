@@ -42,7 +42,7 @@
         </h2>
         <ul class="space-y-2">
           <li v-for="item in section.links" :key="item.href">
-            <Link :href="item.href" class="text-primary hover:underline focus-visible:underline">{{
+            <Link :href="item.href" class="goadmin-link focus-visible:underline">{{
               t(item.name)
             }}</Link>
           </li>

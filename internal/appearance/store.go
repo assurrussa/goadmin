@@ -22,16 +22,20 @@ func (s *BrandStore) Version(ctx context.Context) (int64, error) {
 
 func (s *BrandStore) Load(ctx context.Context) (Snapshot, error) {
 	var row struct {
-		Version   int64  `db:"version"`
-		Name      string `db:"name"`
-		Accent    string `db:"accent_color"`
-		AccentEnd string `db:"accent_color_end"`
-		Light     []byte `db:"logo_light"`
-		Dark      []byte `db:"logo_dark"`
+		LinkColor        ThemePair[string] `db:"link_color"`
+		CanvasBackground ThemePair[Canvas] `db:"canvas_background"`
+		Version          int64             `db:"version"`
+		Name             string            `db:"name"`
+		Accent           string            `db:"accent_color"`
+		AccentEnd        string            `db:"accent_color_end"`
+		Light            []byte            `db:"logo_light"`
+		Dark             []byte            `db:"logo_dark"`
 	}
 	err := admintx.Wrap(s.db).ScanOne(ctx, "branding.load", &row,
-		`SELECT version,name,accent_color,accent_color_end,logo_light,logo_dark FROM goadmin_branding WHERE singleton=true`)
+		`SELECT version,name,accent_color,accent_color_end,link_color,canvas_background,logo_light,logo_dark
+FROM goadmin_branding WHERE singleton=true`)
 	return Snapshot{
+		LinkColor: row.LinkColor, CanvasBackground: row.CanvasBackground,
 		Version: row.Version, Name: row.Name, AccentColor: row.Accent, AccentColorEnd: row.AccentEnd,
 		LogoLight: string(row.Light), LogoDark: string(row.Dark),
 	}, err
@@ -41,9 +45,10 @@ func (s *BrandStore) Save(ctx context.Context, version int64, next Snapshot) (in
 	var v int64
 	err := admintx.Wrap(s.db).ScanOne(ctx, "branding.save", &v,
 		`UPDATE goadmin_branding SET version=version+1,name=$2,accent_color=$3,logo_light=$4,logo_dark=$5,
-accent_color_end=$6,updated_at=NOW()
+accent_color_end=$6,link_color=$7,canvas_background=$8,updated_at=NOW()
 WHERE singleton=true AND version=$1 RETURNING version`,
-		version, next.Name, next.AccentColor, []byte(next.LogoLight), []byte(next.LogoDark), next.AccentColorEnd)
+		version, next.Name, next.AccentColor, []byte(next.LogoLight), []byte(next.LogoDark), next.AccentColorEnd,
+		next.LinkColor, canvasDefaults(next.CanvasBackground))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, adminpreferences.ErrConflict
 	}

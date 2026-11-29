@@ -40,25 +40,26 @@ func addActionTools(server *sdk.Server, g *gateway, d description) {
 		}
 		addParameter(output, Parameter{Name: field.Key, Kind: kind, Description: field.Description})
 	}
-	add := func(name, help, route string, fields []Parameter, readOnly bool) {
+	add := func(name, help, route string, fields []Parameter) {
 		input := objectSchema()
 		addParameter(input, id)
 		for _, p := range fields {
 			addParameter(input, p)
 		}
-		addAdminTool(server, name, help, input, output, readOnly, func(in map[string]json.RawMessage) bool {
-			var rawID string
-			if json.Unmarshal(in[fieldRequestID], &rawID) != nil || !canonicalActionID(rawID) {
-				return false
-			}
-			return validActionParameters(fields, in, 1)
-		}, func(ctx context.Context, in map[string]json.RawMessage) (any, *toolProblem) {
-			return g.actionCall(ctx, route, in, a)
-		})
+		addAdminTool(server, name, help, input, output, toolRecovery{statusTool: a.Status},
+			func(in map[string]json.RawMessage) bool {
+				var rawID string
+				if json.Unmarshal(in[fieldRequestID], &rawID) != nil || !canonicalActionID(rawID) {
+					return false
+				}
+				return validActionParameters(fields, in, 1)
+			}, func(ctx context.Context, in map[string]json.RawMessage) (any, *toolProblem) {
+				return g.actionCall(ctx, route, in, a)
+			})
 	}
 	help := d.Description + " An operator confirms in the admin browser. Save the UUID before proposing."
-	add(a.Propose, help, "propose", a.Parameters, false)
-	add(a.Status, "Retrieve the original request using its UUID, including after a lost response.", fieldStatus, nil, true)
+	add(a.Propose, help, "propose", a.Parameters)
+	add(a.Status, "Retrieve the original request using its UUID, including after a lost response.", fieldStatus, nil)
 }
 
 func (g *gateway) actionCall(
@@ -76,16 +77,11 @@ func (g *gateway) actionCall(
 	switch status {
 	case http.StatusOK:
 	case http.StatusUnauthorized:
-		g.mu.Lock()
-		if g.token == token {
-			g.token = ""
-		}
-		g.mu.Unlock()
-		return nil, &toolProblem{Error: problemExpired, Message: "Pair again to check the original request."}
+		return nil, g.expiredCredential(ctx, token)
 	case http.StatusForbidden:
 		return nil, &toolProblem{Error: problemDenied, Message: "The operator lacks access to this action."}
 	case http.StatusNotFound:
-		return nil, &toolProblem{Error: "not_found", Message: "The request or eligible record was not found."}
+		return nil, &toolProblem{Error: problemNotFound, Message: "The request or eligible record was not found."}
 	case http.StatusConflict:
 		return nil, &toolProblem{Error: "conflict", Message: "This UUID belongs to another proposal."}
 	case http.StatusUnprocessableEntity, http.StatusBadRequest:
