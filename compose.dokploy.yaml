@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  admin:
+    build:
+      context: .
+      dockerfile: examples/starter/Dockerfile
+      args:
+        VITE_ADMIN_EXTENSION_MANIFESTS: ${VITE_ADMIN_EXTENSION_MANIFESTS:-}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL to the public HTTPS origin}
+      ADMIN_MODULES: ${ADMIN_MODULES:-}
+      MCP_PAIRING_TRUSTED_PROXY_IP: ${MCP_PAIRING_TRUSTED_PROXY_IP:-}
+      APP_ADMIN_CANONICAL_SESSION_BACKEND: pgsql
+      CSRF_SECRET: ${CSRF_SECRET:?set CSRF_SECRET}
+      FIRST_ADMIN_SETUP_TOKEN: ${FIRST_ADMIN_SETUP_TOKEN:?set FIRST_ADMIN_SETUP_TOKEN}
+      GOAUTH_SIGNING_KEY: ${GOAUTH_SIGNING_KEY:?set GOAUTH_SIGNING_KEY}
+      GOAUTH_TOKEN_KEY: ${GOAUTH_TOKEN_KEY:?set GOAUTH_TOKEN_KEY}
+      GOAUTH_ENVELOPE_KEY: ${GOAUTH_ENVELOPE_KEY:?set GOAUTH_ENVELOPE_KEY}
+      AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:-}
+      NOTIFYHUB_URL: ${NOTIFYHUB_URL:-}
+      NOTIFYHUB_PROJECT_KEY: ${NOTIFYHUB_PROJECT_KEY:-}
+      STARTER_MIGRATE: "1"
+      UPLOAD_ROOT: /data/uploads
+    expose:
+      - "8080"
+    volumes:
+      - uploads:/data/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 10
+    networks:
+      - default
+      - dokploy-network
+    labels:
+      traefik.docker.network: dokploy-network
+
+volumes:
+  postgres_data:
+  uploads:
+
+networks:
+  default:
+  dokploy-network:
+    external: true

@@ -33,11 +33,11 @@ vi.mock('@/components/layout/AuthLayout.vue', async () => {
 vi.mock('@/components/layout/AppHead.vue', () => ({ default: { setup: () => () => null } }))
 vi.mock('@/components/form/FormInput.vue', async () => {
   const { defineComponent, h } = await import('vue')
-  return { default: defineComponent({ setup: () => () => h('input') }) }
+  return { default: defineComponent({ props: { size: String }, setup: () => () => h('input') }) }
 })
 vi.mock('@/components/form/PasswordInput.vue', async () => {
   const { defineComponent, h } = await import('vue')
-  return { default: defineComponent({ setup: () => () => h('input') }) }
+  return { default: defineComponent({ props: { size: String }, setup: () => () => h('input') }) }
 })
 vi.mock('@/components/form/PasswordStrengthIndicator.vue', () => ({
   default: { setup: () => () => null },

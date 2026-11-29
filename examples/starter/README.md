@@ -104,6 +104,59 @@ live under `media/v1` and resolve from `ADMIN_URL/uploads`. Staging and unfinish
 records are never served as admin files or previews. Existing migration history
 is preserved; this starter does not reset host data.
 
+## Deploy the source starter on Dokploy
+
+The [Dokploy Compose file](../../compose.dokploy.yaml) builds this repository's
+starter and starts PostgreSQL 17 with durable storage. PostgreSQL also stores
+browser sessions. The `admin` service joins the standard `dokploy-network` for
+Traefik and reaches `postgres` on the project's default network. Dokploy routes
+the domain to port `8080` inside `admin`.
+
+1. In a Dokploy **Docker Compose** service, select this Git repository and the
+   branch containing the file. Set **Compose Path** to
+   `./compose.dokploy.yaml`. Clear **Advanced → Command** to
+   use the generated command. Leave **Isolated Deployments** off so the domain
+   uses the standard Dokploy network. [Dokploy Compose settings](https://docs.dokploy.com/docs/core/docker-compose)
+2. Enable **Create .env File** and set these values in **Environment**. Use your own HTTPS origin without a
+   path or trailing slash. Enter a separate value for each secret. Generate
+   `CSRF_SECRET` and `FIRST_ADMIN_SETUP_TOKEN` with separate
+   `openssl rand -hex 32` calls and each GoAuth key with its own
+   `openssl rand -base64 32` call. Keep those values across redeployments.
+
+   ```dotenv
+   ADMIN_URL=https://goadmin-staging.example.com
+   POSTGRES_USER=goadmin
+   POSTGRES_PASSWORD=<dedicated database password>
+   POSTGRES_DB=goadmin
+   CSRF_SECRET=<32 random bytes as hex>
+   FIRST_ADMIN_SETUP_TOKEN=<32 random bytes as hex>
+   GOAUTH_SIGNING_KEY=<32 random bytes as base64>
+   GOAUTH_TOKEN_KEY=<32 random bytes as base64>
+   GOAUTH_ENVELOPE_KEY=<32 random bytes as base64>
+   ADMIN_MODULES=access,users,products,requests,product-events,products-mcp,requests-mcp,product-events-mcp,product-unpublish-mcp,mcp-connections
+   MCP_PAIRING_TRUSTED_PROXY_IP=
+   ```
+
+3. In **Domains**, select service `admin`, path `/` and container port `8080`.
+   Configure HTTPS for the same host as `ADMIN_URL`. Deploy the stack and
+   check that the deployment log identifies the intended revision.
+   [Dokploy Compose domains](https://docs.dokploy.com/docs/core/docker-compose/domains)
+4. Request `GET /healthz` on the HTTPS origin and expect `204`. On a fresh
+   database, create the first administrator at `/auth/register` with
+   `FIRST_ADMIN_SETUP_TOKEN`. Sign in and open `/agent-connections` to see the
+   four configured resources. For MCP staging acceptance, set
+   `MCP_PAIRING_TRUSTED_PROXY_IP` to the direct proxy peer and verify that the
+   proxy replaces `X-Real-IP` with a single client address. [Proxy contract](#connect-a-local-mcp-client-to-product-activity)
+
+To migrate from the earlier `compose.yaml` plus `compose.local.yaml` command,
+edit the existing Dokploy service in place. Keep its Compose project name,
+PostgreSQL settings and secrets. The `postgres_data` and `uploads` volumes
+retain their names within that project. On a fresh deployment the Compose
+file applies the starter migrations automatically. Keep one `admin` replica.
+To build the alternate presentation on the same test stack, set
+`VITE_ADMIN_EXTENSION_MANIFESTS=examples/theme-topbar/extension.json` in
+Environment and redeploy. Clear it and redeploy to return to the default pack.
+
 ## Restart and recovery
 
 PostgreSQL uses a named volume, but persistence does not guarantee that the app
