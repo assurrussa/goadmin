@@ -281,7 +281,9 @@ client restarts. Revoke an existing grant in the browser.
 The trusted local HTTPS exercise runs this four-resource flow as well as the
 original single-resource client. From the repository root, run
 `python3 scripts/starter-smoke/confirmed-https.py --candidate`. Use
-`--sessions redis` for the Redis browser-session variant.
+`--sessions redis` for the Redis browser-session variant. To capture the
+catalog, consent, review and recovery screens with synthetic data, add
+`--artifacts output/playwright/mcp-screens`. The screenshots mask the code field.
 
 ## Connect a local MCP client to Product activity
 

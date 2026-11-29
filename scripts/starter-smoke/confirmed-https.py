@@ -105,6 +105,9 @@ def exercise(work, root, args):
                    NODE_EXTRA_CA_CERTS=str(work / "ca.pem"), UNPUBLISH_QA_PROJECT=project,
                    UNPUBLISH_QA_CLI=str(work / "client"), MULTI_RESOURCE_QA_CLI=str(work / "multi-client"),
                    MULTI_RESOURCE_QA_CONFIG=str(work / "goadmin-mcp.json"))
+        if args.artifacts:
+            args.artifacts.mkdir(parents=True, exist_ok=True)
+            env["MCP_QA_SCREENSHOTS"] = str(args.artifacts.resolve())
         (work / "client").write_text("#!/bin/sh\nexec docker exec -i -e SSL_CERT_FILE=/qa/ca.pem " +
                                      edge + ' /qa/goadmin-mcp -resource-path /agent/product-unpublish "$@"\n')
         (work / "client").chmod(0o700)
@@ -133,5 +136,6 @@ if __name__ == "__main__":
     source.add_argument("--candidate", action="store_true")
     source.add_argument("--published", metavar="TAG")
     parser.add_argument("--sessions", choices=("pgsql", "redis"), default="pgsql")
+    parser.add_argument("--artifacts", type=Path, help="save screenshots of the synthetic operator workflow")
     with tempfile.TemporaryDirectory(prefix="confirmed-https-") as workspace:
         exercise(Path(workspace), Path(__file__).resolve().parents[2], parser.parse_args())

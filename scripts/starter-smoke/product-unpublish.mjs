@@ -150,6 +150,12 @@ async function review(page, req, action) {
   )
   await expect(page.getByRole('button', { name: approve, exact: true })).toHaveCount(0)
 }
+async function capture(page, name) {
+  if (process.env.MCP_QA_SCREENSHOTS) {
+    await page.screenshot({ path: join(process.env.MCP_QA_SCREENSHOTS, name + '.png'),
+      animations: 'disabled', mask: [page.locator('input[name="code"]')] })
+  }
+}
 async function checkActionAppearance(page, reviewURL) {
   const original = page.viewportSize()
   for (const colorScheme of ['light', 'dark']) {
@@ -172,6 +178,7 @@ async function checkActionAppearance(page, reviewURL) {
         await page.keyboard.press('Tab')
         await expect(page.getByRole('button', { name: decline, exact: true })).toBeFocused()
       }
+      await capture(page, (route === connectPath ? 'connect-' : 'review-') + colorScheme)
     }
   }
   if (original) await page.setViewportSize(original)
@@ -185,6 +192,7 @@ async function exportCatalog(page) {
   const selected = page.getByRole('checkbox')
   await expect(selected).toHaveCount(4)
   for (const box of await selected.all()) await box.click()
+  await capture(page, 'catalog')
   const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()])
   assert.equal(download.suggestedFilename(), 'goadmin-mcp.json')
   const raw = readFileSync(await download.path(), 'utf8')
@@ -244,8 +252,11 @@ async function multiResourceAcceptance(page, cli, owner) {
   await expect(page.getByRole('alert')).toBeVisible()
   const lookup = page.getByRole('link', { name: /^(Check result|Проверить результат)$/ })
   await expect(lookup).toHaveAttribute('href', new URL(pending.review_url).pathname)
+  await capture(page, 'unknown-after-commit')
   await lookup.click()
   await expect(page.getByRole('button', { name: approve, exact: true })).toHaveCount(0)
+  await expect(page.locator('[role="status"] ~ a[href="/product-events"]')).toBeVisible()
+  await capture(page, 'result')
   await page.unroute(pending.review_url)
   assert.equal(decisions, 1)
   const terminal = await status(cli, args)

@@ -9,6 +9,23 @@ Exercise the default and topbar packs with the real starter. Run
 `python3 scripts/starter-smoke/confirmed-https.py --candidate` with the
 default PostgreSQL session backend and with `--sessions redis`.
 
+For comparable browser evidence, run
+`SMOKE_PRODUCT_EVENTS_MCP=1 make starter-smoke KEEP=1`. With the printed
+run directory in `RUN_DIR`, capture both packs:
+
+```sh
+for pack in default topbar; do
+  node scripts/starter-smoke/design-reference.mjs "$RUN_DIR" "$pack"
+  node scripts/starter-smoke/design-pages.mjs "$RUN_DIR" "$pack"
+done
+```
+
+Compare the measurements with the v0.33.0 budgets in
+[the implementation notes](docs/implementation-notes.md#design-and-multi-resource-mcp-candidate).
+The design-pages check measures keyboard focus, event listeners and requests
+over ten dialog cycles. Keep the run credentials private. Stop the disposable
+instances with `make starter-smoke-down RUN_ID=<printed-id>`.
+
 Before tagging, verify the candidate through the test deployment's real HTTPS
 proxy with one active web process. Record its origin, commit, image digest,
 trusted peer, session backend, consent, revocation and original-UUID lookup.
