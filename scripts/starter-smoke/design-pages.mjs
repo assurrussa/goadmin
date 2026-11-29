@@ -3,34 +3,21 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { chromium, expect } from 'playwright/test'
 import { appearanceGeometry } from './appearance-visual.mjs'
 
-const folder = path.resolve(process.argv[2])
-const shell = process.argv[3] || 'default'
-assert.ok(['default', 'topbar'].includes(shell))
-const run = JSON.parse(await readFile(path.join(folder, 'run.json'), 'utf8'))
-assert.equal(run.owner, 'goadmin-starter-smoke-v1')
-assert.match(run.runId, /^\d{8}t\d{6}z-[a-f0-9]{8}$/)
-const config = run.cases[shell]
-assert.equal(config.project, `goadmin-smoke-${run.runId}-${shell}`)
-assert.ok(['localhost', '127.0.0.1'].includes(new URL(config.url).hostname))
-const { email, password } = JSON.parse(await readFile(path.join(folder, shell + '.credentials.json'), 'utf8'))
-const output = path.join(folder, 'design-pages', shell)
-await mkdir(output, { recursive: true })
-const browser = await chromium.launch()
-const report = { shell, runId: run.runId, browser: browser.version(), pages: [] }
 const settle = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
 
-async function firstLink(page, selector) {
+async function firstLink(page, selector, origin) {
   const link = page.locator(selector).first()
   await expect(link).toBeAttached()
-  const href = new URL(await link.getAttribute('href'), config.url)
-  assert.equal(href.origin, config.url)
+  const href = new URL(await link.getAttribute('href'), origin)
+  assert.equal(href.origin, origin)
   return href.pathname + href.search
 }
 
-async function inspect(page, name, url, width, capture) {
+async function inspect(page, name, url, width, capture, output) {
   const response = await page.goto(url)
   assert.equal(response.status(), 200, name)
   await expect(page.locator('h1, main label, form label').first()).toBeVisible()
@@ -53,7 +40,7 @@ async function inspect(page, name, url, width, capture) {
     entry.screenshot = width + '-' + name + '.png'
     await page.screenshot({ path: path.join(output, entry.screenshot), animations: 'disabled' })
   }
-  report.pages.push(entry)
+  return entry
 }
 
 async function listeners(cdp) {
@@ -69,7 +56,7 @@ async function listeners(cdp) {
   return { persistentTargets: counts, total: (await cdp.send('Memory.getDOMCounters')).jsEventListeners }
 }
 
-async function dialogCycles(page, product) {
+async function dialogCycles(page, product, report) {
   await page.goto(product)
   const trigger = page.getByRole('button', { name: /^(Unpublish|Снять с публикации)$/ })
   const dialog = page.locator('[data-crud-action-dialog]')
@@ -109,46 +96,76 @@ async function dialogCycles(page, product) {
   }
 }
 
-try {
-  const context = await browser.newContext({ baseURL: config.url, reducedMotion: 'reduce', viewport: { width: 1440, height: 1000 } })
-  const page = await context.newPage()
-  await page.goto('/auth/login')
-  await page.locator('input[name=email]').fill(email)
-  await page.locator('input[name=password]').fill(password)
-  await page.locator('form button[type=submit]').click()
-  await expect(page.locator('[data-profile-menu-trigger]')).toBeVisible()
-  await page.goto('/requests')
-  const request = await firstLink(page, 'tbody a[href^="/requests/records/"]')
-  await page.goto('/users')
-  const user = await firstLink(page, 'tbody a[href^="/users/"][href*="/edit"]')
-  await page.goto('/roles')
-  const editRole = await firstLink(page, 'tbody a[href^="/roles/"][href*="/edit"]')
-  const role = new URL(editRole, config.url).pathname.replace(/\/edit$/, '')
-  const screens = [
-    ['requests-list', '/requests', 390], ['requests-show', request, 768],
-    ['users-list', '/users', 768], ['users-edit', user, 0], // Full smoke already captures this form.
-    ['roles-show', role, 1440], ['roles-edit', editRole, 390],
-  ]
-  for (const width of [1440, 768, 390]) {
-    const smallContext = width === 390 ? await browser.newContext({ baseURL: config.url, reducedMotion: 'reduce',
-      storageState: await context.storageState(), viewport: { width, height: 844 }, hasTouch: true }) : null
-    const view = smallContext ? await smallContext.newPage() : page
-    await view.setViewportSize({ width, height: width === 390 ? 844 : width === 768 ? 900 : 1000 })
-    try {
-      for (const [name, url, captureWidth] of screens) await inspect(view, name, url, width, width === captureWidth)
-    } finally {
-      await smallContext?.close()
+export async function runDesignPages({ page, run, folder, shell }) {
+  const config = run.cases[shell]
+  const context = page.context()
+  const browser = context.browser()
+  const output = path.join(folder, 'design-pages', shell)
+  await mkdir(output, { recursive: true })
+  const report = { shell, runId: run.runId, browser: browser.version(), pages: [] }
+  try {
+    await page.goto('/requests')
+    const request = await firstLink(page, 'tbody a[href^="/requests/records/"]', config.url)
+    await page.goto('/users')
+    const user = await firstLink(page, 'tbody a[href^="/users/"][href*="/edit"]', config.url)
+    await page.goto('/roles')
+    const editRole = await firstLink(page, 'tbody a[href^="/roles/"][href*="/edit"]', config.url)
+    const role = new URL(editRole, config.url).pathname.replace(/\/edit$/, '')
+    const screens = [
+      ['requests-list', '/requests', 390], ['requests-show', request, 768],
+      ['users-list', '/users', 768], ['users-edit', user, 0], // Full smoke already captures this form.
+      ['roles-show', role, 1440], ['roles-edit', editRole, 390],
+    ]
+    for (const width of [1440, 768, 390]) {
+      const smallContext = width === 390 ? await browser.newContext({ baseURL: config.url, reducedMotion: 'reduce',
+        storageState: await context.storageState(), viewport: { width, height: 844 }, hasTouch: true }) : null
+      const view = smallContext ? await smallContext.newPage() : page
+      await view.setViewportSize({ width, height: width === 390 ? 844 : width === 768 ? 900 : 1000 })
+      try {
+        for (const [name, url, captureWidth] of screens) {
+          report.pages.push(await inspect(view, name, url, width, width === captureWidth, output))
+        }
+      } finally {
+        await smallContext?.close()
+      }
     }
+    const products = await context.request.get('/products/data?status=published&limit=100')
+    assert.equal(products.status(), 200)
+    const items = (await products.json()).data.map(row => row.item)
+    const published = items.find(row => row.name === 'Ocean reference product' && row.status === 'published') ||
+      items.find(row => row.status === 'published')
+    assert.ok(published, 'Need a published Product for this admin. Run design-reference.mjs on this retained stack first.')
+    await dialogCycles(page, '/products/records/' + encodeURIComponent(published.id), report)
+    console.log('PASS', shell, report.pages.length, 'page checks and ten keyboard-only action-dialog cycles')
+  } finally {
+    await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   }
-  const products = await context.request.get('/products/data?status=published&limit=100')
-  assert.equal(products.status(), 200)
-  const items = (await products.json()).data.map(row => row.item)
-  const published = items.find(row => row.name === 'Ocean reference product' && row.status === 'published') ||
-    items.find(row => row.status === 'published')
-  assert.ok(published, 'Need a published Product for this admin. Run design-reference.mjs on this retained stack first.')
-  await dialogCycles(page, '/products/records/' + encodeURIComponent(published.id))
-  console.log('PASS', shell, report.pages.length, 'page checks and ten keyboard-only action-dialog cycles')
-} finally {
-  await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
-  await browser.close()
 }
+
+async function main() {
+  const folder = path.resolve(process.argv[2])
+  const shell = process.argv[3] || 'default'
+  assert.ok(['default', 'topbar'].includes(shell))
+  const run = JSON.parse(await readFile(path.join(folder, 'run.json'), 'utf8'))
+  assert.equal(run.owner, 'goadmin-starter-smoke-v1')
+  assert.match(run.runId, /^\d{8}t\d{6}z-[a-f0-9]{8}$/)
+  const config = run.cases[shell]
+  assert.equal(config.project, `goadmin-smoke-${run.runId}-${shell}`)
+  assert.ok(['localhost', '127.0.0.1'].includes(new URL(config.url).hostname))
+  const { email, password } = JSON.parse(await readFile(path.join(folder, shell + '.credentials.json'), 'utf8'))
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ baseURL: config.url, reducedMotion: 'reduce', viewport: { width: 1440, height: 1000 } })
+    const page = await context.newPage()
+    await page.goto('/auth/login')
+    await page.locator('input[name=email]').fill(email)
+    await page.locator('input[name=password]').fill(password)
+    await page.locator('form button[type=submit]').click()
+    await expect(page.locator('[data-profile-menu-trigger]')).toBeVisible()
+    await runDesignPages({ page, run, folder, shell })
+  } finally {
+    await browser.close()
+  }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await main()

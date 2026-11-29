@@ -11,12 +11,12 @@ default PostgreSQL session backend and with `--sessions redis`.
 
 For comparable browser evidence, run
 `SMOKE_PRODUCT_EVENTS_MCP=1 make starter-smoke KEEP=1`. With the printed
-run directory in `RUN_DIR`, capture both packs:
+run directory in `RUN_DIR`, capture the reference and companion pages in one
+authenticated browser session for each pack.
 
 ```sh
 for pack in default topbar; do
-  node scripts/starter-smoke/design-reference.mjs "$RUN_DIR" "$pack"
-  node scripts/starter-smoke/design-pages.mjs "$RUN_DIR" "$pack"
+  node scripts/starter-smoke/design-reference.mjs "$RUN_DIR" "$pack" --with-pages
 done
 ```
 

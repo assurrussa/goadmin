@@ -7,6 +7,7 @@ import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { chromium, expect } from 'playwright/test'
 import { selectTheme } from './appearance-controls.mjs'
+import { runDesignPages } from './design-pages.mjs'
 
 const folder = path.resolve(process.argv[2])
 const run = JSON.parse(await readFile(path.join(folder, 'run.json'), 'utf8'))
@@ -14,6 +15,9 @@ assert.equal(run.owner, 'goadmin-starter-smoke-v1')
 assert.match(run.runId, /^\d{8}t\d{6}z-[a-f0-9]{8}$/)
 const layout = process.argv[3] || 'default'
 assert.ok(['default', 'topbar'].includes(layout))
+const withPages = process.argv[4] === '--with-pages'
+assert.ok(process.argv.length === 4 || process.argv.length === 3 || (process.argv.length === 5 && withPages),
+  'usage: design-reference.mjs RUN_DIR [default|topbar [--with-pages]]')
 const config = run.cases[layout]
 assert.equal(config.project, `goadmin-smoke-${run.runId}-${layout}`)
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(config.url).hostname))
@@ -123,6 +127,10 @@ try {
   }
   await writeFile(path.join(out, 'measurements.json'), JSON.stringify(report, null, 2) + '\n')
   console.log(out, report.milliseconds, report.gzipBytes)
+  if (withPages) {
+    const companion = await context.newPage()
+    await runDesignPages({ page: companion, run, folder, shell: layout })
+  }
 } finally {
   await browser.close()
 }
