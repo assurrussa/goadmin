@@ -4,6 +4,9 @@ This module is published as `github.com/assurrussa/goadmin`.
 
 ## v0.34.0 design and MCP candidate
 
+The [candidate acceptance record](docs/design-mcp-acceptance.md) maps the
+requirements to tests, operator screenshots and measured results.
+
 Run `make publish-readiness VERSION=v0.34.0` on the committed candidate.
 Exercise the default and topbar packs with the real starter. Install the
 [HTTPS smoke prerequisites](examples/starter/README.md#confirmed-product-withdrawal), then run

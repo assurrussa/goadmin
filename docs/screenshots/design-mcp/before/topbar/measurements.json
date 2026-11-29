@@ -1,0 +1,54 @@
+{
+  "revision": "cba6955982c12ba43b92eb7d00b938eb105e08a3",
+  "layout": "topbar",
+  "browser": "155.0.8059.12",
+  "locale": "en",
+  "date": "2026-11-29T16:27:13.839Z",
+  "milliseconds": {
+    "openDialog": {
+      "n": 10,
+      "min": 60,
+      "median": 62.5,
+      "max": 67
+    },
+    "openForm": {
+      "n": 10,
+      "min": 81,
+      "median": 88.5,
+      "max": 97
+    },
+    "input": {
+      "n": 10,
+      "min": 33,
+      "median": 33,
+      "max": 34
+    },
+    "changeTheme": {
+      "n": 10,
+      "min": 46,
+      "median": 55.5,
+      "max": 65
+    }
+  },
+  "gzipBytes": {
+    "css": 16886,
+    "js": 430329
+  },
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "light"
+    },
+    {
+      "width": 768,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ]
+}
