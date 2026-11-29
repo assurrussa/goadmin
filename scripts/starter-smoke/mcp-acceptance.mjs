@@ -40,8 +40,13 @@ async function call(client, name, args, expectedError) {
   assert.equal(reply.isError === true, Boolean(expectedError), name)
   const body = reply.structuredContent
   assert.ok(body, name)
-  if (expectedError) assert.equal(body.error, expectedError, name)
-  return body
+  if (expectedError) {
+    assert.equal(body.error, expectedError, name)
+    return body
+  }
+  const { $goadmin, ...data } = body
+  assert.equal($goadmin?.next_action.kind, 'stop')
+  return data
 }
 
 function query(product, page = 1, size = 25) {

@@ -18,11 +18,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 
 	"github.com/assurrussa/goadmin/host"
 	audit "github.com/assurrussa/goadmin/infrastructure/pgsql/repositories/adminactionauditrepo"
 	"github.com/assurrussa/goadmin/internal/adminpreferences"
+	"github.com/assurrussa/goadmin/internal/admintx"
 	"github.com/assurrussa/goadmin/internal/appearance"
 	"github.com/assurrussa/goadmin/tests"
 )
@@ -200,4 +202,29 @@ func TestPostgresAppearanceCASAuditRollbackAndReplicaConvergence(t *testing.T) {
 	require.Equal(t, "Legacy", legacy.Name)
 	require.Equal(t, expected.LinkColor, legacy.LinkColor)
 	require.Equal(t, expected.CanvasBackground, legacy.CanvasBackground)
+}
+
+func TestManagedBrandingTransaction(t *testing.T) {
+	ctx := t.Context()
+	db, _, cleanup := tests.PrepareDB(ctx, t, "BrandManaged")
+	t.Cleanup(func() { cleanup(context.Background()) })
+	pool := db.DB().Pool()
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	managed := admintx.WithExecutor(ctx, tx, pool)
+	store := appearance.NewBrandStore(db.DB())
+	before, err := store.Load(managed)
+	require.NoError(t, err)
+	before.LinkColor = appearance.ThemePair[string]{Light: "#123456"}
+	before.CanvasBackground.Light = appearance.Canvas{Mode: "solid", Color: "#ABCDEF"}
+	_, err = store.Save(managed, before.Version, before)
+	require.NoError(t, err)
+	after, err := store.Load(managed)
+	require.NoError(t, err)
+	require.Equal(t, before.LinkColor, after.LinkColor)
+	require.Equal(t, before.CanvasBackground, after.CanvasBackground)
+	require.NoError(t, tx.Commit())
 }
