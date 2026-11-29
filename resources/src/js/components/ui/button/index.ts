@@ -16,7 +16,7 @@ export const buttonVariants = cva(
           'border border-input bg-transparent text-foreground shadow-none hover:bg-accent hover:text-accent-foreground',
         secondary: 'bg-secondary text-secondary-foreground shadow-none hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
-        link: 'text-primary underline-offset-4 hover:underline',
+        link: 'goadmin-link underline-offset-4',
       },
       size: {
         default: 'h-[var(--goadmin-control-height,2.25rem)] px-4 py-2',

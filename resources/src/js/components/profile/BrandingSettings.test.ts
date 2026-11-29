@@ -163,7 +163,7 @@ it('retains conflicting draft and merges untouched fresh fields before explicit 
   fetch.mockResolvedValueOnce(result(brand('Draft', '#113355', 6)))
   click(root, 'Применить')
   await flush()
-  expect(JSON.parse(fetch.mock.calls[3]![1].body)).toMatchObject({
+  expect(JSON.parse(fetch.mock.calls.at(-1)![1].body)).toMatchObject({
     version: 5,
     name: 'Draft',
     accentColor: '#113355',
@@ -330,14 +330,36 @@ it('loads permitted branding in read-only role preview while disabling mutations
 it('cancels installation-wide reset without losing draft or sending HTTP', async () => {
   const root = await mount()
   input(root, 0, 'Keep this draft')
-  click(root, 'Сбросить бренд')
+  root.querySelector<HTMLInputElement>('input')!.focus()
+  const trigger = [...root.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Сбросить бренд',
+  )!
+  trigger.click()
   await flush()
-  expect(document.body.textContent).toContain('Сбросить бренд для всех пользователей?')
+  const dialog = document.body.querySelector<HTMLElement>('[role=dialog]')!
+  expect(dialog.textContent).toContain('Сбросить бренд для всех пользователей?')
+  expect(dialog.textContent).toContain('цвета ссылок и фон')
   expect(fetch).toHaveBeenCalledTimes(1)
-  click(document.body, 'Отмена')
+  click(dialog, 'Отмена')
   await flush()
+  await vi.waitFor(() => expect(document.activeElement).toBe(trigger))
   expect(root.querySelector('input')!.value).toBe('Keep this draft')
   expect(fetch).toHaveBeenCalledTimes(1)
+})
+it('keeps focus in the branding editor while a confirmed reset is saving', async () => {
+  const root = await mount()
+  let finish!: (response: unknown) => void
+  fetch.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+  click(root, 'Сбросить бренд')
+  await flush()
+  const dialog = document.body.querySelector<HTMLElement>('[role=dialog]')!
+  click(dialog, 'Подтвердить сброс')
+  await flush()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('#branding-title')))
+  finish(result(brand('', '', 2)))
+  await flush()
+  expect(root.textContent).toContain('Бренд сохранён и применён.')
 })
 it('previews field, link and button in both themes without navigating or mutating root tokens', async () => {
   const root = await mount()
@@ -906,5 +928,38 @@ it('retains a temporarily empty gradient field for correction and serializes Sol
   expect(JSON.parse(fetch.mock.calls[1]![1].body)).toMatchObject({
     accentColor: '#2563eb',
     accentColorEnd: '',
+  })
+})
+
+it('publishes complete per-mode groups only after Apply, keeps the other link mode and reports a conflict', async () => {
+  const root = await mount()
+  const link = root.querySelector<HTMLInputElement>('[data-part="link-color"]')!
+  link.value = '#314780'
+  link.dispatchEvent(new Event('input'))
+  const mode = root.querySelector<HTMLSelectElement>('[data-part="canvas-mode"]')!
+  mode.value = 'solid'
+  mode.dispatchEvent(new Event('change'))
+  await flush()
+  const panels = root.querySelectorAll<HTMLElement>('[data-part="branding-preview"] > div')
+  expect(panels[0]!.style.getPropertyValue('--goadmin-brand-link-color')).toBe('#314780')
+  expect(panels[1]!.style.getPropertyValue('--goadmin-brand-link-color')).toBe('initial')
+  expect(document.documentElement.style.getPropertyValue('--goadmin-brand-link-color')).toBe('')
+  fetch.mockResolvedValueOnce(result({}, 409))
+  fetch.mockResolvedValueOnce(
+    result({
+      ...brand('Other', '#334455', 3),
+      payload: { name: 'Other', linkColor: { light: '#809090', dark: '#aabbcc' } },
+    }),
+  )
+  click(root, 'Применить')
+  await flush()
+  expect(root.textContent).toContain('Сохранённые настройки')
+  expect(link.value).toBe('#314780')
+  expect(JSON.parse(fetch.mock.calls[1]![1].body)).toMatchObject({
+    linkColor: { light: '#314780', dark: '' },
+    canvasBackground: {
+      light: { mode: 'solid', colorEnd: '' },
+      dark: { mode: 'inherit', color: '', colorEnd: '' },
+    },
   })
 })

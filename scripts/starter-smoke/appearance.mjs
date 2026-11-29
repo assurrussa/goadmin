@@ -194,6 +194,21 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
     assert.ok(panel.button.contrast >= 4.5, 'Every sampled point of the actual gradient must meet AA')
   }
   customPreviews = gradientPreview.panels
+  const modeEditor = page.getByRole('combobox', { name: /^Редактируемая тема/ })
+  const linkEditor = page.locator('[data-part="link-color"]')
+  const backgroundEditor = page.locator('[data-part="canvas-mode"]')
+  await modeEditor.selectOption('light')
+  await linkEditor.fill('#294468')
+  await modeEditor.selectOption('dark')
+  await linkEditor.fill('#B8D3FA')
+  await backgroundEditor.selectOption('gradient')
+  await page.getByLabel('Начальный цвет фона', { exact: true }).fill('#161B24')
+  await page.getByLabel('Конечный цвет фона', { exact: true }).fill('#233246')
+  const darkPreview = page.locator('[data-part="branding-preview"] > .dark')
+  await expect(darkPreview.locator('a')).toHaveCSS('color', 'rgb(184, 211, 250)')
+  await expect(page.locator('[data-part="branding-preview"] > :not(.dark) a')).toHaveCSS('color', 'rgb(41, 68, 104)')
+  await expect(darkPreview).toHaveCSS('background-image', /linear-gradient/)
+  await expect(page.locator('[data-ui="admin-shell"]')).toHaveCSS('background-image', 'none')
   const png = Buffer.from(await page.evaluate(() => {
     const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 32
     const c = canvas.getContext('2d'); c.fillStyle = '#7c3aed'; c.fillRect(0, 0, 64, 32)
@@ -215,6 +230,10 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
   assert.equal(branding.payload.name, brandTitle)
   assert.equal(branding.payload.accentColor, '#7C3AED')
   assert.equal(branding.payload.accentColorEnd, '#FEFEFE')
+  assert.deepEqual(branding.payload.linkColor, { light: '#294468', dark: '#B8D3FA' })
+  assert.deepEqual(branding.payload.canvasBackground.dark, {mode:'gradient', color:'#161B24', colorEnd:'#233246'})
+  await expect(page.locator('[data-ui="admin-shell"]')).toHaveCSS('background-image', /linear-gradient/)
+  await expect(page.locator('[data-ui="admin-shell"]')).toHaveCSS('background-color', 'rgb(22, 27, 36)')
   const gradientConflict = await unfinishedGradientConflict({ context, config, expect, send, branding, brandTitle })
   assert.ok(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--goadmin-primary-image').includes('linear-gradient(135deg')), 'Apply must publish gradient fill tokens')
   await page.locator('[data-profile-menu-trigger]').click()
@@ -310,6 +329,7 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
   assert.ok(await dialog.evaluate(n => n.contains(document.activeElement)))
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+  await expect(resetButton).toBeFocused()
   assert.equal((await get('/auth/branding')).payload.name, brandTitle, 'cancel reset must retain published brand')
   await resetButton.focus(); await page.keyboard.press('Enter')
   const confirmation = dialog.getByRole('button', { name: 'Confirm reset', exact: true })
@@ -322,6 +342,11 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
   const resetBrand = await get('/auth/branding')
   assert.equal(resetBrand.payload.name, '')
   assert.equal(resetBrand.payload.accentColorEnd, '')
+  assert.deepEqual(resetBrand.payload.linkColor, { light: '', dark: '' })
+  assert.deepEqual(resetBrand.payload.canvasBackground, {
+    light: { mode: 'inherit', color: '', colorEnd: '' },
+    dark: { mode: 'inherit', color: '', colorEnd: '' },
+  })
   await appearanceVisualAcceptance({ browser, context, page, config, folder, name, expect, result, get, send })
   result.appearance = { crossBrowser: true, relogin: true, autosave: true, ownerIsolation: true,
     history: { appearance: true, branding: true }, longBrandMobile: true,

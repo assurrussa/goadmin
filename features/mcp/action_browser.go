@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -29,9 +30,13 @@ func (h *actionHandler) browserHeaders(c fiber.Ctx) error {
 }
 
 func (h *actionHandler) exactOrigin(c fiber.Ctx) error {
+	return requireBrowserOrigin(c, h.origin)
+}
+
+func requireBrowserOrigin(c fiber.Ctx, origin *url.URL) error {
 	origins := c.Request().Header.PeekAll("Origin")
-	if len(origins) != 1 || string(origins[0]) != h.origin.String() ||
-		!strings.EqualFold(c.Get("Host"), h.origin.Host) || len(c.Request().Header.PeekAll("Authorization")) != 0 {
+	if len(origins) != 1 || string(origins[0]) != origin.String() ||
+		!strings.EqualFold(c.Get("Host"), origin.Host) || len(c.Request().Header.PeekAll("Authorization")) != 0 {
 		return agentJSON(c, 403, problemDenied)
 	}
 	return c.Next()
@@ -147,7 +152,7 @@ func (h *actionHandler) connect(c fiber.Ctx) error {
 			return actionFailure(c, err)
 		}
 		if !approved {
-			return agentJSON(c, 404, "not_found")
+			return agentJSON(c, 404, problemNotFound)
 		}
 	default:
 		return agentJSON(c, 422, "invalid_request")
@@ -183,16 +188,13 @@ func (h *actionHandler) reviewPage(c fiber.Ctx) error {
 	}
 	id := c.Params("id")
 	if !canonicalActionID(id) {
-		return agentJSON(c, 404, "not_found")
+		return agentJSON(c, 404, problemNotFound)
 	}
 	r, err := h.store.status(c.Context(), b.actor, id)
 	if err != nil {
 		return actionFailure(c, err)
 	}
-	if g, ok := h.grants.bound(r.BindingID); ok && g.browser != b.id {
-		return agentJSON(c, 404, "not_found")
-	}
-	r, err = h.liveRequest(c.Context(), b.actor, r)
+	r, err = h.liveRequest(c.Context(), b.actor, b.id, r)
 	if err != nil {
 		return actionFailure(c, err)
 	}

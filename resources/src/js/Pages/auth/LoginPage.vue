@@ -50,7 +50,7 @@
         <FormCheckbox v-model="form.remember" :label="t('Запомнить меня')" size="sm" />
 
         <div v-if="authmail" class="text-sm">
-          <Link href="/auth/forgot-password" class="text-sm text-primary hover:text-primary-dark">
+          <Link href="/auth/forgot-password" class="text-sm goadmin-link">
             {{ t('Забыли пароль?') }}
           </Link>
         </div>
@@ -75,7 +75,7 @@
 
     <template v-if="props.canRegisterFirstAdmin" #footer>
       <div class="text-center">
-        <Link href="/auth/register" class="text-sm text-primary hover:text-primary-dark">
+        <Link href="/auth/register" class="text-sm goadmin-link">
           {{ t('Зарегистрировать первого администратора') }}
         </Link>
       </div>

@@ -5,21 +5,21 @@ This is an independent host module using only supported goadmin imports.
 ## Start with the published library
 
 This mode needs Git, Docker Engine with Docker Compose, and OpenSSL to generate
-local secrets. After **GoAdmin v0.33.0** is published, use the starter from that
+local secrets. After **GoAdmin v0.34.0** is published, use the starter from that
 tag with the published library and embedded UI. Until then, use the
 [current source](#run-the-current-source).
 
 ```sh
-git clone --branch v0.33.0 --depth 1 https://github.com/assurrussa/goadmin.git
+git clone --branch v0.34.0 --depth 1 https://github.com/assurrussa/goadmin.git
 cd goadmin/examples/starter
 cp .env.example .env
 # Fill the required values below before starting.
-GOADMIN_VERSION=v0.33.0 docker compose up --build
+GOADMIN_VERSION=v0.34.0 docker compose up --build
 ```
 
 Keep the Git tag and `GOADMIN_VERSION` in your private `.env` in sync when
 upgrading. Read the release notes and run
-`make externalconsumer-published VERSION=v0.33.0` from the repository root
+`make externalconsumer-published VERSION=v0.34.0` from the repository root
 with its Go toolchain. Then verify the selected starter modules in a browser.
 
 For either mode, copy `.env.example` to `.env` in the checkout you will run.
@@ -29,11 +29,9 @@ Generate each key with `openssl rand -base64 32`. Keep `.env` private and untrac
 
 ### Run the current source
 
-The helper requires Git, Python 3, Docker Compose and four sibling checkouts:
-`goauth`, `gonotify`, `gouploads` and `gowebsocket`. It snapshots tracked and
-non-ignored files from those checkouts for the Docker build contexts. The
-starter's `go.mod` uses the local GoAdmin source and the declared versions of
-its other Go dependencies.
+The helper requires Bash and Docker Compose. The starter's `go.mod` uses
+this GoAdmin checkout and downloads its other Go dependencies at their
+declared versions.
 
 In `examples/starter`, configure `.env` as above, set
 `ADMIN_MODULES=products,product-events`, and run
@@ -46,8 +44,8 @@ administrator exists. Enter the setup token from `.env` in that form.
 
 `ADMIN_MODULES` accepts a comma-separated selection from `users`, `access`,
 `jobs`, `uploads`, `queues`, `notifications`, `realtime`, `authmail`, `products`,
-`product-events`, `product-events-mcp`, `product-unpublish-mcp` and
-[`requests`](#review-a-request). Empty means
+`product-events`, [`requests`](#review-a-request), `products-mcp`, `requests-mcp`,
+`product-events-mcp`, `product-unpublish-mcp` and `mcp-connections`. Empty means
 core only. Select `products`
 for [your first CRUD resource](../../docs/first-crud.md). Select `product-events`
 for the [product event journal](#product-event-journal). [Confirmed product
@@ -62,9 +60,7 @@ insecure remote HTTP. Missing or invalid configuration fails startup. Constructi
 the client sends no requests and starts no workers. For authmail, also set
 `AUTH_MAIL_FROM` to a bare sender email configured in the same NotifyHub project.
 The gateway must support `POST /v1/confidential-email`; the starter pins GoNotify
-`v0.6.0`, which supplies that client API. A sibling
-GoNotify checkout used in source mode must include that release or a compatible
-successor. No Mailpit/SMTP Compose profile is required.
+`v0.6.0`, which supplies that client API. No Mailpit/SMTP Compose profile is required.
 
 Ordinary notifications use NotifyHub's durable acceptance contract. Authmail uses
 its synchronous confidential endpoint: only provider acceptance completes a
@@ -164,10 +160,8 @@ The browser checks first-admin registration, login/logout, profile validation
 and persistence, an actual restricted account, avatar processing across Inertia
 navigation, WebSocket delivery and responsive presentation. Theme checks measure
 the rendered accent, surfaces and text after toggling dark mode and reloading.
-Source builds and
-the report record the modules actually resolved; copied candidate sources alone
-are not evidence that a dependency override was selected. These are local
-candidate checks, not published-consumer or production validation.
+The report records the modules resolved by each source build. The release
+guide covers the separate published-consumer and deployment checks.
 
 The command prints its `RUN_ID` and the ignored artifact directory
 `output/playwright/starter-smoke/<run-id>/`. Its `report.json` records the source
@@ -214,8 +208,8 @@ Set `ADMIN_MODULES=requests` in `examples/starter/.env`, then run the command fo
 your checkout from `examples/starter`.
 
 - Current source: `bash ../../scripts/starter-local.sh up --build`.
-- After v0.33.0 is published: check out the v0.33.0 tag and run
-  `GOADMIN_VERSION=v0.33.0 docker compose up --build`.
+- After v0.34.0 is published: check out the v0.34.0 tag and run
+  `GOADMIN_VERSION=v0.34.0 docker compose up --build`.
 
 The normal starter migration installs a shared PostgreSQL queue and six demo
 requests. The explicit `migrate` command also applies it with `requests` selected.
@@ -250,6 +244,41 @@ reason and display an em dash. The detail page takes you back to
 the same search and page. Each administrator sees events for their own products.
 See [Connect a read-only section](../../docs/crud.md#connect-a-read-only-section)
 for the public host contract.
+
+## Connect one client to Products and Requests
+
+Select the resources and their host modules in the starter environment:
+
+```dotenv
+ADMIN_MODULES=products,requests,product-events,products-mcp,requests-mcp,product-events-mcp,product-unpublish-mcp,mcp-connections
+```
+
+After signing in, open `/agent-connections`, select the four resources, and
+export `goadmin-mcp.json`. Build the client from the repository root and
+give your MCP application this executable and argument list:
+
+```sh
+go build -o /tmp/goadmin-mcp ./cmd/goadmin-mcp
+/tmp/goadmin-mcp -config ./goadmin-mcp.json
+```
+
+Each resource prompts for its own consent on first use. Use `search_products`
+with `query` and optional `status: "published"`, then `get_product`. Save a
+UUID before using `propose_unpublish`. Review the product and reason in the
+originating browser login. Read the saved result with `get_unpublish_request`
+and its journal entry with `get_product_event`. The product list and total
+share the UI's owner scope. `search_requests` and `get_request` serve the
+shared queue for operators with `requests:read`. Only detail includes the
+nullable decision reason. Removing a path from the file takes effect when the
+client restarts. Revoke an existing grant in the browser.
+
+The trusted local HTTPS exercise runs this four-resource flow as well as the
+original single-resource client. Install the [HTTPS smoke prerequisites](#confirmed-product-withdrawal).
+From the repository root, run
+`python3 scripts/starter-smoke/confirmed-https.py --candidate`. Use
+`--sessions redis` for the Redis browser-session variant. To capture the
+catalog, consent, review and recovery screens with synthetic data, add
+`--artifacts output/playwright/mcp-screens`. The screenshots mask the code field.
 
 ## Connect a local MCP client to Product activity
 
@@ -319,7 +348,7 @@ configuration.
 
 ## Confirmed product withdrawal
 
-Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. After v0.33.0 is published, install the matching client using `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.33.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
+Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. After v0.34.0 is published, install the matching client using `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.34.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
 
 1. Before the first call, generate and save a lowercase UUID for this proposal. Call `propose_unpublish` with `request_id`, a decimal `product_id` string and a required `reason` of up to 500 Unicode characters. The first call returns a verification URL and a code.
 2. In your native admin login, enter the code and select **Подключить**. You need the `products:unpublish` permission. The connection lasts up to 15 minutes. Repeat the same call to get the proposal's review URL.
@@ -332,19 +361,22 @@ The upgrade imports earlier receipts into the common ledger. Existing pending
 proposals expire because their grants belonged to the old process. The old
 table is retained. Disable the write module before rolling back the application.
 
-From `scripts/starter-smoke`, run `npm ci` and `npx playwright install firefox`.
-From the repository root, run the following with Docker, OpenSSL and NSS
-`certutil` available. Each run creates a private starter, database, proxy,
-test CA and Firefox profiles and removes them on exit.
+From `scripts/starter-smoke`, use Node.js 20 or newer to run `npm ci` and
+`npx playwright install firefox`.
+From the repository root, run the following with the starter's Go toolchain,
+Python 3, Docker Compose, OpenSSL and NSS `certutil` available. Each run
+creates a private starter, database, proxy, test CA and Firefox profiles
+and removes them on exit.
 
 ```sh
 python3 scripts/starter-smoke/confirmed-https.py --candidate
 python3 scripts/starter-smoke/confirmed-https.py --candidate --sessions redis
-# Run after v0.33.0 is published.
-python3 scripts/starter-smoke/confirmed-https.py --published v0.33.0
+# Run after v0.34.0 is published.
+python3 scripts/starter-smoke/confirmed-https.py --published v0.34.0
 ```
 
-The published mode builds the starter and stdio client with all source overrides removed.
+Published mode downloads dependencies from the public Go proxy into a fresh
+cache, builds the starter and stdio client, and checks the resolved GoAdmin tag.
 Set `QA_NATURAL_EXPIRY=1` to wait for the actual 15-minute grant deadline and
 `QA_FIREFOX` for an existing Playwright Firefox executable. The default expiry
 check advances only the isolated proposal's database deadline.

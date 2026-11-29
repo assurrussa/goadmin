@@ -58,10 +58,7 @@ const variants = {
     </p>
     <ul v-if="card.links.length" class="space-y-2">
       <li v-for="link in card.links" :key="link.href" class="min-w-0 break-words">
-        <Link
-          :href="link.href"
-          class="text-sm text-primary hover:underline focus-visible:underline"
-        >
+        <Link :href="link.href" class="text-sm goadmin-link focus-visible:underline">
           {{ dashboardText(link.label, locale) }}
         </Link>
       </li>

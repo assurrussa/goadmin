@@ -1,4 +1,5 @@
-export interface Brand {
+import { readSurface, surfaceTokens, type BrandSurface, type ThemeMode } from './canvas'
+export interface Brand extends Partial<BrandSurface> {
   version: number
   name: string
   accentColorEnd?: string
@@ -31,6 +32,7 @@ export function readBrand(value: unknown): Brand {
   const item = value as Brand
   return {
     version: Number.isSafeInteger(item.version) ? item.version : 0,
+    ...readSurface(item),
     name: typeof item.name === 'string' ? item.name : '',
     accentColor: /^#[\da-f]{6}$/i.test(item.accentColor) ? item.accentColor : '',
     accentColorEnd:
@@ -96,6 +98,7 @@ type HostAccent = {
   customSelection: boolean
   complete: boolean
   palette: Record<string, string>
+  surface: Record<string, string>
 }
 type InlineDeclaration = { value: string; priority: string }
 const applied = new Map<string, { value: string; previous: InlineDeclaration }>()
@@ -241,7 +244,72 @@ function readHostAccent(
   palette['--goadmin-primary-fill-foreground'] ||=
     read('--color-primary-foreground') || palette['--color-primary-contrast']!
   palette['--goadmin-row-accent'] ||= primary
-  return { palette, stock, complete, customSelection, hex: rgbToHex(rgb) }
+  const surface: Record<string, string> = {}
+  for (const key of [
+    '--color-background',
+    '--color-card',
+    '--color-card-foreground',
+    '--color-secondary',
+    '--color-secondary-foreground',
+    '--color-text-primary',
+    '--color-text-secondary',
+    '--color-border-primary',
+    '--color-surface-variant',
+  ]) {
+    if (read(key)) surface[key] = read(key)
+  }
+  return { palette, surface, stock, complete, customSelection, hex: rgbToHex(rgb) }
+}
+
+// CSS variables inherited by a nested preview have already resolved on the root.
+// In the existing isolated host document, substitute distinguishable values for
+// draft inputs once per stylesheet revision. Fixed host declarations stay fixed.
+function previewRoles(
+  root: HTMLElement,
+  view: Window,
+  palette: Record<string, string>,
+): Record<string, string> {
+  const roles = {
+    'link-color': 'var(--color-primary)',
+    'canvas-bg': 'var(--color-background)',
+    'canvas-image': 'none',
+  }
+  const previous = root.style.cssText
+  try {
+    const bindings: string[] = []
+    function bind(name: string, expression: string) {
+      const marker = 'goadmin-preview-slot-' + bindings.length
+      bindings.push(expression)
+      root.style.setProperty(name, marker)
+    }
+    const resolve = (expression: string) =>
+      expression.replace(
+        /goadmin-preview-slot-(\d+)/g,
+        (marker, index: string) => bindings[Number(index)] ?? marker,
+      )
+    for (const key of Object.keys(palette)) bind(key, `var(${key})`)
+    const defaults: Record<string, string> = {}
+    for (const [role, fallback] of Object.entries(roles)) {
+      const slot = '--goadmin-brand-' + role
+      const project = view
+        .getComputedStyle(root)
+        .getPropertyValue('--goadmin-project-' + role)
+        .trim()
+      const expression = `var(${slot}, ${resolve(project) || fallback})`
+      defaults[role] = expression
+      bind(slot, expression)
+    }
+    const style = view.getComputedStyle(root)
+    const result: Record<string, string> = {}
+    for (const role of [...Object.keys(roles), 'link-hover-color']) {
+      const key = '--goadmin-' + role
+      result[key] =
+        resolve(style.getPropertyValue(key).trim()) || defaults[role] || 'var(--goadmin-link-color)'
+    }
+    return result
+  } finally {
+    root.style.cssText = previous
+  }
 }
 
 // Resolve both host modes in an isolated document without live brand overrides.
@@ -302,7 +370,14 @@ function hostAccents() {
         targetRoot.className = classes
         targetRoot.classList.toggle('dark', variant)
         targetRoot.dataset.themeMode = variant ? 'dark' : 'light'
-        return readHostAccent(variant, probe, frameWindow.getComputedStyle(targetRoot), copied)
+        const accent = readHostAccent(
+          variant,
+          probe,
+          frameWindow.getComputedStyle(targetRoot),
+          copied,
+        )
+        Object.assign(accent.surface, previewRoles(targetRoot, frameWindow, accent.palette))
+        return accent
       }
       const light = resolve(false)
       const dark = resolve(true)
@@ -497,6 +572,7 @@ export function applyBrand(brand: Brand, dark: boolean) {
         ? {}
         : { '--goadmin-selection-foreground': host.palette['--goadmin-selection-foreground']! }
   }
+  palette = { ...palette, ...surfaceTokens(brand, dark ? 'dark' : 'light') }
   const style = document.documentElement.style
   for (const key of applied.keys()) {
     if (key in palette) continue
@@ -512,4 +588,15 @@ export function applyBrand(brand: Brand, dark: boolean) {
     applied.set(key, { value, previous })
   }
   return accents.revision
+}
+
+// Resolve the draft against each mode of the unbranded host. Reset inline slots
+// that would otherwise leak the published palette into nested preview cards.
+export function previewSurfaceBase(mode: ThemeMode) {
+  return {
+    ...hostAccents()[mode].surface,
+    '--goadmin-brand-link-color': 'initial',
+    '--goadmin-brand-canvas-bg': 'initial',
+    '--goadmin-brand-canvas-image': 'initial',
+  }
 }

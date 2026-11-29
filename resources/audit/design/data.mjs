@@ -204,7 +204,76 @@ const failedColumns = [
   column('payloadPreview', 'Payload'),
 ]
 const wrap = (item, actions = []) => ({ item, actions })
+const productPath = '/__design/products'
+const productAction = {
+  key: 'unpublish',
+  label: 'Снять с публикации',
+  confirmation: 'Снять этот товар с публикации?',
+  description:
+    'The product will become a draft. This action and its reason are recorded in Product activity.',
+  params: [
+    {
+      key: 'reason',
+      label: 'Причина',
+      type: 'textarea',
+      required: true,
+      trimSpace: true,
+      maxLength: 500,
+    },
+  ],
+}
+const productFields = [
+  { key: 'name', label: 'Name', type: 'text', required: true, maxLength: 200 },
+  { key: 'description', label: 'Description', type: 'textarea' },
+  { key: 'stock', label: 'Stock', type: 'number', minimum: 0 },
+  {
+    key: 'category',
+    label: 'Category',
+    type: 'select',
+    options: [
+      { value: 'standard', label: 'Standard' },
+      { value: 'premium', label: 'Premium' },
+    ],
+  },
+  {
+    key: 'status',
+    label: 'Status',
+    type: 'select',
+    update: false,
+    options: [
+      { value: 'draft', label: 'Draft' },
+      { value: 'published', label: 'Published' },
+    ],
+  },
+].map((field) => ({ read: true, create: false, update: true, ...field }))
+const productResource = {
+  basePath: productPath,
+  key: 'products',
+  title: 'Products',
+  description: 'Manage your catalog and review publication changes in Product activity.',
+  fields: productFields,
+  actions: [productAction],
+}
+const productRows = [
+  {
+    id: '41',
+    name: 'Studio lamp',
+    description: 'Adjustable desk lamp',
+    category: 'premium',
+    stock: 12,
+    status: 'published',
+  },
+  {
+    id: '42',
+    name: 'Travel case',
+    description: 'Canvas equipment case',
+    category: 'standard',
+    stock: 7,
+    status: 'draft',
+  },
+]
 export const gridRoutes = [
+  productPath,
   '/users',
   '/permissions',
   '/roles',
@@ -218,7 +287,21 @@ export function gridData(route, url) {
   let columns = userColumns
   let title = 'Пользователи'
   let data = structuredClone(userRows)
-  if (route === '/permissions') {
+  if (route === productPath) {
+    title = productResource.title
+    columns = productFields
+      .filter((field) => field.key !== 'description')
+      .map((field) => column(field.key, field.label, { type: field.type, options: field.options }))
+    data = productRows.map((item) =>
+      wrap({ ...item, _revision: '1' }, [
+        { key: 'view', label: 'Просмотр', icon: 'eye' },
+        { key: 'edit', label: 'Редактировать', icon: 'edit' },
+        ...(item.status === 'published'
+          ? [{ key: productAction.key, label: productAction.label }]
+          : []),
+      ]),
+    )
+  } else if (route === '/permissions') {
     columns = permissionColumns
     title = 'Права доступа'
     data = permissions.map((item) => wrap(item))
@@ -353,6 +436,10 @@ export function makePage(url) {
   if (gridRoutes.includes(pathname)) {
     page.props.data = gridData(pathname, url)
     page.props.title = page.props.data.meta.title
+    if (pathname === productPath) {
+      page.component = 'crud/Index'
+      page.props.resource = productResource
+    }
     if (pathname === '/permissions') page.component = 'permissions/IndexPage'
     if (pathname === '/roles') page.component = 'roles/IndexPage'
     if (pathname === '/queues/jobs' || pathname === '/queues/jobs-failed') {
@@ -444,6 +531,24 @@ export function makePage(url) {
   } else if (pathname === '/__design/dialog') {
     page.component = 'DesignDialog'
     page.props.title = 'Настройки пользователя'
+  } else if (pathname.startsWith(productPath + '/records/')) {
+    const match = /^\/__design\/products\/records\/(\d+)(\/edit)?$/.exec(pathname)
+    const item = match && productRows.find((row) => row.id === match[1])
+    if (!item) return null
+    page.component = match[2] ? 'crud/Form' : 'crud/Show'
+    Object.assign(page.props, {
+      resource: productResource,
+      title: productResource.title,
+      record: {
+        id: item.id,
+        revision: '1',
+        data: item,
+        actions: item.status === 'published' ? ['edit', 'unpublish'] : ['edit'],
+      },
+      mode: 'update',
+      values: item,
+      permissions: { create: false, update: true, delete: false },
+    })
   } else if (pathname === '/__design/components') {
     page.component = 'DesignComponents'
     page.props.title = 'Компоненты'

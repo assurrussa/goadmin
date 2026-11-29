@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
 defineOptions({ name: 'CrudShowPage' })
 import { computed, ref } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
@@ -105,42 +106,54 @@ async function run(key: string) {
   <PageActionBar
     :back-href="listHref"
     :back-text="t('К списку')"
-    :label="resource.title"
+    :label="t('Просмотр')"
     :use-history="false"
   />
-  <p v-if="resource.description" class="mb-4 text-sm text-text-secondary">
+  <h1 class="text-2xl font-semibold tracking-tight">
+    {{ t(resource.title) }}
+    <span class="break-all font-normal text-text-secondary">#{{ record.id }}</span>
+  </h1>
+  <p v-if="resource.description" class="text-sm text-text-secondary">
     {{ t(resource.description) }}
   </p>
   <p v-if="error" role="alert" class="mb-4 text-error">{{ t(error) }}</p>
-  <section class="space-y-6 rounded-xl border border-border-primary bg-card p-6">
-    <dl class="grid gap-6 sm:grid-cols-2">
-      <div v-for="field in resource.fields.filter((field) => field.read)" :key="field.key">
-        <Field
-          v-if="field.type === 'custom'"
-          :field="field"
-          :model-value="crudValue(recordFieldValue(record.data, field.key))"
-          readonly
-          disabled
-        />
-        <template v-else
-          ><dt class="text-sm text-text-secondary">
-            {{ t(field.label)
-            }}<span v-if="field.description" class="block text-xs">{{ t(field.description) }}</span>
-          </dt>
-          <dd class="mt-1 whitespace-pre-wrap break-words">
-            {{ displayFieldValue(field, recordFieldValue(record.data, field.key)) }}
-          </dd></template
+  <Card class="goadmin-record overflow-hidden">
+    <CardContent class="pt-[var(--goadmin-card-padding,1.5rem)]">
+      <dl class="grid gap-6 sm:grid-cols-2">
+        <div
+          class="min-w-0"
+          v-for="field in resource.fields.filter((field) => field.read)"
+          :key="field.key"
         >
-      </div>
-    </dl>
-    <div
+          <Field
+            v-if="field.type === 'custom'"
+            :field="field"
+            :model-value="crudValue(recordFieldValue(record.data, field.key))"
+            readonly
+            disabled
+          />
+          <template v-else
+            ><dt class="text-sm text-text-secondary">
+              {{ t(field.label)
+              }}<span v-if="field.description" class="block text-xs">{{
+                t(field.description)
+              }}</span>
+            </dt>
+            <dd class="mt-1 whitespace-pre-wrap break-words">
+              {{ displayFieldValue(field, recordFieldValue(record.data, field.key)) }}
+            </dd></template
+          >
+        </div>
+      </dl>
+    </CardContent>
+    <CardFooter
       v-if="
         record.revision &&
         (visibleCommands.length ||
           record.actions?.includes('edit') ||
           record.actions?.includes('delete'))
       "
-      class="flex flex-wrap gap-3"
+      class="goadmin-record-footer py-3"
       :inert="mutating || undefined"
       :aria-busy="mutating"
     >
@@ -168,6 +181,6 @@ async function run(key: string) {
         @click="run('delete')"
         >{{ t('Удалить') }}</AppButton
       >
-    </div>
-  </section>
+    </CardFooter>
+  </Card>
 </template>

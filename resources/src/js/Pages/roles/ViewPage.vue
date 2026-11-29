@@ -7,7 +7,7 @@
     :use-history="false"
   />
 
-  <div class="space-y-6">
+  <div class="goadmin-record space-y-6">
     <div
       class="bg-card border border-border-primary rounded-[var(--goadmin-card-radius,var(--radius-xl,0.75rem))] overflow-hidden"
     >
@@ -15,25 +15,29 @@
         <dl class="divide-y divide-border-secondary">
           <div class="py-4 grid grid-cols-3 gap-4">
             <dt class="text-sm font-medium text-text-secondary">ID</dt>
-            <dd class="mt-0 text-sm text-text-primary col-span-2">{{ roleId }}</dd>
+            <dd class="col-span-2 min-w-0 break-words text-sm text-text-primary">{{ roleId }}</dd>
           </div>
           <div class="py-4 grid grid-cols-3 gap-4">
             <dt class="text-sm font-medium text-text-secondary">Slug</dt>
-            <dd class="mt-0 text-sm text-text-primary col-span-2">{{ props.role.slug }}</dd>
+            <dd class="col-span-2 min-w-0 break-words text-sm text-text-primary">
+              {{ props.role.slug }}
+            </dd>
           </div>
           <div class="py-4 grid grid-cols-3 gap-4">
             <dt class="text-sm font-medium text-text-secondary">{{ t('Название') }}</dt>
-            <dd class="mt-0 text-sm text-text-primary col-span-2">{{ props.role.name }}</dd>
+            <dd class="col-span-2 min-w-0 break-words text-sm text-text-primary">
+              {{ props.role.name }}
+            </dd>
           </div>
           <div class="py-4 grid grid-cols-3 gap-4">
             <dt class="text-sm font-medium text-text-secondary">{{ t('Описание') }}</dt>
-            <dd class="mt-0 text-sm text-text-primary col-span-2">
+            <dd class="col-span-2 min-w-0 break-words text-sm text-text-primary">
               {{ props.role.description || '—' }}
             </dd>
           </div>
           <div class="py-4 grid grid-cols-3 gap-4">
             <dt class="text-sm font-medium text-text-secondary">{{ t('Тип') }}</dt>
-            <dd class="mt-0 text-sm text-text-primary col-span-2">
+            <dd class="col-span-2 min-w-0 break-words text-sm text-text-primary">
               <AppBadge :variant="props.role.isSystem ? 'warning' : 'success'">
                 {{ props.role.isSystem ? t('Системная') : t('Пользовательская') }}
               </AppBadge>

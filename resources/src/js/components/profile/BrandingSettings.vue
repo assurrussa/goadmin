@@ -8,10 +8,30 @@ import {
   registerBrandingRecovery,
   takeBrandingRecovery,
 } from '@/appearance/brandingRecovery'
-import { deriveBrandPalette, oceanAccent, readBrand, themePrimaryHex } from '@/appearance/brand'
+import {
+  deriveBrandPalette,
+  oceanAccent,
+  previewSurfaceBase,
+  readBrand,
+  themePrimaryHex,
+} from '@/appearance/brand'
+import {
+  defaultSurface,
+  inheritCanvas,
+  isCanvas,
+  mergeSurfaceDraft,
+  readSurface,
+  surfaceTokens,
+  themeModes,
+  validHex,
+  type ThemeMode,
+  type Canvas,
+} from '@/appearance/canvas'
+import { Card, CardContent } from '@/components/ui/card'
 import { AppearanceSaveError, notifySaveFailure } from '@/appearance/saveFeedback'
 import { t } from '@/i18n'
 import AppButton from '@/components/ui/AppButton.vue'
+import { buttonVariants } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -19,8 +39,11 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
+  DialogTrigger,
 } from '@/components/ui/dialog'
+const editMode = ref<ThemeMode>('light')
 const draft = reactive({
+  ...defaultSurface(),
   name: '',
   accentColor: '',
   accentColorEnd: '',
@@ -31,7 +54,6 @@ type AccentMode = 'project' | 'solid' | 'gradient'
 const accentMode = ref<AccentMode>('project')
 const accentModeOf = (brand: { accentColor: string; accentColorEnd?: string }): AccentMode =>
   brand.accentColorEnd ? 'gradient' : brand.accentColor ? 'solid' : 'project'
-const validHex = (value: string) => /^#[\da-f]{6}$/i.test(value)
 const accentModeId = useId()
 const urls = reactive({ light: '', dark: '' })
 const decoding = reactive({ light: false, dark: false })
@@ -46,12 +68,15 @@ function invalidateLogos() {
 const version = ref(0)
 const loaded = ref(false)
 const resetOpen = ref(false)
+const resetTrigger = ref<HTMLButtonElement>()
+const brandingHeading = ref<HTMLHeadingElement>()
 const projectPalette = computed(() => {
   // Project colors can change when a host stylesheet crosses a media query.
   void appearance.brandPaletteRevision
   return {
     light: deriveBrandPalette('', false),
     dark: deriveBrandPalette('', true),
+    surface: { light: previewSurfaceBase('light'), dark: previewSurfaceBase('dark') },
     picker: themePrimaryHex(appearance.dark) || oceanAccent.start,
   }
 })
@@ -61,7 +86,7 @@ const pickerColor = computed(() =>
 const defaultEnd = computed(() =>
   pickerColor.value.toUpperCase() === oceanAccent.end ? oceanAccent.start : oceanAccent.end,
 )
-const previewPalettes = computed(() =>
+const accentPalettes = computed(() =>
   validHex(draft.accentColor)
     ? {
         light: deriveBrandPalette(draft.accentColor, false, draft.accentColorEnd),
@@ -69,6 +94,35 @@ const previewPalettes = computed(() =>
       }
     : projectPalette.value,
 )
+const previewPalettes = computed(() => ({
+  light: {
+    ...accentPalettes.value.light,
+    ...projectPalette.value.surface.light,
+    ...surfaceTokens(draft, 'light'),
+  },
+  dark: {
+    ...accentPalettes.value.dark,
+    ...projectPalette.value.surface.dark,
+    ...surfaceTokens(draft, 'dark'),
+  },
+}))
+
+function changeCanvas(event: Event) {
+  const mode = (event.target as HTMLSelectElement).value as Canvas['mode']
+  if (mode === 'inherit') {
+    draft.canvasBackground[editMode.value] = inheritCanvas()
+    return
+  }
+  const current = draft.canvasBackground[editMode.value]
+  draft.canvasBackground[editMode.value] = {
+    mode,
+    color: current.color || (editMode.value === 'light' ? '#F6F8FB' : '#20242B'),
+    colorEnd:
+      mode === 'gradient'
+        ? current.colorEnd || (editMode.value === 'light' ? '#E6EFF9' : '#293748')
+        : '',
+  }
+}
 function setPickerColor(event: Event) {
   draft.accentColor = (event.target as HTMLInputElement).value
 }
@@ -93,7 +147,8 @@ function setEndPickerColor(event: Event) {
   if (!draft.accentColor) draft.accentColor = pickerColor.value
 }
 
-let baseline = { name: '', accentColor: '', accentColorEnd: '' }
+let baseline = { ...defaultSurface(), name: '', accentColor: '', accentColorEnd: '' }
+const publishedConflict = ref<ReturnType<typeof readBrand>>()
 const status = ref('loading')
 const error = ref('')
 const pending = ref(false)
@@ -110,6 +165,7 @@ watch(
     invalidateLogos()
     controller?.abort()
     Object.assign(draft, {
+      ...defaultSurface(),
       name: '',
       accentColor: '',
       accentColorEnd: '',
@@ -119,6 +175,7 @@ watch(
     urls.light = ''
     urls.dark = ''
     resetOpen.value = false
+    publishedConflict.value = undefined
     accentMode.value = 'project'
     loaded.value = false
     pending.value = false
@@ -140,6 +197,11 @@ const unregisterRecovery = registerBrandingRecovery(() => {
     path: '/auth/profile/settings',
     created: Date.now(),
     version: version.value,
+    linkColor: { ...draft.linkColor },
+    canvasBackground: {
+      light: { ...draft.canvasBackground.light },
+      dark: { ...draft.canvasBackground.dark },
+    },
     name: draft.name,
     accentColor: draft.accentColor,
     accentColorEnd: draft.accentColorEnd,
@@ -160,12 +222,14 @@ onUnmounted(() => {
 function hydrate(brand: ReturnType<typeof readBrand>) {
   accentMode.value = accentModeOf(brand)
   baseline = {
+    ...readSurface(brand),
     name: brand.name,
     accentColor: brand.accentColor,
     accentColorEnd: brand.accentColorEnd || '',
   }
   version.value = brand.version
   Object.assign(draft, {
+    ...readSurface(brand),
     name: brand.name,
     accentColor: brand.accentColor,
     accentColorEnd: brand.accentColorEnd || '',
@@ -246,7 +310,11 @@ async function load(keep = false) {
       }
       if (draft.logoLight === undefined) urls.light = brand.logoLightUrl
       if (draft.logoDark === undefined) urls.dark = brand.logoDarkUrl
+      const merged = readSurface(brand)
+      mergeSurfaceDraft(merged, draft, baseline)
+      Object.assign(draft, merged)
       baseline = {
+        ...readSurface(brand),
         name: brand.name,
         accentColor: brand.accentColor,
         accentColorEnd: brand.accentColorEnd || '',
@@ -262,6 +330,7 @@ async function load(keep = false) {
         recoveryConflict = recovery.conflict === true || recovery.version !== brand.version
         // Keep the rejected version until the user explicitly accepts a fresh one.
         if (recoveryConflict) version.value = recovery.version
+        mergeSurfaceDraft(draft, recovery, recovery.baseline)
         if (recovery.name !== recovery.baseline.name) draft.name = recovery.name
         if (
           recovery.accentColor !== recovery.baseline.accentColor ||
@@ -283,6 +352,7 @@ async function load(keep = false) {
       }
     }
     loaded.value = true
+    publishedConflict.value = recoveryConflict ? brand : undefined
     status.value = recoveryConflict ? 'conflict' : 'ready'
     error.value = ''
   } catch {
@@ -340,6 +410,13 @@ function confirmReset() {
   resetOpen.value = false
   void apply(true)
 }
+function restoreResetFocus(event: Event) {
+  const trigger = resetTrigger.value
+  const target = trigger?.disabled ? brandingHeading.value : trigger
+  if (!target) return
+  event.preventDefault()
+  target.focus()
+}
 async function apply(reset = false) {
   if (
     decodingLogo.value ||
@@ -351,7 +428,12 @@ async function apply(reset = false) {
   if (
     !reset &&
     ((accentMode.value !== 'project' && !validHex(draft.accentColor)) ||
-      (accentMode.value === 'gradient' && !validHex(draft.accentColorEnd)))
+      (accentMode.value === 'gradient' && !validHex(draft.accentColorEnd)) ||
+      themeModes.some(
+        (m) =>
+          (draft.linkColor[m] !== '' && !validHex(draft.linkColor[m])) ||
+          !isCanvas(draft.canvasBackground[m]),
+      ))
   ) {
     error.value = 'Укажите HEX-цвет в формате #RRGGBB.'
     return
@@ -370,11 +452,47 @@ async function apply(reset = false) {
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ version: version.value, ...draft, reset }),
+      body: JSON.stringify({
+        version: version.value,
+        ...draft,
+        reset,
+        linkColor:
+          !reset && themeModes.some((m) => draft.linkColor[m] !== baseline.linkColor[m])
+            ? draft.linkColor
+            : undefined,
+        canvasBackground:
+          !reset &&
+          themeModes.some((m) => {
+            const value = draft.canvasBackground[m],
+              old = baseline.canvasBackground[m]
+            return (
+              value.mode !== old.mode ||
+              value.color !== old.color ||
+              value.colorEnd !== old.colorEnd
+            )
+          })
+            ? draft.canvasBackground
+            : undefined,
+      }),
     })
     if (!alive || token !== epoch) return
     if (response.status === 409) {
       status.value = 'conflict'
+      publishedConflict.value = undefined
+      try {
+        const latest = await adminFetch('/auth/branding', {
+          signal: controller.signal,
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        })
+        if (latest.ok) {
+          const current = await latest.json()
+          if (alive && token === epoch && Number.isSafeInteger(current.version))
+            publishedConflict.value = readBrand({ version: current.version, ...current.payload })
+        }
+      } catch {
+        // A failed comparison keeps the rejected draft and its version intact.
+      }
       return
     }
     if (!response.ok) throw new AppearanceSaveError(response.status)
@@ -402,13 +520,13 @@ async function apply(reset = false) {
     class="min-w-0 space-y-6 rounded-xl border border-border-primary bg-card p-6"
   >
     <div>
-      <h2 id="branding-title" class="text-xl font-semibold">
+      <h2 id="branding-title" ref="brandingHeading" tabindex="-1" class="text-xl font-semibold">
         {{ t('Бренд админки') }}
       </h2>
       <p class="mt-2 text-sm text-text-secondary">
         {{
           t(
-            'Общие название, логотипы и акцент для всех пользователей. Предпросмотр виден только вам.',
+            'Название, логотипы, акцент, ссылки и фон общие для всех пользователей. Предпросмотр виден только вам.',
           )
         }}
       </p>
@@ -490,6 +608,71 @@ async function apply(reset = false) {
             >{{ t('Сбросить цвет') }}</AppButton
           >
         </div>
+        <div class="space-y-3 border-t border-border-secondary pt-5">
+          <h3 class="font-semibold">{{ t('Ссылки и фон') }}</h3>
+          <label class="grid gap-2 text-sm font-medium"
+            >{{ t('Редактируемая тема') }}
+            <select
+              v-model="editMode"
+              class="appearance-select rounded-lg border border-border-primary bg-card px-3"
+            >
+              <option value="light">{{ t('Светлая') }}</option>
+              <option value="dark">{{ t('Тёмная') }}</option>
+            </select>
+          </label>
+          <label class="grid gap-2 text-sm font-medium"
+            >{{ t('Цвет ссылок') }}
+            <input
+              v-model="draft.linkColor[editMode]"
+              maxlength="7"
+              :placeholder="t('По настройкам проекта')"
+              data-part="link-color"
+              class="appearance-select rounded-lg border border-border-primary bg-card px-3"
+            />
+          </label>
+          <AppButton
+            variant="secondary"
+            size="sm"
+            @click="draft.linkColor = defaultSurface().linkColor"
+            >{{ t('Сбросить цвета ссылок') }}</AppButton
+          >
+          <label class="grid gap-2 text-sm font-medium"
+            >{{ t('Фон страницы') }}
+            <select
+              :value="draft.canvasBackground[editMode].mode"
+              data-part="canvas-mode"
+              class="appearance-select rounded-lg border border-border-primary bg-card px-3"
+              @change="changeCanvas"
+            >
+              <option value="inherit">{{ t('По настройкам проекта') }}</option>
+              <option value="solid">{{ t('Свой сплошной цвет') }}</option>
+              <option value="gradient">{{ t('Свой градиент') }}</option>
+            </select>
+          </label>
+          <template v-for="key in ['color', 'colorEnd'] as const" :key="key">
+            <label
+              v-if="
+                draft.canvasBackground[editMode].mode === 'gradient' ||
+                (key === 'color' && draft.canvasBackground[editMode].mode === 'solid')
+              "
+              class="grid gap-2 text-sm font-medium"
+            >
+              {{ t(key === 'color' ? 'Начальный цвет фона' : 'Конечный цвет фона') }}
+              <input
+                v-model="draft.canvasBackground[editMode][key]"
+                maxlength="7"
+                placeholder="#RRGGBB"
+                class="appearance-select rounded-lg border border-border-primary bg-card px-3"
+              />
+            </label>
+          </template>
+          <AppButton
+            variant="secondary"
+            size="sm"
+            @click="draft.canvasBackground = defaultSurface().canvasBackground"
+            >{{ t('Сбросить фон') }}</AppButton
+          >
+        </div>
         <div class="space-y-4 border-t border-border-secondary pt-5">
           <h3 class="font-semibold">{{ t('Логотипы') }}</h3>
           <div v-for="variant in ['light', 'dark'] as const" :key="variant" class="space-y-2">
@@ -515,9 +698,9 @@ async function apply(reset = false) {
         <div
           v-for="variant in ['light', 'dark'] as const"
           :key="variant"
-          :class="variant === 'dark' ? 'dark bg-[#20242b] text-white' : 'bg-white text-[#20242b]'"
+          :class="variant === 'dark' ? 'dark text-text-primary' : 'text-text-primary'"
           :style="previewPalettes[variant]"
-          class="min-w-0 space-y-4 rounded-xl border border-border-primary p-4"
+          class="goadmin-canvas min-w-0 space-y-4 rounded-xl border border-border-primary p-4"
         >
           <span class="text-xs">{{ t(variant === 'dark' ? 'Тёмная' : 'Светлая') }}</span>
           <div class="flex min-w-0 items-center gap-3">
@@ -530,19 +713,33 @@ async function apply(reset = false) {
               draft.name || t('Админка')
             }}</span>
           </div>
-          <AppButton>{{ t('Пример кнопки') }}</AppButton>
-          <label class="flex flex-col gap-2 text-sm"
-            >{{ t('Пример поля')
-            }}<input
-              :value="t('Пример значения')"
-              readonly
-              class="appearance-select rounded-lg border border-current/30 bg-transparent px-3 text-inherit"
-          /></label>
-          <a
-            href="#branding"
-            class="inline-flex min-h-11 items-center text-sm text-primary underline underline-offset-2"
-            @click.prevent
-            >{{ t('Пример ссылки') }}</a
+          <h4 class="text-lg font-semibold">{{ t('Товары') }}</h4>
+          <p class="text-sm text-text-secondary">{{ t('Список товаров') }}</p>
+          <Card
+            ><CardContent class="space-y-3 pt-4">
+              <AppButton>{{ t('Пример кнопки') }}</AppButton>
+              <AppButton variant="secondary">{{ t('Отмена') }}</AppButton>
+              <table class="w-full text-sm">
+                <tbody>
+                  <tr class="goadmin-data-row goadmin-selected-row">
+                    <td class="px-2 py-2">{{ t('Выбранная строка') }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <label class="flex flex-col gap-2 text-sm"
+                >{{ t('Пример поля')
+                }}<input
+                  :value="t('Пример значения')"
+                  readonly
+                  class="appearance-select rounded-lg border border-current/30 bg-transparent px-3 text-inherit"
+              /></label>
+              <a
+                href="#branding"
+                class="goadmin-link inline-flex min-h-11 items-center text-sm underline underline-offset-2"
+                @click.prevent
+                >{{ t('Пример ссылки') }}</a
+              >
+            </CardContent></Card
           >
         </div>
       </div>
@@ -554,6 +751,45 @@ async function apply(reset = false) {
     }}</AppButton>
     <div v-if="status === 'conflict'" role="alert" class="space-y-3">
       <p>{{ t('Бренд изменён в другом окне. Черновик сохранён.') }}</p>
+      <details v-if="publishedConflict">
+        <summary class="cursor-pointer">
+          {{ t('Сохранённые настройки') }} · {{ publishedConflict.version }}
+        </summary>
+        <dl class="mt-2 space-y-2 text-sm">
+          <div>
+            <dt>{{ t('Название') }}</dt>
+            <dd>{{ publishedConflict.name || t('По настройкам проекта') }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('Акцентный цвет') }}</dt>
+            <dd>
+              {{
+                [publishedConflict.accentColor, publishedConflict.accentColorEnd]
+                  .filter(Boolean)
+                  .join(' → ') || t('По настройкам проекта')
+              }}
+            </dd>
+          </div>
+          <div v-for="mode in themeModes" :key="mode">
+            <dt>{{ t(mode === 'light' ? 'Светлая' : 'Тёмная') }}</dt>
+            <dd>
+              {{ t('Цвет ссылок') }} ·
+              {{ publishedConflict.linkColor?.[mode] || t('По настройкам проекта') }}
+            </dd>
+            <dd>
+              {{ t('Фон страницы') }} ·
+              {{
+                [
+                  publishedConflict.canvasBackground?.[mode].color,
+                  publishedConflict.canvasBackground?.[mode].colorEnd,
+                ]
+                  .filter(Boolean)
+                  .join(' → ') || t('По настройкам проекта')
+              }}
+            </dd>
+          </div>
+        </dl>
+      </details>
       <div class="flex flex-wrap gap-2">
         <AppButton :disabled="!permission" @click="load(true)">{{
           t('Получить новую версию для применения черновика')
@@ -582,35 +818,42 @@ async function apply(reset = false) {
         "
         @click="apply()"
         >{{ t('Применить') }}</AppButton
-      ><AppButton
-        variant="secondary"
-        :disabled="
-          decodingLogo ||
-          !loaded ||
-          !permission ||
-          ['loading', 'saving', 'conflict', 'unavailable'].includes(status)
-        "
-        @click="resetOpen = true"
-        >{{ t('Сбросить бренд') }}</AppButton
       >
+      <Dialog v-model:open="resetOpen">
+        <DialogTrigger as-child>
+          <button
+            ref="resetTrigger"
+            type="button"
+            data-ui="button"
+            data-part="root"
+            :class="buttonVariants({ variant: 'secondary' })"
+            :disabled="
+              decodingLogo ||
+              !loaded ||
+              !permission ||
+              ['loading', 'saving', 'conflict', 'unavailable'].includes(status)
+            "
+          >
+            {{ t('Сбросить бренд') }}
+          </button>
+        </DialogTrigger>
+        <DialogContent @close-auto-focus="restoreResetFocus">
+          <DialogHeader>
+            <DialogTitle>{{ t('Сбросить бренд для всех пользователей?') }}</DialogTitle>
+            <DialogDescription>{{
+              t(
+                'Название, логотипы, акцент, цвета ссылок и фон вернутся к настройкам проекта для всей админки. Черновик будет удалён после успешного сброса.',
+              )
+            }}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <AppButton variant="secondary" @click="resetOpen = false">{{ t('Отмена') }}</AppButton>
+            <AppButton :disabled="!permission || decodingLogo" @click="confirmReset">{{
+              t('Подтвердить сброс')
+            }}</AppButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
-    <Dialog v-model:open="resetOpen">
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{{ t('Сбросить бренд для всех пользователей?') }}</DialogTitle>
-          <DialogDescription>{{
-            t(
-              'Название, логотипы и акцент будут заменены настройками по умолчанию для всей админки. Черновик будет удалён после успешного сброса.',
-            )
-          }}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <AppButton variant="secondary" @click="resetOpen = false">{{ t('Отмена') }}</AppButton>
-          <AppButton :disabled="!permission || decodingLogo" @click="confirmReset">{{
-            t('Подтвердить сброс')
-          }}</AppButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   </section>
 </template>

@@ -4,6 +4,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -14,10 +15,18 @@ import time
 import urllib.error
 import urllib.request
 
+GOADMIN = "github.com/assurrussa/goadmin"
+
 
 def run(*cmd, cwd=None, env=None, capture=False):
     return subprocess.run(cmd, cwd=cwd, env=env, check=True, text=True,
                           stdout=subprocess.PIPE if capture else None).stdout
+
+
+def release_tag(value):
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", value):
+        raise argparse.ArgumentTypeError("expected an exact release tag such as v0.34.0")
+    return value
 
 
 def certificates(work):
@@ -39,6 +48,20 @@ def certificates(work):
         "-t", "C,,", "-i", ca)
 
 
+def published_source(work, starter, tag, env):
+    dest = work / "source"
+    shutil.copytree(starter, dest, ignore=shutil.ignore_patterns("node_modules", ".git", "tmp", ".env", ".env.override"))
+    # A previously downloaded or locally populated module cannot prove the public tag resolves.
+    env = dict(env, GOENV="off", GOFLAGS="-modcacherw", GOPATH=str(work / "gopath"),
+               GOMODCACHE=str(work / "modules"), GOCACHE=str(work / "build-cache"),
+               GOTOOLCHAIN="local", GOAUTH="off", GOPRIVATE="", GONOPROXY="", GONOSUMDB="",
+               GOPROXY="https://proxy.golang.org", GOSUMDB="sum.golang.org", GOVCS="*:off")
+    run("go", "mod", "edit", "-dropreplace=" + GOADMIN, "-require=" + GOADMIN + "@" + tag, cwd=dest, env=env)
+    if json.loads(run("go", "mod", "edit", "-json", cwd=dest, env=env, capture=True)).get("Replace"):
+        raise RuntimeError("published starter contains a module replacement")
+    return dest, env
+
+
 def build(work, root, published):
     arch = run("docker", "info", "--format", "{{.Architecture}}", capture=True).strip()
     env = dict(os.environ, GOOS="linux", GOARCH={"x86_64": "amd64", "aarch64": "arm64"}.get(arch, arch),
@@ -46,17 +69,15 @@ def build(work, root, published):
     starter = root / "examples/starter"
     mode = "-mod=readonly"
     if published:
-        dest = work / "source"
-        shutil.copytree(starter, dest, ignore=shutil.ignore_patterns("node_modules", ".git", "tmp"))
-        starter = dest
-        for module in ("goadmin", "goauth", "gonotify", "gouploads", "gowebsocket"):
-            run("go", "mod", "edit", "-dropreplace=github.com/assurrussa/" + module, cwd=starter, env=env)
-        run("go", "mod", "edit", "-require=github.com/assurrussa/goadmin@" + published, cwd=starter, env=env)
-        env.update(GOAUTH="off", GOPRIVATE="", GONOPROXY="", GONOSUMDB="", GOPROXY="https://proxy.golang.org",
-                   GOSUMDB="sum.golang.org", GOVCS="*:off")
+        starter, env = published_source(work, starter, published, env)
         mode = "-mod=mod"
     for name, pkg in (("admin", "."), ("goadmin-mcp", "github.com/assurrussa/goadmin/cmd/goadmin-mcp")):
         run("go", "build", mode, "-o", work / name, pkg, cwd=starter, env=env)
+    if published:
+        resolved = run("go", "list", "-mod=readonly", "-m", "-f", "{{.Version}}", GOADMIN,
+                       cwd=starter, env=env, capture=True).strip()
+        if resolved != published:
+            raise RuntimeError(f"expected GoAdmin {published}, starter resolved {resolved}")
     run("go", "build", "-o", work / "edge", root / "scripts/starter-smoke/testdata/edge.go", env=env)
 
 
@@ -73,11 +94,13 @@ def exercise(work, root, args):
     database = dict(POSTGRES_USER="fixture", POSTGRES_DB="fixture", POSTGRES_PASSWORD=secrets.token_hex(24))
     setup = secrets.token_hex(32)
     admin = dict(database, ADMIN_URL=origin, FIRST_ADMIN_SETUP_TOKEN=setup, CSRF_SECRET=secrets.token_hex(32),
-                 ADMIN_MODULES="access,users,products,product-events,product-unpublish-mcp", STARTER_MIGRATE="1",
+                 ADMIN_MODULES="access,users,products,requests,product-events,products-mcp,requests-mcp,product-events-mcp,product-unpublish-mcp,mcp-connections", STARTER_MIGRATE="1",
                  APP_ADMIN_CANONICAL_SESSION_BACKEND=args.sessions, REDIS_DSN="redis://redis:6379/0",
                  MCP_PAIRING_TRUSTED_PROXY_IP="${QA_EDGE_IP:-}", UPLOAD_ROOT="/tmp/uploads")
     for key in ("GOAUTH_SIGNING_KEY", "GOAUTH_TOKEN_KEY", "GOAUTH_ENVELOPE_KEY"):
         admin[key] = base64.b64encode(secrets.token_bytes(32)).decode()
+    # The operator browser fills this mounted file with its actual catalog download.
+    (work / "goadmin-mcp.json").touch()
     def mount(name):
         return f"{work / name}:/qa/{name}:ro"
     image = "postgres:17-alpine"
@@ -86,7 +109,7 @@ def exercise(work, root, args):
             "test": ["CMD", "pg_isready", "-U", "fixture", "-d", "fixture"], "interval": "2s", "retries": 30}},
         "edge": {"image": image, "entrypoint": ["/qa/edge", "-listen", f":{port}"],
                  "ports": [f"127.0.0.1:{port}:{port}"],
-                 "volumes": [mount(n) for n in ("edge", "leaf.pem", "leaf.key", "ca.pem", "goadmin-mcp")]},
+                 "volumes": [mount(n) for n in ("edge", "leaf.pem", "leaf.key", "ca.pem", "goadmin-mcp", "goadmin-mcp.json")]},
         "admin": {"image": image, "entrypoint": ["/qa/admin"], "volumes": [mount("admin")], "environment": admin,
                   "depends_on": {"postgres": {"condition": "service_healthy"}}}}
     if args.sessions == "redis":
@@ -101,10 +124,17 @@ def exercise(work, root, args):
         env = dict(os.environ, QA_EDGE_IP=ip, ADMIN_URL=origin, FIRST_ADMIN_SETUP_TOKEN=setup,
                    UNPUBLISH_QA_JOURNAL="1", UNPUBLISH_QA_PROFILE=str(work / "firefox"), UNPUBLISH_QA_COMPOSE=str(composefile),
                    NODE_EXTRA_CA_CERTS=str(work / "ca.pem"), UNPUBLISH_QA_PROJECT=project,
-                   UNPUBLISH_QA_CLI=str(work / "client"))
+                   UNPUBLISH_QA_CLI=str(work / "client"), MULTI_RESOURCE_QA_CLI=str(work / "multi-client"),
+                   MULTI_RESOURCE_QA_CONFIG=str(work / "goadmin-mcp.json"))
+        if args.artifacts:
+            args.artifacts.mkdir(parents=True, exist_ok=True)
+            env["MCP_QA_SCREENSHOTS"] = str(args.artifacts.resolve())
         (work / "client").write_text("#!/bin/sh\nexec docker exec -i -e SSL_CERT_FILE=/qa/ca.pem " +
                                      edge + ' /qa/goadmin-mcp -resource-path /agent/product-unpublish "$@"\n')
         (work / "client").chmod(0o700)
+        (work / "multi-client").write_text("#!/bin/sh\nexec docker exec -i -e SSL_CERT_FILE=/qa/ca.pem " +
+                                           edge + " /qa/goadmin-mcp -config /qa/goadmin-mcp.json\n")
+        (work / "multi-client").chmod(0o700)
         run(*compose, "up", "-d", "admin", env=env)
         tls = ssl.create_default_context(cafile=str(work / "ca.pem"))
         for _ in range(90):
@@ -125,7 +155,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--candidate", action="store_true")
-    source.add_argument("--published", metavar="TAG")
+    source.add_argument("--published", metavar="TAG", type=release_tag)
     parser.add_argument("--sessions", choices=("pgsql", "redis"), default="pgsql")
+    parser.add_argument("--artifacts", type=Path, help="save screenshots of the synthetic operator workflow")
     with tempfile.TemporaryDirectory(prefix="confirmed-https-") as workspace:
         exercise(Path(workspace), Path(__file__).resolve().parents[2], parser.parse_args())

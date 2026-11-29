@@ -93,10 +93,15 @@ func (h *actionHandler) checkGrant(ctx context.Context, g actionGrant) error {
 }
 
 func (h *actionHandler) revoke(ctx context.Context, browser, id string) error {
+	_, err := h.revokeConnection(ctx, browser, id)
+	return err
+}
+
+func (h *actionHandler) revokeConnection(ctx context.Context, browser, id string) (bool, error) {
 	_, release := h.fences.acquire(browser)
-	retired := h.grants.revoke(browser, id)
+	retired, found := h.grants.revokeConnection(browser, id)
 	release()
-	return h.clearRetired(ctx, retired)
+	return found, h.clearRetired(ctx, retired)
 }
 
 func (h *actionHandler) clearRetired(ctx context.Context, retired []actionGrant) error {
@@ -174,7 +179,7 @@ func (h *actionHandler) propose(c fiber.Ctx) error {
 		}
 		return actionFailure(c, err)
 	}
-	return h.sendResult(c, g.actor, r)
+	return h.sendResult(c, g, r)
 }
 
 func (h *actionHandler) checkGrantInTx(ctx context.Context, g actionGrant) (time.Time, error) {
@@ -209,14 +214,19 @@ func (h *actionHandler) status(c fiber.Ctx) error {
 	if err != nil {
 		return actionFailure(c, err)
 	}
-	return h.sendResult(c, g.actor, r)
+	return h.sendResult(c, g, r)
 }
 
-func (h *actionHandler) liveRequest(ctx context.Context, actor host.Actor, r actionRequest) (actionRequest, error) {
+func (h *actionHandler) liveRequest(
+	ctx context.Context, actor host.Actor, browser string, r actionRequest,
+) (actionRequest, error) {
 	if r.State != actionPending {
 		return r, nil
 	}
 	if g, ok := h.grants.bound(r.BindingID); ok {
+		if g.browser != browser || g.actor != actor {
+			return actionRequest{}, errActionNotFound
+		}
 		err := h.checkGrant(ctx, g)
 		if err == nil {
 			return r, nil
@@ -230,8 +240,8 @@ func (h *actionHandler) liveRequest(ctx context.Context, actor host.Actor, r act
 	return h.store.expire(ctx, actor, r.RequestID)
 }
 
-func (h *actionHandler) sendResult(c fiber.Ctx, actor host.Actor, r actionRequest) error {
-	r, err := h.liveRequest(c.Context(), actor, r)
+func (h *actionHandler) sendResult(c fiber.Ctx, g actionGrant, r actionRequest) error {
+	r, err := h.liveRequest(c.Context(), g.actor, g.browser, r)
 	if err != nil {
 		return actionFailure(c, err)
 	}
@@ -288,12 +298,12 @@ func actionFailure(c fiber.Ctx, err error) error {
 	case errors.Is(err, errActionInvalid), errors.Is(err, crud.ErrInvalidQuery):
 		return agentJSON(c, 422, "invalid_request")
 	case errors.Is(err, errActionNotFound), errors.Is(err, crud.ErrNotFound):
-		return agentJSON(c, 404, "not_found")
+		return agentJSON(c, 404, problemNotFound)
 	case errors.Is(err, errActionConflict), errors.Is(err, crud.ErrConflict):
 		return agentJSON(c, 409, "conflict")
 	case errors.Is(err, errActionUnknown):
 		return agentJSON(c, 503, "outcome_unknown")
 	default:
-		return agentJSON(c, 503, "unavailable")
+		return agentJSON(c, 503, problemUnavailable)
 	}
 }

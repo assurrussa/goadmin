@@ -262,3 +262,12 @@ profile/settings screen. The profile menu is exercised for opening and focus
 return only. Shared component defects are not hidden with replacement CSS.
 The demo is outside `src`; the production entry never imports it, and production
 Tailwind scanning excludes the demo directory. No CI workflow is added.
+
+
+### Products reference flow
+
+Open `/__design/products` from the components fixture. Open **Studio lamp**,
+review its fields, use the edit page, then return to its detail page and open the
+unpublish dialog. The fixture renders the shared CRUD list, detail, edit form
+and parameter dialog with fixed sample data. It declines write requests. The
+starter smoke exercises persistence, access checks and the product history.

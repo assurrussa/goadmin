@@ -13,16 +13,16 @@
     >
       <input type="hidden" name="csrf" :value="reauthCSRF" />
       <input type="hidden" name="confirm" value="reauthenticate-local" />
-      <button type="submit" class="text-primary" :disabled="reauthSubmitting">Войти заново</button>
+      <button type="submit" class="goadmin-link" :disabled="reauthSubmitting">Войти заново</button>
     </form>
     <p v-if="reauthError" role="alert" class="text-sm text-danger">{{ reauthError }}</p>
     <SSOButton v-if="startAvailable" :return-to="returnTarget" />
-    <a v-if="linkAvailable" href="/sso-link" class="my-3 block text-primary"
+    <a v-if="linkAvailable" href="/sso-link" class="my-3 block goadmin-link"
       >Войти локально и открыть привязку</a
     >
     <a
       :href="code === 'local_auth_required' ? '/auth/profile/settings' : '/auth/login?local=1'"
-      class="block text-primary"
+      class="block goadmin-link"
       >{{ code === 'local_auth_required' ? 'К настройкам профиля' : 'Вернуться к входу' }}</a
     >
   </AuthLayout>

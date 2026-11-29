@@ -34,7 +34,7 @@ const (
 	resourcesEmail  = "mcp-resource-reader@example.test"
 )
 
-func readOnlyResourceModule(t *testing.T, name, title string) (host.Module, mcp.Resource) {
+func readOnlyResourceModule(t *testing.T, catalog *mcp.Catalog, name, title string) (host.Module, mcp.Resource) {
 	t.Helper()
 	resource := mcp.Resource{
 		Path: "/agent/" + name, Name: name, Description: "Read " + name,
@@ -45,13 +45,32 @@ func readOnlyResourceModule(t *testing.T, name, title string) (host.Module, mcp.
 			Fields: []mcp.Field{{Key: "title", Description: "Record title", Kind: mcp.Text}},
 		},
 	}
-	module, err := mcp.Module(mcp.Config{Origin: resourcesOrigin}, resource, mcp.ReadFuncs{
+	module, err := mcp.Module(mcp.Config{Origin: resourcesOrigin, Catalog: catalog}, resource, mcp.ReadFuncs{
 		ListFunc: func(context.Context, host.Actor, datagrid.Filters) ([]mcp.Record, int, error) {
 			return []mcp.Record{{ID: "1", Data: map[string]any{"title": title}}}, 1, nil
 		},
 	})
 	require.NoError(t, err)
 	return module, resource
+}
+
+func catalogAction(t *testing.T, catalog *mcp.Catalog, permissions ...host.PermissionKey) host.Module {
+	t.Helper()
+	a := mcp.Action{
+		Namespace: "test", Key: "catalog", Version: "v1", Path: "/agent/action", Title: "Confirm test action",
+		Description: "Confirm the selected record", ConfirmLabel: "Confirm", ProposeTool: "propose_catalog_action", StatusTool: "get_catalog_action",
+		Permissions: permissions,
+		Normalize:   func(string, map[string]json.RawMessage) (json.RawMessage, error) { return json.RawMessage("{}"), nil },
+		Inspect: func(context.Context, mcp.ActionTx, host.Actor, json.RawMessage, bool) (mcp.ActionSnapshot, error) {
+			return mcp.ActionSnapshot{}, mcp.ErrActionNotFound
+		},
+		Apply: func(context.Context, mcp.ActionTx, host.Actor, json.RawMessage, mcp.ActionSnapshot, string) (map[string]string, error) {
+			return nil, mcp.ErrActionNotFound
+		},
+	}
+	module, err := mcp.ConfirmedModule(mcp.Config{Origin: resourcesOrigin, Catalog: catalog}, a)
+	require.NoError(t, err)
+	return module
 }
 
 func newReadOnlyResourcesRuntime(t *testing.T, modules ...host.Module) (*host.Runtime, goauth.SubjectID, string) {
@@ -95,9 +114,15 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 		ordersTitle   = "Order entry"
 		loginPath     = "/auth/login"
 	)
-	productsModule, products := readOnlyResourceModule(t, "products", productsTitle)
-	ordersModule, orders := readOnlyResourceModule(t, "orders", ordersTitle)
-	runtime, subject, password := newReadOnlyResourcesRuntime(t, productsModule, ordersModule)
+	catalog, err := mcp.NewCatalog(resourcesOrigin)
+	require.NoError(t, err)
+	productsModule, products := readOnlyResourceModule(t, catalog, "products", productsTitle)
+	ordersModule, orders := readOnlyResourceModule(t, catalog, "orders", ordersTitle)
+	actionModule := catalogAction(t, catalog, products.Permission, orders.Permission)
+	catalogModule, err := catalog.Module()
+	require.NoError(t, err)
+	// Supply the catalog first; host.New must run its builders after both owners.
+	runtime, subject, password := newReadOnlyResourcesRuntime(t, catalogModule, productsModule, actionModule, ordersModule)
 	roles, err := runtime.Auth.Runtime().RBAC(nil)
 	require.NoError(t, err)
 	allowRead := func(resource mcp.Resource) {
@@ -164,6 +189,22 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 	require.Contains(t, []int{http.StatusFound, http.StatusSeeOther}, status, string(body))
 	status, _, body = browser(http.MethodGet, orders.Path+"/connect", "")
 	require.Equal(t, http.StatusForbidden, status, string(body))
+	const catalogPath = "/agent-connections"
+	status, _, body = browser(http.MethodGet, catalogPath, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), "search_products")
+	require.NotContains(t, string(body), "search_orders")
+	require.NotContains(t, string(body), "propose_catalog_action")
+	export := func(path string, want int) []byte {
+		t.Helper()
+		code, _, data := browser(http.MethodPost, catalogPath+"/export", fmt.Sprintf(`{"paths":[%q]}`, path))
+		require.Equal(t, want, code, string(data))
+		return data
+	}
+	export(orders.Path, http.StatusForbidden)
+	export("/agent/action", http.StatusForbidden)
+	require.JSONEq(t, `{"version":1,"admin_url":"https://admin.example.test","resource_paths":["/agent/products"]}`,
+		string(export(products.Path, http.StatusOK)))
 
 	type pairing struct {
 		Code            string `json:"code"`
@@ -222,6 +263,25 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 	decide(products, productsPair, "approve", productsPair.Code)
 	productsToken := token(products, productsPair)
 	read(products, productsToken, productsTitle)
+	for _, tc := range []struct {
+		origin   string
+		withCSRF bool
+	}{{resourcesOrigin, false}, {"https://different.example.test", true}} {
+		input := fmt.Sprintf(`{"path":%q,"connectionId":%q}`, products.Path, productsPair.Code)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, resourcesOrigin+catalogPath+"/revoke", strings.NewReader(input))
+		for _, cookie := range jar.Cookies(req.URL) {
+			req.AddCookie(cookie)
+			if tc.withCSRF && cookie.Name == resourcesCSRF {
+				req.Header.Set("X-CSRF-Token", cookie.Value)
+			}
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Origin", tc.origin)
+		req.Header.Set("Content-Type", "application/json")
+		code, _, _ := request(req)
+		require.Equal(t, 419, code)
+		read(products, productsToken, productsTitle)
+	}
 	require.JSONEq(t, `{"error":"authorization_pending"}`, string(exchange(orders, ordersPair, http.StatusAccepted)))
 
 	allowRead(orders)
@@ -232,7 +292,56 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 	requireClosed(orders, productsToken)
 	requireClosed(products, ordersToken)
 
-	decide(products, productsPair, "revoke")
+	const actionPath = "/agent/action"
+	export(actionPath, http.StatusOK)
+	var actionPair pairing
+	require.NoError(t, json.Unmarshal(device(actionPath+"/pair", "{}", "", http.StatusOK), &actionPair))
+	approval := fmt.Sprintf(`{"code":%q,"decision":"approve"}`, actionPair.Code)
+	status, _, body = browser(http.MethodPost, actionPath+"/connect", approval)
+	require.Equal(t, http.StatusOK, status, string(body))
+	var approved struct {
+		Grants []string `json:"grants"`
+	}
+	require.NoError(t, json.Unmarshal(body, &approved))
+	require.Len(t, approved.Grants, 1)
+	connection := approved.Grants[0]
+	device(actionPath+"/token", fmt.Sprintf(`{"device_secret":%q}`, actionPair.DeviceSecret), "", http.StatusOK)
+	revokeAction := fmt.Sprintf(`{"path":%q,"connectionId":%q}`, actionPath, connection)
+
+	// An independently authenticated login of the same subject still owns the
+	// read grants, while the action grant belongs to its original native login.
+	original := jar
+	jar, err = cookiejar.New(nil)
+	require.NoError(t, err)
+	status, _, _ = browser(http.MethodGet, loginPath, "")
+	require.Equal(t, http.StatusOK, status)
+	status, _, body = browser(http.MethodPost, loginPath, credentials)
+	require.Contains(t, []int{http.StatusFound, http.StatusSeeOther}, status, string(body))
+	status, _, body = browser(http.MethodGet, catalogPath, "")
+	require.Equal(t, http.StatusOK, status)
+	require.Contains(t, string(body), productsPair.Code)
+	require.NotContains(t, string(body), connection)
+	status, _, _ = browser(http.MethodPost, catalogPath+"/revoke", revokeAction)
+	require.Equal(t, http.StatusNotFound, status)
+	jar = original
+
+	require.NoError(t, roles.SetRolePermissions(t.Context(), products.Name+"-reader", nil))
+	status, _, body = browser(http.MethodGet, catalogPath, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.NotContains(t, string(body), "search_products")
+	require.Contains(t, string(body), productsPair.Code)
+	export(products.Path, http.StatusForbidden)
+	require.Contains(t, string(body), connection)
+	require.NotContains(t, string(body), "propose_catalog_action")
+	export(actionPath, http.StatusForbidden)
+	status, _, body = browser(http.MethodPost, catalogPath+"/revoke", revokeAction)
+	require.Equal(t, http.StatusNoContent, status, string(body))
+	revokeBody := fmt.Sprintf(`{"path":%q,"connectionId":%q}`, products.Path, productsPair.Code)
+	status, _, body = browser(http.MethodPost, catalogPath+"/revoke", revokeBody)
+	require.Equal(t, http.StatusNoContent, status, string(body))
+	status, _, _ = browser(http.MethodPost, catalogPath+"/revoke", revokeBody)
+	require.Equal(t, http.StatusNotFound, status)
+	require.NoError(t, roles.SetRolePermissions(t.Context(), products.Name+"-reader", []rbac.PermissionKey{rbac.PermissionKey(products.Permission.String())}))
 	requireClosed(products, productsToken)
 	read(orders, ordersToken, ordersTitle)
 

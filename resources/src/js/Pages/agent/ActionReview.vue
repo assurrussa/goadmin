@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
+import { router } from '@inertiajs/vue3'
 import AppHead from '@/components/layout/AppHead.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import { adminFetch } from '@/http'
@@ -24,11 +25,45 @@ const status = ref(props.status)
 const result = ref(props.result)
 const receiptLink = ref(props.receiptLink)
 const notice = ref('')
+let lookup: AbortController | undefined
+onBeforeUnmount(() => lookup?.abort())
 const labels: Record<string, string> = {
   succeeded: 'Action completed.',
   declined: 'Proposal declined.',
   expired: 'Proposal expired.',
   conflict: 'The record changed. Create a new proposal to review the current version.',
+}
+async function checkResult() {
+  if (busy.value || status.value !== 'unknown') return
+  busy.value = true
+  lookup = new AbortController()
+  try {
+    const response = await adminFetch(props.path, {
+      method: 'GET',
+      headers: { Accept: 'text/html, application/xhtml+xml', 'X-Inertia': 'true' },
+      cache: 'no-store',
+      redirect: 'error',
+      handlesTransportFailure: true,
+      signal: lookup.signal,
+    })
+    if (!response.ok || response.headers.get('X-Inertia') !== 'true') throw new Error()
+    const page = await response.json()
+    if (
+      page?.component !== 'agent/ActionReview' ||
+      page.props?.requestID !== props.requestID ||
+      page.props?.path !== props.path ||
+      !(page.props.status === 'pending' || Object.hasOwn(labels, page.props.status))
+    )
+      throw new Error()
+    lookup.signal.throwIfAborted()
+    // Install the authenticated GET result without navigating to an upstream error
+    // or issuing a second request that could fail after this one succeeded.
+    router.replace({ component: page.component, url: props.path, props: page.props })
+  } catch {
+    notice.value = 'Could not check the result. Try checking this request again.'
+  } finally {
+    busy.value = false
+  }
 }
 async function decide(decision: 'approve' | 'decline') {
   if (busy.value || status.value !== 'pending') return
@@ -40,6 +75,7 @@ async function decide(decision: 'approve' | 'decline') {
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ decision }),
       redirect: 'error',
+      handlesTransportFailure: true,
     })
     if (!response.ok) throw new Error()
     const data = await response.json()
@@ -89,10 +125,23 @@ async function decide(decision: 'approve' | 'decline') {
         <dd>{{ value }}</dd>
       </div>
     </dl>
-    <a v-if="status === 'succeeded' && receiptLink" :href="receiptLink.href" class="underline">
+    <a
+      v-if="status === 'succeeded' && receiptLink"
+      :href="receiptLink.href"
+      class="goadmin-link underline"
+    >
       {{ t(receiptLink.label) }}
     </a>
-    <p v-if="notice" role="alert">{{ t(notice) }}</p>
+    <div v-if="notice" class="space-y-2">
+      <p role="alert">{{ t(notice) }}</p>
+      <a
+        :href="path"
+        class="goadmin-link underline"
+        :aria-busy="busy"
+        @click.left.exact.prevent="checkResult"
+        >{{ t('Check result') }}</a
+      >
+    </div>
     <p class="break-all text-sm text-text-secondary">UUID {{ requestID }}</p>
   </section>
 </template>

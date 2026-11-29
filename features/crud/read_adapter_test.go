@@ -43,3 +43,16 @@ func TestReadAdapterBindsPerRuntime(t *testing.T) {
 	_, err = NewReadOnlyWithAdapter(d, ReadOnlyAdapter{})
 	require.Error(t, err)
 }
+
+func TestReadAdapterMustMatchActualOwner(t *testing.T) {
+	d := exampleEvents()
+	adapter := ReadOnlyAdapter{
+		BasePath: "/agent/events", ExpectedOwnerModule: "crud.some-other-module",
+		Build: func(*host.App, ReadOnlyReader) (*host.Extension, error) { return host.NewExtension(), nil },
+	}
+	_, err := NewReadOnlyWithAdapter(d, adapter)
+	require.ErrorContains(t, err, "adapter expects owner")
+	adapter.ExpectedOwnerModule = "crud." + d.Key
+	_, err = NewReadOnlyWithAdapter(d, adapter)
+	require.NoError(t, err)
+}

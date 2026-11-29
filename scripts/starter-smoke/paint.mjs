@@ -1,5 +1,3 @@
-import { expect } from 'playwright/test'
-
 // The shell background color and its overlaid primary fill are separate tokens.
 const primary = {
   default: { light: [0, 117, 176], dark: [56, 189, 248] },
@@ -71,6 +69,7 @@ export async function capturePaint(page) {
 }
 
 export async function waitForPaint(page, pack, mode, light, record, timeout = 20000) {
+  const { expect } = await import('playwright/test')
   let painted
   await expect.poll(async () => {
     painted = await capturePaint(page)

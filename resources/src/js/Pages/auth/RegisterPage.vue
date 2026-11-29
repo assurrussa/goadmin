@@ -107,7 +107,7 @@
       <div class="text-center space-y-2">
         <span class="text-sm text-text-secondary"> {{ t('Уже есть администратор?') }} </span>
         <div>
-          <Link href="/auth/login" class="text-sm text-primary hover:text-primary-dark">
+          <Link href="/auth/login" class="text-sm goadmin-link">
             {{ t('Вернуться ко входу') }}
           </Link>
         </div>

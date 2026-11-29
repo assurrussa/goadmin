@@ -77,7 +77,7 @@
         <a
           v-if="file.publicUrl"
           :href="file.publicUrl"
-          class="block text-xs text-primary hover:underline break-all"
+          class="block text-xs goadmin-link break-all"
           target="_blank"
           rel="noopener"
         >
@@ -86,7 +86,7 @@
         <a
           v-else-if="file.url"
           :href="file.url"
-          class="block text-xs text-primary hover:underline break-all"
+          class="block text-xs goadmin-link break-all"
           target="_blank"
           rel="noopener"
         >

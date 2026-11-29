@@ -1,8 +1,9 @@
+import { isCanvas, themeModes, validHex, type BrandSurface } from './canvas'
 // Per-tab, short-lived recovery only for non-secret branding fields. Image bytes
 // are deliberately excluded. A different actor or revoked permission destroys it.
 const prefix = 'goadmin.branding.recovery.v1:'
 const ttl = 30 * 60 * 1000
-export type BrandingRecovery = {
+export type BrandingRecovery = Partial<BrandSurface> & {
   owner: string
   origin: string
   path: string
@@ -13,7 +14,7 @@ export type BrandingRecovery = {
   accentColorEnd?: string
   accentMode?: 'project' | 'custom-solid' | 'solid' | 'gradient'
   conflict?: boolean
-  baseline: { name: string; accentColor: string; accentColorEnd?: string }
+  baseline: Partial<BrandSurface> & { name: string; accentColor: string; accentColorEnd?: string }
   logoLight?: ''
   logoDark?: ''
 }
@@ -102,6 +103,19 @@ export function takeBrandingRecovery(owner: string): BrandingRecovery | undefine
       typeof item.baseline?.accentColor !== 'string'
     )
       return
+    for (const mode of themeModes) {
+      const link = item.linkColor?.[mode]
+      const savedLink = item.baseline.linkColor?.[mode]
+      if (item.linkColor !== undefined && (typeof link !== 'string' || link.length > 7)) return
+      if (item.baseline.linkColor !== undefined && savedLink !== '' && !validHex(savedLink)) return
+      if (item.canvasBackground !== undefined && !isCanvas(item.canvasBackground?.[mode], true))
+        return
+      if (
+        item.baseline.canvasBackground !== undefined &&
+        !isCanvas(item.baseline.canvasBackground?.[mode])
+      )
+        return
+    }
     // An empty legacy solid draft meant project colors. The custom-solid value
     // keeps an empty new solid field in editing mode until the user corrects it.
     // Validate incomplete custom HEX text on Apply.

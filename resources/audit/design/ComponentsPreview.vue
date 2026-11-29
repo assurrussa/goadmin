@@ -1,6 +1,7 @@
 <template>
   <div class="space-y-6">
     <h1 class="text-2xl font-semibold text-text-primary">Компоненты и состояния</h1>
+    <a href="/__design/products" class="goadmin-link">Список товаров</a>
     <Card class="p-6 space-y-4">
       <h2 class="text-lg font-semibold">Вкладки</h2>
       <Tabs default-value="details">
@@ -22,6 +23,8 @@
         <AppStatus variant="info">Выполняется</AppStatus>
       </div>
       <div class="flex flex-wrap gap-2">
+        <a href="#design-name" class="goadmin-link">К полю имени</a>
+        <AppButton variant="link">Действие-ссылка</AppButton>
         <AppButton id="design-primary">Основное</AppButton>
         <AppButton id="design-success" variant="success">Успех</AppButton>
         <AppButton id="design-warning" variant="warning">Предупреждение</AppButton>
@@ -139,8 +142,10 @@
       </DropdownMenu>
       <p v-if="lastAction" role="status" class="text-sm text-text-secondary">{{ lastAction }}</p>
       <Dialog>
-        <DialogTrigger as-child><AppButton>Открыть диалог</AppButton></DialogTrigger>
-        <DialogContent>
+        <DialogTrigger as-child>
+          <AppButton ref="dialogTrigger">Открыть диалог</AppButton>
+        </DialogTrigger>
+        <DialogContent @close-auto-focus="restoreDialogFocus">
           <DialogHeader>
             <DialogTitle>Настройки пользователя</DialogTitle>
             <DialogDescription>Проверка формы и фокуса во всплывающем окне.</DialogDescription>
@@ -229,10 +234,17 @@ const checked = ref(true)
 const dropdownChecked = ref(true)
 const density = ref('comfortable')
 const lastAction = ref('')
+const dialogTrigger = ref<InstanceType<typeof AppButton>>()
 const document = ref('<p>Описание пользователя и рабочие заметки.</p>')
 const showCropper = ref(false)
 const croppedUrl = ref('')
 const cropResult = ref('')
+function restoreDialogFocus(event: Event) {
+  const trigger = dialogTrigger.value?.$el
+  if (!(trigger instanceof HTMLElement)) return
+  event.preventDefault()
+  trigger.focus()
+}
 function onCrop(file: File) {
   if (croppedUrl.value) URL.revokeObjectURL(croppedUrl.value)
   croppedUrl.value = URL.createObjectURL(file)

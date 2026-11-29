@@ -176,6 +176,22 @@ func TestReadOnlyMCPAdapter(t *testing.T) {
 	if err != nil || adapter.BasePath != resource.Path || adapter.Build == nil {
 		t.Fatalf("assemble read-only MCP: %v", err)
 	}
+	const origin = "http://localhost:8080"
+	catalog, err := mcp.NewCatalog(origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := mcp.Adapter(mcp.Config{Origin: origin, Catalog: catalog, CatalogOwnerModule: "crud.journal"}, resource)
+	if err != nil || bound.ExpectedOwnerModule != "crud.journal" {
+		t.Fatalf("bind read-only MCP to the registered owner: %v", err)
+	}
+	if _, err := catalog.Module(); err != nil {
+		t.Fatal(err)
+	}
+	if err := mcp.RunStdioWithConfig(t.Context(), mcp.StdioConfig{Origin: origin}); err == nil {
+		t.Fatal("an empty resource set must be rejected before opening stdio")
+	}
+	var _ func(context.Context, string, string) error = mcp.RunStdio
 }
 
 func TestWritableFieldConstraints(t *testing.T) {

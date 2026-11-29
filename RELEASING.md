@@ -2,6 +2,41 @@
 
 This module is published as `github.com/assurrussa/goadmin`.
 
+## v0.34.0 design and MCP candidate
+
+The [candidate acceptance record](docs/design-mcp-acceptance.md) maps the
+requirements to tests, operator screenshots and measured results.
+
+Run `make publish-readiness VERSION=v0.34.0` on the committed candidate.
+Exercise the default and topbar packs with the real starter. Install the
+[HTTPS smoke prerequisites](examples/starter/README.md#confirmed-product-withdrawal), then run
+`python3 scripts/starter-smoke/confirmed-https.py --candidate` with the
+default PostgreSQL session backend and with `--sessions redis`.
+
+For comparable browser evidence, run
+`SMOKE_PRODUCT_EVENTS_MCP=1 make starter-smoke KEEP=1`. With the printed
+run directory in `RUN_DIR`, capture the reference and companion pages in one
+authenticated browser session for each pack.
+
+```sh
+for pack in default topbar; do
+  node scripts/starter-smoke/design-reference.mjs "$RUN_DIR" "$pack" --with-pages
+done
+```
+
+Compare the measurements with the v0.33.0 budgets in
+[the implementation notes](docs/implementation-notes.md#design-and-multi-resource-mcp-candidate).
+The design-pages check measures keyboard focus, event listeners and requests
+over ten dialog cycles. Keep the run credentials private. Stop the disposable
+instances with `make starter-smoke-down RUN_ID=<printed-id>`.
+
+Before tagging, verify the candidate through the test deployment's real HTTPS
+proxy with one active web process. Record its origin, commit, image digest,
+trusted peer, session backend, consent, revocation and original-UUID lookup.
+After the tag resolves publicly, use `make release-readiness VERSION=v0.34.0`
+and `python3 scripts/starter-smoke/confirmed-https.py --published v0.34.0`.
+The local proxy uses a private test CA and its results cover local deployment.
+
 ## v0.33.0 request review queues
 
 Run `make starter-smoke` on the release candidate. The Chromium scenarios

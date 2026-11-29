@@ -35,14 +35,11 @@ function submit(event: Event) {
       :use-history="false"
     />
   </div>
-  <Card class="overflow-hidden">
+  <Card class="goadmin-record overflow-hidden">
     <AdminForm :form="form" :fields="fields" :novalidate="novalidate" warn-unsaved @submit="submit">
-      <CardContent class="pt-6 space-y-6"><slot /></CardContent>
+      <CardContent class="space-y-5 pt-[var(--goadmin-card-padding,1.5rem)]"><slot /></CardContent>
       <template #actions>
-        <CardFooter
-          class="bg-surface border-t border-border-primary flex flex-wrap justify-end gap-3 py-3 px-6"
-          :inert="form.processing || undefined"
-        >
+        <CardFooter class="goadmin-record-footer py-3" :inert="form.processing || undefined">
           <slot name="actions">
             <AppButton as-child variant="secondary" :disabled="form.processing">
               <Link :href="returnHref">{{ t('Отмена') }}</Link>

@@ -9,7 +9,7 @@ defineSlots<AdminShellSlots>()
   <div
     data-ui="admin-shell"
     data-part="topbar"
-    class="min-h-screen bg-background text-text-primary"
+    class="goadmin-canvas min-h-screen text-text-primary"
   >
     <header data-ui="admin-header" class="border-b border-border-primary bg-card">
       <div

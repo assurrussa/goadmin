@@ -1,0 +1,1162 @@
+{
+  "result": "passed",
+  "browser": "155.0.8059.12",
+  "cssSHA256": "81a48d4304cd31c03ff639e434e62b5e1bd8e2b6b8c1fc2ae0e207d7d9802937",
+  "cases": [
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "",
+      "end": "",
+      "hover": false,
+      "minimumContrast": 5.198184984083964,
+      "surfaces": [
+        {
+          "contrast": 5.198184984083964,
+          "samples": 808
+        },
+        {
+          "contrast": 5.35553494799831,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "",
+      "end": "",
+      "hover": true,
+      "minimumContrast": 5.198184984083964,
+      "surfaces": [
+        {
+          "contrast": 5.198184984083964,
+          "samples": 808
+        },
+        {
+          "contrast": 5.442982844775051,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "",
+      "hover": false,
+      "minimumContrast": 5.368520559913005,
+      "surfaces": [
+        {
+          "contrast": 5.741104209684247,
+          "samples": 1
+        },
+        {
+          "contrast": 5.368520559913005,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "",
+      "hover": true,
+      "minimumContrast": 5.727822245545894,
+      "surfaces": [
+        {
+          "contrast": 5.741104209684247,
+          "samples": 1
+        },
+        {
+          "contrast": 5.727822245545894,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "#ff0000",
+      "hover": false,
+      "minimumContrast": 5.220329443914223,
+      "surfaces": [
+        {
+          "contrast": 5.220329443914223,
+          "samples": 808
+        },
+        {
+          "contrast": 5.343039621786311,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "#ff0000",
+      "hover": true,
+      "minimumContrast": 5.220329443914223,
+      "surfaces": [
+        {
+          "contrast": 5.220329443914223,
+          "samples": 808
+        },
+        {
+          "contrast": 5.655109126107745,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "#00ff00",
+      "hover": false,
+      "minimumContrast": 5.354774760746261,
+      "surfaces": [
+        {
+          "contrast": 5.354774760746261,
+          "samples": 808
+        },
+        {
+          "contrast": 5.661131728766066,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "#00ff00",
+      "hover": true,
+      "minimumContrast": 5.354774760746261,
+      "surfaces": [
+        {
+          "contrast": 5.354774760746261,
+          "samples": 808
+        },
+        {
+          "contrast": 5.991779954785346,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#0000ff",
+      "end": "#ffff00",
+      "hover": false,
+      "minimumContrast": 5.1742547307052895,
+      "surfaces": [
+        {
+          "contrast": 5.1742547307052895,
+          "samples": 808
+        },
+        {
+          "contrast": 5.482471964869323,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#0000ff",
+      "end": "#ffff00",
+      "hover": true,
+      "minimumContrast": 5.1742547307052895,
+      "surfaces": [
+        {
+          "contrast": 5.1742547307052895,
+          "samples": 808
+        },
+        {
+          "contrast": 5.977273445576627,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#00ff00",
+      "end": "#ff00ff",
+      "hover": false,
+      "minimumContrast": 5.3619868693659685,
+      "surfaces": [
+        {
+          "contrast": 5.3619868693659685,
+          "samples": 808
+        },
+        {
+          "contrast": 5.6677815490360395,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#00ff00",
+      "end": "#ff00ff",
+      "hover": true,
+      "minimumContrast": 5.3619868693659685,
+      "surfaces": [
+        {
+          "contrast": 5.3619868693659685,
+          "samples": 808
+        },
+        {
+          "contrast": 5.807385588827808,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#000000",
+      "end": "#ffffff",
+      "hover": false,
+      "minimumContrast": 11.734137969907286,
+      "surfaces": [
+        {
+          "contrast": 11.734137969907286,
+          "samples": 808
+        },
+        {
+          "contrast": 12.441196932772334,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#000000",
+      "end": "#ffffff",
+      "hover": true,
+      "minimumContrast": 11.734137969907286,
+      "surfaces": [
+        {
+          "contrast": 11.734137969907286,
+          "samples": 808
+        },
+        {
+          "contrast": 13.866847838912426,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#ffffff",
+      "end": "#000000",
+      "hover": false,
+      "minimumContrast": 5.0717200869825545,
+      "surfaces": [
+        {
+          "contrast": 5.0717200869825545,
+          "samples": 808
+        },
+        {
+          "contrast": 5.365826890751499,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": false,
+      "start": "#ffffff",
+      "end": "#000000",
+      "hover": true,
+      "minimumContrast": 5.0717200869825545,
+      "surfaces": [
+        {
+          "contrast": 5.0717200869825545,
+          "samples": 808
+        },
+        {
+          "contrast": 5.408817668548892,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "",
+      "end": "",
+      "hover": false,
+      "minimumContrast": 5.636103107095578,
+      "surfaces": [
+        {
+          "contrast": 5.636103107095578,
+          "samples": 808
+        },
+        {
+          "contrast": 7.249182400930053,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "",
+      "end": "",
+      "hover": true,
+      "minimumContrast": 5.636103107095578,
+      "surfaces": [
+        {
+          "contrast": 5.636103107095578,
+          "samples": 808
+        },
+        {
+          "contrast": 6.4203591330818615,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "",
+      "hover": false,
+      "minimumContrast": 6.702564390469948,
+      "surfaces": [
+        {
+          "contrast": 6.702564390469948,
+          "samples": 1
+        },
+        {
+          "contrast": 7.4904696363909595,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "",
+      "hover": true,
+      "minimumContrast": 6.4229565065679095,
+      "surfaces": [
+        {
+          "contrast": 6.702564390469948,
+          "samples": 1
+        },
+        {
+          "contrast": 6.4229565065679095,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "#ff0000",
+      "hover": false,
+      "minimumContrast": 6.2029736642806945,
+      "surfaces": [
+        {
+          "contrast": 6.2029736642806945,
+          "samples": 808
+        },
+        {
+          "contrast": 7.241527430758066,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "#ff0000",
+      "hover": true,
+      "minimumContrast": 6.2029736642806945,
+      "surfaces": [
+        {
+          "contrast": 6.2029736642806945,
+          "samples": 808
+        },
+        {
+          "contrast": 6.287529738296912,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "#00ff00",
+      "hover": false,
+      "minimumContrast": 5.3160161894692415,
+      "surfaces": [
+        {
+          "contrast": 5.3160161894692415,
+          "samples": 808
+        },
+        {
+          "contrast": 7.241527430758066,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "#00ff00",
+      "hover": true,
+      "minimumContrast": 5.3160161894692415,
+      "surfaces": [
+        {
+          "contrast": 5.3160161894692415,
+          "samples": 808
+        },
+        {
+          "contrast": 6.287529738296912,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#0000ff",
+      "end": "#ffff00",
+      "hover": false,
+      "minimumContrast": 5.153961498697231,
+      "surfaces": [
+        {
+          "contrast": 5.153961498697231,
+          "samples": 808
+        },
+        {
+          "contrast": 7.169696953032349,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#0000ff",
+      "end": "#ffff00",
+      "hover": true,
+      "minimumContrast": 5.153961498697231,
+      "surfaces": [
+        {
+          "contrast": 5.153961498697231,
+          "samples": 808
+        },
+        {
+          "contrast": 6.292174918715451,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#00ff00",
+      "end": "#ff00ff",
+      "hover": false,
+      "minimumContrast": 5.848064587181836,
+      "surfaces": [
+        {
+          "contrast": 5.848064587181836,
+          "samples": 808
+        },
+        {
+          "contrast": 8.043290918525543,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#00ff00",
+      "end": "#ff00ff",
+      "hover": true,
+      "minimumContrast": 5.848064587181836,
+      "surfaces": [
+        {
+          "contrast": 5.848064587181836,
+          "samples": 808
+        },
+        {
+          "contrast": 7.590591392874723,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#000000",
+      "end": "#ffffff",
+      "hover": false,
+      "minimumContrast": 5.209777829397053,
+      "surfaces": [
+        {
+          "contrast": 5.209777829397053,
+          "samples": 808
+        },
+        {
+          "contrast": 7.25377834326463,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#000000",
+      "end": "#ffffff",
+      "hover": true,
+      "minimumContrast": 5.209777829397053,
+      "surfaces": [
+        {
+          "contrast": 5.209777829397053,
+          "samples": 808
+        },
+        {
+          "contrast": 6.374259013337157,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#ffffff",
+      "end": "#000000",
+      "hover": false,
+      "minimumContrast": 6.815537092020455,
+      "surfaces": [
+        {
+          "contrast": 6.815537092020455,
+          "samples": 808
+        },
+        {
+          "contrast": 9.535383701964792,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "default",
+      "dark": true,
+      "start": "#ffffff",
+      "end": "#000000",
+      "hover": true,
+      "minimumContrast": 6.815537092020455,
+      "surfaces": [
+        {
+          "contrast": 6.815537092020455,
+          "samples": 808
+        },
+        {
+          "contrast": 9.466368059773135,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "",
+      "end": "",
+      "hover": false,
+      "minimumContrast": 5.357836536440303,
+      "surfaces": [
+        {
+          "contrast": 5.721677835009939,
+          "samples": 1
+        },
+        {
+          "contrast": 5.357836536440303,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "",
+      "end": "",
+      "hover": true,
+      "minimumContrast": 5.457664040219814,
+      "surfaces": [
+        {
+          "contrast": 5.721677835009939,
+          "samples": 1
+        },
+        {
+          "contrast": 5.457664040219814,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "",
+      "hover": false,
+      "minimumContrast": 5.368520559913005,
+      "surfaces": [
+        {
+          "contrast": 5.741104209684247,
+          "samples": 1
+        },
+        {
+          "contrast": 5.368520559913005,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "",
+      "hover": true,
+      "minimumContrast": 5.727822245545894,
+      "surfaces": [
+        {
+          "contrast": 5.741104209684247,
+          "samples": 1
+        },
+        {
+          "contrast": 5.727822245545894,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "#ff0000",
+      "hover": false,
+      "minimumContrast": 5.220329443914223,
+      "surfaces": [
+        {
+          "contrast": 5.220329443914223,
+          "samples": 808
+        },
+        {
+          "contrast": 5.343039621786311,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "#ff0000",
+      "hover": true,
+      "minimumContrast": 5.220329443914223,
+      "surfaces": [
+        {
+          "contrast": 5.220329443914223,
+          "samples": 808
+        },
+        {
+          "contrast": 5.655109126107745,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "#00ff00",
+      "hover": false,
+      "minimumContrast": 5.354774760746261,
+      "surfaces": [
+        {
+          "contrast": 5.354774760746261,
+          "samples": 808
+        },
+        {
+          "contrast": 5.661131728766066,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#ff0000",
+      "end": "#00ff00",
+      "hover": true,
+      "minimumContrast": 5.354774760746261,
+      "surfaces": [
+        {
+          "contrast": 5.354774760746261,
+          "samples": 808
+        },
+        {
+          "contrast": 5.991779954785346,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#0000ff",
+      "end": "#ffff00",
+      "hover": false,
+      "minimumContrast": 5.1742547307052895,
+      "surfaces": [
+        {
+          "contrast": 5.1742547307052895,
+          "samples": 808
+        },
+        {
+          "contrast": 5.482471964869323,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#0000ff",
+      "end": "#ffff00",
+      "hover": true,
+      "minimumContrast": 5.1742547307052895,
+      "surfaces": [
+        {
+          "contrast": 5.1742547307052895,
+          "samples": 808
+        },
+        {
+          "contrast": 5.977273445576627,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#00ff00",
+      "end": "#ff00ff",
+      "hover": false,
+      "minimumContrast": 5.3619868693659685,
+      "surfaces": [
+        {
+          "contrast": 5.3619868693659685,
+          "samples": 808
+        },
+        {
+          "contrast": 5.6677815490360395,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#00ff00",
+      "end": "#ff00ff",
+      "hover": true,
+      "minimumContrast": 5.3619868693659685,
+      "surfaces": [
+        {
+          "contrast": 5.3619868693659685,
+          "samples": 808
+        },
+        {
+          "contrast": 5.807385588827808,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#000000",
+      "end": "#ffffff",
+      "hover": false,
+      "minimumContrast": 11.734137969907286,
+      "surfaces": [
+        {
+          "contrast": 11.734137969907286,
+          "samples": 808
+        },
+        {
+          "contrast": 12.441196932772334,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#000000",
+      "end": "#ffffff",
+      "hover": true,
+      "minimumContrast": 11.734137969907286,
+      "surfaces": [
+        {
+          "contrast": 11.734137969907286,
+          "samples": 808
+        },
+        {
+          "contrast": 13.866847838912426,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#ffffff",
+      "end": "#000000",
+      "hover": false,
+      "minimumContrast": 5.0717200869825545,
+      "surfaces": [
+        {
+          "contrast": 5.0717200869825545,
+          "samples": 808
+        },
+        {
+          "contrast": 5.365826890751499,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": false,
+      "start": "#ffffff",
+      "end": "#000000",
+      "hover": true,
+      "minimumContrast": 5.0717200869825545,
+      "surfaces": [
+        {
+          "contrast": 5.0717200869825545,
+          "samples": 808
+        },
+        {
+          "contrast": 5.408817668548892,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "",
+      "end": "",
+      "hover": false,
+      "minimumContrast": 8.429932056437263,
+      "surfaces": [
+        {
+          "contrast": 8.429932056437263,
+          "samples": 1
+        },
+        {
+          "contrast": 9.487454393197712,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "",
+      "end": "",
+      "hover": true,
+      "minimumContrast": 8.429932056437263,
+      "surfaces": [
+        {
+          "contrast": 8.429932056437263,
+          "samples": 1
+        },
+        {
+          "contrast": 8.787947730782582,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "",
+      "hover": false,
+      "minimumContrast": 6.702564390469948,
+      "surfaces": [
+        {
+          "contrast": 6.702564390469948,
+          "samples": 1
+        },
+        {
+          "contrast": 7.4904696363909595,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "",
+      "hover": true,
+      "minimumContrast": 6.4229565065679095,
+      "surfaces": [
+        {
+          "contrast": 6.702564390469948,
+          "samples": 1
+        },
+        {
+          "contrast": 6.4229565065679095,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "#ff0000",
+      "hover": false,
+      "minimumContrast": 6.2029736642806945,
+      "surfaces": [
+        {
+          "contrast": 6.2029736642806945,
+          "samples": 808
+        },
+        {
+          "contrast": 7.241527430758066,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "#ff0000",
+      "hover": true,
+      "minimumContrast": 6.2029736642806945,
+      "surfaces": [
+        {
+          "contrast": 6.2029736642806945,
+          "samples": 808
+        },
+        {
+          "contrast": 6.287529738296912,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "#00ff00",
+      "hover": false,
+      "minimumContrast": 5.3160161894692415,
+      "surfaces": [
+        {
+          "contrast": 5.3160161894692415,
+          "samples": 808
+        },
+        {
+          "contrast": 7.241527430758066,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#ff0000",
+      "end": "#00ff00",
+      "hover": true,
+      "minimumContrast": 5.3160161894692415,
+      "surfaces": [
+        {
+          "contrast": 5.3160161894692415,
+          "samples": 808
+        },
+        {
+          "contrast": 6.287529738296912,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#0000ff",
+      "end": "#ffff00",
+      "hover": false,
+      "minimumContrast": 5.153961498697231,
+      "surfaces": [
+        {
+          "contrast": 5.153961498697231,
+          "samples": 808
+        },
+        {
+          "contrast": 7.169696953032349,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#0000ff",
+      "end": "#ffff00",
+      "hover": true,
+      "minimumContrast": 5.153961498697231,
+      "surfaces": [
+        {
+          "contrast": 5.153961498697231,
+          "samples": 808
+        },
+        {
+          "contrast": 6.292174918715451,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#00ff00",
+      "end": "#ff00ff",
+      "hover": false,
+      "minimumContrast": 5.848064587181836,
+      "surfaces": [
+        {
+          "contrast": 5.848064587181836,
+          "samples": 808
+        },
+        {
+          "contrast": 8.043290918525543,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#00ff00",
+      "end": "#ff00ff",
+      "hover": true,
+      "minimumContrast": 5.848064587181836,
+      "surfaces": [
+        {
+          "contrast": 5.848064587181836,
+          "samples": 808
+        },
+        {
+          "contrast": 7.590591392874723,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#000000",
+      "end": "#ffffff",
+      "hover": false,
+      "minimumContrast": 5.209777829397053,
+      "surfaces": [
+        {
+          "contrast": 5.209777829397053,
+          "samples": 808
+        },
+        {
+          "contrast": 7.25377834326463,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#000000",
+      "end": "#ffffff",
+      "hover": true,
+      "minimumContrast": 5.209777829397053,
+      "surfaces": [
+        {
+          "contrast": 5.209777829397053,
+          "samples": 808
+        },
+        {
+          "contrast": 6.374259013337157,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#ffffff",
+      "end": "#000000",
+      "hover": false,
+      "minimumContrast": 6.815537092020455,
+      "surfaces": [
+        {
+          "contrast": 6.815537092020455,
+          "samples": 808
+        },
+        {
+          "contrast": 9.535383701964792,
+          "samples": 101
+        }
+      ]
+    },
+    {
+      "pack": "topbar",
+      "dark": true,
+      "start": "#ffffff",
+      "end": "#000000",
+      "hover": true,
+      "minimumContrast": 6.815537092020455,
+      "surfaces": [
+        {
+          "contrast": 6.815537092020455,
+          "samples": 808
+        },
+        {
+          "contrast": 9.466368059773135,
+          "samples": 101
+        }
+      ]
+    }
+  ],
+  "minimumContrast": 5.0717200869825545,
+  "brandSurface": true,
+  "responsiveHostUnderCSP": true
+}

@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import re
 import secrets
-import shutil
 import signal
 import subprocess
 import sys
@@ -78,28 +77,11 @@ def read_manifest(run_id):
     return data
 
 
-def snapshot(source, destination):
-    """Same source boundary as starter-local.sh: tracked and nonignored files."""
-    names = subprocess.check_output(['git', '-C', str(source), 'ls-files', '--cached', '--others',
-                                     '--exclude-standard', '-z']).split(b'\0')
-    destination.mkdir(parents=True)
-    for name in names:
-        if not name:
-            continue
-        relative = Path(os.fsdecode(name))
-        entry = source / relative
-        if not entry.is_file() and not entry.is_symlink():
-            continue
-        target = destination / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(entry, target, follow_symlinks=False)
-
-
 def case_modules(layout, enable_mcp):
     return MODULES + (',product-events-mcp' if enable_mcp and layout == 'default' else '')
 
 
-def spec(project, port, manifest, candidates, modules=MODULES):
+def spec(project, port, manifest, modules=MODULES):
     return {'name': project, 'services': {
         'postgres': {'image': 'postgres:17-alpine',
                      'environment': {key: '${' + key + ':?required}' for key in
@@ -110,9 +92,7 @@ def spec(project, port, manifest, candidates, modules=MODULES):
         'admin': {'image': f'{project}:source',
                   'build': {'context': str(REPO), 'dockerfile': 'examples/starter/Dockerfile',
                             'args': {'VITE_ADMIN_EXTENSION_MANIFESTS': manifest,
-                                     'STARTER_BUILD_TAGS': 'starter_smoke'},
-                            'additional_contexts': {dep: str(candidates / dep) for dep in
-                                                    ('goauth', 'gonotify', 'gouploads', 'gowebsocket')}},
+                                     'STARTER_BUILD_TAGS': 'starter_smoke'}},
                   'depends_on': {'postgres': {'condition': 'service_healthy'}},
                   'environment': {**{key: '${' + key + ':?required}' for key in (
                       'POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB', 'ADMIN_URL', 'CSRF_SECRET',
@@ -280,9 +260,6 @@ def run():
         'dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=REPO)),
         'profile': 'record-editing' if os.environ.get('SMOKE_RECORDS_ONLY') == '1' else 'full',
         'modules': MODULES.split(','), 'productEventsMCP': enable_mcp, 'cases': {}, 'result': 'running'}
-    candidates = folder / 'candidates'
-    for dep in ('goauth', 'gonotify', 'gouploads', 'gowebsocket'):
-        snapshot(REPO.parent / dep, candidates / dep)
     for name, host, port in [('default', 'localhost', os.environ.get('SMOKE_DEFAULT_PORT', '18768')),
                              ('topbar', '127.0.0.1', os.environ.get('SMOKE_TOPBAR_PORT', '18769'))]:
         if not port.isdigit() or not 1024 <= int(port) <= 65535:
@@ -300,7 +277,7 @@ def run():
         compose_path = folder / f'{name}.compose.json'
         modules = case_modules(name, enable_mcp)
         protected_write(compose_path, json.dumps(spec(project, port,
-            'examples/theme-topbar/extension.json' if name == 'topbar' else '', candidates, modules), indent=2))
+            'examples/theme-topbar/extension.json' if name == 'topbar' else '', modules), indent=2))
         data['cases'][name] = {'project': project, 'env': str(env_path), 'compose': str(compose_path), 'url': url,
                                'modules': modules.split(',')}
         protected_write(folder / f'{name}.credentials.json', json.dumps(

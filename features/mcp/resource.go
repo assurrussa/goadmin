@@ -24,6 +24,10 @@ const approvalPage = "agent/ReadAccess"
 type Config struct {
 	Origin       string
 	TrustedProxy netip.Addr
+	// Catalog optionally registers the capability for this runtime.
+	Catalog *Catalog
+	// CatalogOwnerModule is required only for a catalogued CRUD adapter.
+	CatalogOwnerModule string
 }
 
 // Resource declares the exact web namespace, operator permission, tools and
@@ -129,10 +133,16 @@ func Adapter(cfg Config, resource Resource) (crud.ReadOnlyAdapter, error) {
 	if err != nil {
 		return crud.ReadOnlyAdapter{}, err
 	}
+	if (cfg.Catalog != nil) != (cfg.CatalogOwnerModule != "") {
+		return crud.ReadOnlyAdapter{}, errors.New("mcp: a catalogued adapter requires its CRUD owner module")
+	}
+	if err := cfg.Catalog.registerRead(cfg, cfg.CatalogOwnerModule, resource); err != nil {
+		return crud.ReadOnlyAdapter{}, err
+	}
 	return crud.ReadOnlyAdapter{
-		BasePath: resource.Path,
+		BasePath: resource.Path, ExpectedOwnerModule: cfg.CatalogOwnerModule,
 		Build: func(app *host.App, reader crud.ReadOnlyReader) (*host.Extension, error) {
-			return newHandler(app, cfg, resource, reader).extension(), nil
+			return buildReadExtension(app, cfg, resource, reader, cfg.CatalogOwnerModule)
 		},
 	}, nil
 }
@@ -158,6 +168,12 @@ func Module(cfg Config, resource Resource, reader Reader) (host.Module, error) {
 		return host.Module{}, errors.New("mcp: each enabled operation requires its scoped callback")
 	}
 	key := "mcp" + strings.ReplaceAll(resource.Path, "/", ".")
+	if cfg.CatalogOwnerModule != "" {
+		return host.Module{}, errors.New("mcp: CatalogOwnerModule is only valid for a CRUD adapter")
+	}
+	if err := cfg.Catalog.registerRead(cfg, key, resource); err != nil {
+		return host.Module{}, err
+	}
 	feature := resourceFeature{key: key, cfg: cfg, resource: resource, reader: reader}
 	return host.DefinedFeatureModule(host.ModuleDescriptor{Key: key, RouteNamespaces: []string{resource.Path}}, feature), nil
 }
@@ -175,8 +191,16 @@ func (f resourceFeature) Descriptor() host.FeatureDescriptor {
 
 func (f resourceFeature) Build(_ host.Menu) host.ExtensionBuilder {
 	return func(app *host.App) (*host.Extension, error) {
-		return newHandler(app, f.cfg, f.resource, f.reader).extension(), nil
+		return buildReadExtension(app, f.cfg, f.resource, f.reader, f.key)
 	}
+}
+
+func buildReadExtension(app *host.App, cfg Config, r Resource, reader Reader, owner string) (*host.Extension, error) {
+	h := newHandler(app, cfg, r, reader)
+	if err := cfg.Catalog.bind(app, r.Path, owner, h); err != nil {
+		return nil, err
+	}
+	return h.extension(), nil
 }
 
 var (

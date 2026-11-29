@@ -1,0 +1,250 @@
+package mcp
+
+import (
+	"errors"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+
+	"github.com/assurrussa/goadmin/host"
+	integrationroles "github.com/assurrussa/goadmin/internal/auth"
+)
+
+// A page or export can cover many resources. Verify each supported login type
+// once per request; each resource still checks its own current permissions.
+type catalogSession struct {
+	ctx    fiber.Ctx
+	app    *host.App
+	actor  host.Actor
+	logins map[bool]catalogLogin
+}
+
+type catalogLogin struct {
+	binding host.ReadSessionBinding
+	err     error
+}
+
+func (s *catalogSession) login(external bool) catalogLogin {
+	if login, ok := s.logins[external]; ok {
+		return login
+	}
+	var login catalogLogin
+	if external {
+		login.binding, login.err = s.app.BindDelegatedReadWithExternal(s.ctx)
+	} else {
+		login.binding, login.err = s.app.BindDelegatedRead(s.ctx)
+	}
+	s.logins[external] = login
+	return login
+}
+
+func catalogDenied(err error) bool {
+	return errors.Is(err, host.ErrReadSessionEnded) || errors.Is(err, host.ErrReadSessionDenied) ||
+		errors.Is(err, host.ErrExternalRecoveryRequired)
+}
+
+type catalogAccess interface {
+	available(session *catalogSession) (bool, error)
+	connections(session *catalogSession) ([]catalogConnection, error)
+	revokeOwn(session *catalogSession, id string) (bool, error)
+}
+
+func (h *resourceHandler) available(s *catalogSession) (bool, error) {
+	if err := s.login(h.resource.AllowExternalSessions).err; err != nil {
+		return false, err
+	}
+	return h.canRead(s.ctx.Context(), s.actor), nil
+}
+
+func (h *resourceHandler) connections(s *catalogSession) ([]catalogConnection, error) {
+	return h.grants.connectionDetails(s.actor), nil
+}
+
+func (h *resourceHandler) revokeOwn(s *catalogSession, id string) (bool, error) {
+	return h.grants.revoke(id, s.actor), nil
+}
+
+func (h *actionHandler) available(s *catalogSession) (bool, error) {
+	login := s.login(false)
+	if login.err != nil {
+		return false, login.err
+	}
+	err := h.checkSession(s.ctx.Context(), login.binding)
+	return err == nil, err
+}
+
+func (h *actionHandler) catalogBrowserID(s *catalogSession) (string, error) {
+	if err := s.login(false).err; err != nil {
+		return "", err
+	}
+	cookie := s.ctx.Cookies(h.sessionName)
+	if cookie == "" {
+		return "", host.ErrReadSessionEnded
+	}
+	return host.CSRFSessionBinding(cookie), nil
+}
+
+func (h *actionHandler) connections(s *catalogSession) ([]catalogConnection, error) {
+	id, err := h.catalogBrowserID(s)
+	if err != nil {
+		return nil, err
+	}
+	return h.grants.connectionDetails(id), nil
+}
+
+func (h *actionHandler) revokeOwn(s *catalogSession, connection string) (bool, error) {
+	id, err := h.catalogBrowserID(s)
+	if err != nil {
+		return false, err
+	}
+	return h.revokeConnection(s.ctx.Context(), id, connection)
+}
+
+type catalogHandler struct {
+	app     *host.App
+	catalog *Catalog
+}
+
+func (h catalogHandler) register(app *fiber.App) {
+	app.Get(catalogPath, h.page)
+	app.Post(catalogExport, h.sameOrigin, h.exportConfig)
+	app.Post(catalogRevoke, h.sameOrigin, h.revoke)
+}
+
+func (h catalogHandler) sameOrigin(c fiber.Ctx) error {
+	return requireBrowserOrigin(c, h.catalog.origin)
+}
+
+func (h catalogHandler) session(c fiber.Ctx) (*catalogSession, error) {
+	c.Set("Cache-Control", "no-store")
+	c.Set("Referrer-Policy", "same-origin")
+	actor, ok := h.app.CurrentActor(c)
+	if !ok {
+		return nil, fiber.ErrUnauthorized
+	}
+	c.SetContext(integrationroles.WithCanonicalAuthorization(c.Context()))
+	return &catalogSession{ctx: c, app: h.app, actor: actor, logins: make(map[bool]catalogLogin)}, nil
+}
+
+// Only browser-visible connection metadata crosses the grant store boundary.
+type catalogConnection struct {
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+func sortedConnections(connections []catalogConnection) []catalogConnection {
+	slices.SortFunc(connections, func(a, b catalogConnection) int { return strings.Compare(a.ID, b.ID) })
+	return connections
+}
+
+func connectionIDs(connections []catalogConnection) []string {
+	ids := make([]string, 0, len(connections))
+	for _, conn := range connections {
+		ids = append(ids, conn.ID)
+	}
+	return ids
+}
+
+type catalogCard struct {
+	Path        string              `json:"path"`
+	Title       string              `json:"title,omitempty"`
+	Description string              `json:"description,omitempty"`
+	Available   bool                `json:"available"`
+	Confirmed   bool                `json:"confirmed,omitempty"`
+	Permissions []string            `json:"permissions,omitempty"`
+	Tools       []catalogTool       `json:"tools,omitempty"`
+	Connections []catalogConnection `json:"connections"`
+}
+
+func (h catalogHandler) page(c fiber.Ctx) error {
+	session, err := h.session(c)
+	if err != nil {
+		return err
+	}
+	cards := []catalogCard{}
+	for _, path := range slices.Sorted(maps.Keys(h.catalog.entries)) {
+		entry := h.catalog.entries[path]
+		allowed, authErr := entry.handler.available(session)
+		if authErr != nil && !catalogDenied(authErr) {
+			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+		}
+		connections, listErr := entry.handler.connections(session)
+		if listErr != nil && !catalogDenied(listErr) {
+			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+		}
+		if !allowed && len(connections) == 0 {
+			continue
+		}
+		card := catalogCard{Path: path, Connections: connections, Available: allowed}
+		if allowed {
+			card.Title, card.Description, card.Confirmed, card.Tools = entry.title, entry.description, entry.confirmed, entry.tools
+			card.Permissions = entry.permissions
+		}
+		cards = append(cards, card)
+	}
+	return h.app.Render(c, "agent/ConnectionCatalog", map[string]any{"resources": cards})
+}
+
+func (h catalogHandler) exportConfig(c fiber.Ctx) error {
+	session, err := h.session(c)
+	if err != nil {
+		return err
+	}
+	var input struct {
+		Paths []string `json:"paths"`
+	}
+	const maxSelectedPaths = 32
+	if !readJSONObject(c, &input, maxSelectedPaths*maxRequestSize) || len(input.Paths) == 0 || len(input.Paths) > maxSelectedPaths {
+		return agentJSON(c, 422, "invalid_request")
+	}
+	seen := make(map[string]bool, len(input.Paths))
+	for _, path := range input.Paths {
+		if seen[path] {
+			return agentJSON(c, 422, "invalid_request")
+		}
+		seen[path] = true
+		e := h.catalog.entries[path]
+		if e == nil {
+			return agentJSON(c, 403, problemDenied)
+		}
+		allowed, authErr := e.handler.available(session)
+		if authErr != nil && !catalogDenied(authErr) {
+			return agentJSON(c, 503, problemUnavailable)
+		}
+		if !allowed {
+			return agentJSON(c, 403, problemDenied)
+		}
+	}
+	return c.JSON(fiber.Map{"version": 1, "admin_url": h.catalog.origin.String(), "resource_paths": input.Paths})
+}
+
+func (h catalogHandler) revoke(c fiber.Ctx) error {
+	session, err := h.session(c)
+	if err != nil {
+		return err
+	}
+	var input struct {
+		Path         string `json:"path"`
+		ConnectionID string `json:"connectionId"`
+	}
+	if !readAgentJSON(c, &input) || input.ConnectionID == "" {
+		return agentJSON(c, 422, "invalid_request")
+	}
+	entry := h.catalog.entries[input.Path]
+	if entry == nil {
+		return agentJSON(c, 404, problemNotFound)
+	}
+	found, err := entry.handler.revokeOwn(session, input.ConnectionID)
+	if err != nil && !catalogDenied(err) {
+		return agentJSON(c, 503, problemUnavailable)
+	}
+	if !found || err != nil {
+		return agentJSON(c, 404, problemNotFound)
+	}
+	return c.SendStatus(http.StatusNoContent)
+}

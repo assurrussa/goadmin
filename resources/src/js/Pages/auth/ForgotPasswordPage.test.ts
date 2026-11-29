@@ -63,6 +63,15 @@ describe('password recovery request copy', () => {
       'Обрабатываем запрос...',
     )
     expect(root.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
+    const button = root.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    expect(button.getAttribute('aria-busy')).toBe('true')
+    expect(button.getAttribute('aria-label')).toBe('Обрабатываем запрос...')
+    const visibleStatus = [...button.querySelectorAll('span')].find(
+      (node) =>
+        node.textContent === 'Обрабатываем запрос...' &&
+        !node.closest('[aria-hidden="true"], .invisible'),
+    )
+    expect(visibleStatus).toBeDefined()
     expect(root.textContent).not.toMatch(/запрос принят|письмо отправлено|ссылка отправлена/i)
     root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
     expect(post).toHaveBeenCalledTimes(1)

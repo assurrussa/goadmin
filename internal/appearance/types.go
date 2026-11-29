@@ -4,6 +4,7 @@ package appearance
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -53,19 +54,23 @@ func (p PersonalPayload) Validate() error {
 }
 
 type PublicBranding struct {
-	Version        int64  `json:"version"`
-	Name           string `json:"name"`
-	AccentColor    string `json:"accentColor"`
-	AccentColorEnd string `json:"accentColorEnd"`
-	LogoLightURL   string `json:"logoLightUrl"`
-	LogoDarkURL    string `json:"logoDarkUrl"`
+	LinkColor        ThemePair[string] `json:"linkColor"`
+	CanvasBackground ThemePair[Canvas] `json:"canvasBackground"`
+	Version          int64             `json:"version"`
+	Name             string            `json:"name"`
+	AccentColor      string            `json:"accentColor"`
+	AccentColorEnd   string            `json:"accentColorEnd"`
+	LogoLightURL     string            `json:"logoLightUrl"`
+	LogoDarkURL      string            `json:"logoDarkUrl"`
 }
 type BrandingPayload struct {
-	Name           string `json:"name"`
-	AccentColor    string `json:"accentColor"`
-	AccentColorEnd string `json:"accentColorEnd"`
-	LogoLightURL   string `json:"logoLightUrl"`
-	LogoDarkURL    string `json:"logoDarkUrl"`
+	LinkColor        ThemePair[string] `json:"linkColor"`
+	CanvasBackground ThemePair[Canvas] `json:"canvasBackground"`
+	Name             string            `json:"name"`
+	AccentColor      string            `json:"accentColor"`
+	AccentColorEnd   string            `json:"accentColorEnd"`
+	LogoLightURL     string            `json:"logoLightUrl"`
+	LogoDarkURL      string            `json:"logoDarkUrl"`
 }
 type BrandingDocument struct {
 	Version int64           `json:"version"`
@@ -73,27 +78,34 @@ type BrandingDocument struct {
 	Pending bool            `json:"pending,omitempty"`
 }
 type SaveBrandingRequest struct {
-	Version        int64   `json:"version"`
-	Name           string  `json:"name"`
-	AccentColor    string  `json:"accentColor"`
-	AccentColorEnd *string `json:"accentColorEnd,omitempty"`
-	LogoLight      *string `json:"logoLight,omitempty"`
-	LogoDark       *string `json:"logoDark,omitempty"`
-	Reset          bool    `json:"reset,omitempty"`
+	LinkColor        json.RawMessage `json:"linkColor,omitempty"`
+	CanvasBackground json.RawMessage `json:"canvasBackground,omitempty"`
+	Version          int64           `json:"version"`
+	Name             string          `json:"name"`
+	AccentColor      string          `json:"accentColor"`
+	AccentColorEnd   *string         `json:"accentColorEnd,omitempty"`
+	LogoLight        *string         `json:"logoLight,omitempty"`
+	LogoDark         *string         `json:"logoDark,omitempty"`
+	Reset            bool            `json:"reset,omitempty"`
 }
 
 // Snapshot stores image bytes as immutable strings, safe across shallow RCU copies.
 type Snapshot struct {
-	Version        int64  `db:"version"`
-	Name           string `db:"name"`
-	AccentColor    string `db:"accent_color"`
-	AccentColorEnd string `db:"accent_color_end"`
-	LogoLight      string `db:"logo_light"`
-	LogoDark       string `db:"logo_dark"`
+	LinkColor        ThemePair[string]
+	CanvasBackground ThemePair[Canvas]
+	Version          int64  `db:"version"`
+	Name             string `db:"name"`
+	AccentColor      string `db:"accent_color"`
+	AccentColorEnd   string `db:"accent_color_end"`
+	LogoLight        string `db:"logo_light"`
+	LogoDark         string `db:"logo_dark"`
 }
 
 func (s Snapshot) Public() PublicBranding {
-	p := PublicBranding{Version: s.Version, Name: s.Name, AccentColor: s.AccentColor, AccentColorEnd: s.AccentColorEnd}
+	p := PublicBranding{
+		Version: s.Version, Name: s.Name, AccentColor: s.AccentColor, AccentColorEnd: s.AccentColorEnd,
+		LinkColor: s.LinkColor, CanvasBackground: canvasDefaults(s.CanvasBackground),
+	}
 	if s.LogoLight != "" {
 		p.LogoLightURL = fmt.Sprintf("/public/branding/light?v=%d", s.Version)
 	}
@@ -106,6 +118,7 @@ func (s Snapshot) Public() PublicBranding {
 func (s Snapshot) Document() BrandingDocument {
 	p := s.Public()
 	return BrandingDocument{Version: p.Version, Payload: BrandingPayload{
+		LinkColor: p.LinkColor, CanvasBackground: p.CanvasBackground,
 		Name: p.Name, AccentColor: p.AccentColor, AccentColorEnd: p.AccentColorEnd,
 		LogoLightURL: p.LogoLightURL, LogoDarkURL: p.LogoDarkURL,
 	}}
@@ -118,6 +131,20 @@ func (r SaveBrandingRequest) apply(old Snapshot) (Snapshot, error) {
 		return Snapshot{}, ErrInvalid
 	}
 	old.Version = r.Version + 1
+	if r.LinkColor != nil {
+		colors, err := decodePair(r.LinkColor, decodeLink)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		old.LinkColor = colors
+	}
+	if r.CanvasBackground != nil {
+		canvas, err := decodePair(r.CanvasBackground, decodeCanvas)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		old.CanvasBackground = canvas
+	}
 	if r.Reset {
 		return Snapshot{Version: old.Version}, nil
 	}

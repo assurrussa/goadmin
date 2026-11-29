@@ -10,7 +10,7 @@ defineSlots<AuthShellSlots>()
     data-ui="auth-shell"
     data-part="split"
     :class="props.class"
-    class="min-h-screen bg-background text-text-primary"
+    class="goadmin-canvas min-h-screen text-text-primary"
   >
     <div class="absolute right-4 top-4 flex items-center gap-2"><slot name="utilities" /></div>
     <div

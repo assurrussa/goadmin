@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"os"
 	"reflect"
@@ -26,6 +25,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/adaptor"
 	"github.com/google/uuid"
 
+	"github.com/assurrussa/goadmin/features/mcp"
 	"github.com/assurrussa/goadmin/host"
 )
 
@@ -207,7 +207,7 @@ func TestProductUnpublishNativeHTTP(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		unpublish, err := productUnpublishModule(origin, netip.Addr{}, false)
+		unpublish, err := productUnpublishModule(mcp.Config{Origin: rawOrigin}, false)
 		if err != nil {
 			t.Fatal(err)
 		}

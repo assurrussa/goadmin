@@ -15,6 +15,11 @@ import (
 
 var codePattern = regexp.MustCompile(`^[A-Z2-7]{5}-[A-Z2-7]{5}$`)
 
+const (
+	routePair  = "pair"
+	routeToken = "token"
+)
+
 type gateway struct {
 	origin *url.URL
 	path   string
@@ -56,7 +61,7 @@ func (g *gateway) post(ctx context.Context, route, token string, in, out any) (i
 	if err != nil {
 		return 0, err
 	}
-	//nolint:gosec // Origin and path are validated operator configuration, and the tool selects the endpoint.
+	// Origin and path are validated operator configuration, and the tool selects the endpoint.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.origin.String()+g.path+"/"+route, bytes.NewReader(data))
 	if err != nil {
 		return 0, err
@@ -66,12 +71,23 @@ func (g *gateway) post(ctx context.Context, route, token string, in, out any) (i
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	//nolint:gosec // The client refuses redirects and uses the configured origin.
+	// The client refuses redirects and uses the configured origin.
 	resp, err := g.client.Do(req)
 	if err != nil {
 		return 0, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		// A missing route from a proxy or a disabled module is not evidence
+		// that the requested record or saved receipt does not exist.
+		var problem struct {
+			Error string `json:"error"`
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 1025))
+		if err != nil || len(body) > 1024 || json.Unmarshal(body, &problem) != nil || problem.Error != problemNotFound {
+			return resp.StatusCode, errors.New("mcp: resource endpoint is unavailable")
+		}
+	}
 	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated {
 		const limit = 1 << 20
 		body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
@@ -84,7 +100,7 @@ func (g *gateway) post(ctx context.Context, route, token string, in, out any) (i
 }
 
 func gatewayUnavailable() *toolProblem {
-	return &toolProblem{Error: "unavailable", Message: "The admin server could not complete the request."}
+	return &toolProblem{Error: problemUnavailable, Message: "The admin server could not complete the request."}
 }
 
 func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProblem {
@@ -100,12 +116,7 @@ func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProb
 	case http.StatusOK:
 		return nil
 	case http.StatusUnauthorized:
-		g.mu.Lock()
-		if g.token == token {
-			g.token = ""
-		}
-		g.mu.Unlock()
-		return &toolProblem{Error: problemExpired, Message: "Access ended. Request a new connection to continue."}
+		return g.expiredCredential(ctx, token)
 	case http.StatusConflict:
 		return &toolProblem{
 			Error: "browser_refresh_required", VerificationURL: g.connectURL(),
@@ -114,7 +125,7 @@ func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProb
 	case http.StatusForbidden:
 		return &toolProblem{Error: problemDenied, Message: "Access to the resource is denied."}
 	case http.StatusNotFound:
-		return &toolProblem{Error: "not_found", Message: "The record was not found."}
+		return &toolProblem{Error: problemNotFound, Message: "The record was not found."}
 	case http.StatusUnprocessableEntity, http.StatusBadRequest:
 		return &toolProblem{Error: problemInvalidInput, Message: "The admin server rejected the input."}
 	default:
@@ -125,31 +136,22 @@ func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProb
 func (g *gateway) credential(ctx context.Context) (string, *toolProblem) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if !time.Now().Before(g.validUntil) {
+	if !time.Now().Before(g.validUntil) && (g.token != "" || g.pending.DeviceSecret != "") {
 		g.token, g.pending = "", gatewayPairing{}
+		return "", g.startPairing(ctx, problemExpired)
 	}
 	if g.token != "" {
 		return g.token, nil
 	}
 	if g.pending.DeviceSecret == "" {
-		var p gatewayPairing
-		status, err := g.post(ctx, "pair", "", struct{}{}, &p)
-		if err != nil || (status != http.StatusOK && status != http.StatusCreated) {
-			return "", gatewayUnavailable()
-		}
-		if p.VerificationURL != g.connectURL() || !codePattern.MatchString(p.Code) ||
-			p.DeviceSecret == "" || p.ExpiresIn <= 0 || p.ExpiresIn > int(pairLifetime.Seconds()) {
-			return "", gatewayUnavailable()
-		}
-		g.pending, g.validUntil = p, time.Now().Add(time.Duration(p.ExpiresIn)*time.Second)
-		return "", p.instructions("authorization_required")
+		return "", g.startPairing(ctx, "authorization_required")
 	}
 
 	var grant struct {
 		Token     string `json:"access_token"` //nolint:tagliatelle // Existing device protocol.
 		ExpiresIn int    `json:"expires_in"`   //nolint:tagliatelle // Existing device protocol.
 	}
-	status, err := g.post(ctx, "token", "", map[string]string{fieldDeviceSecret: g.pending.DeviceSecret}, &grant)
+	status, err := g.post(ctx, routeToken, "", map[string]string{fieldDeviceSecret: g.pending.DeviceSecret}, &grant)
 	if err != nil {
 		return "", gatewayUnavailable()
 	}
@@ -168,12 +170,45 @@ func (g *gateway) credential(ctx context.Context) (string, *toolProblem) {
 		return "", &toolProblem{Error: problemDenied, Message: "The operator denied this connection request."}
 	case http.StatusGone:
 		g.pending = gatewayPairing{}
-		return "", &toolProblem{
-			Error: problemExpired, Message: "This connection request has expired. Request a new connection to continue.",
-		}
+		return "", g.startPairing(ctx, problemExpired)
 	default:
 		return "", gatewayUnavailable()
 	}
+}
+
+// expiredCredential compares the rejected token under the same lock used for exchange.
+// A late 401 cannot invalidate another call's pending pairing or replacement grant.
+func (g *gateway) expiredCredential(ctx context.Context, rejected string) *toolProblem {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.token == rejected {
+		g.token = ""
+		return g.startPairing(ctx, problemExpired)
+	}
+	if g.pending.DeviceSecret != "" && time.Now().Before(g.validUntil) {
+		return g.pending.instructions(problemExpired)
+	}
+	if g.token == "" || !time.Now().Before(g.validUntil) {
+		g.pending, g.token = gatewayPairing{}, ""
+		return g.startPairing(ctx, problemExpired)
+	}
+	return &toolProblem{Error: problemExpired, Message: "Access was renewed. Check the original request."}
+}
+
+// startPairing runs under mu. A link is returned only for a verified new pairing.
+func (g *gateway) startPairing(ctx context.Context, reason string) *toolProblem {
+	var p gatewayPairing
+	status, err := g.post(ctx, routePair, "", struct{}{}, &p)
+	if err != nil || (status != http.StatusOK && status != http.StatusCreated) ||
+		p.VerificationURL != g.connectURL() || !codePattern.MatchString(p.Code) ||
+		p.DeviceSecret == "" || p.ExpiresIn <= 0 || p.ExpiresIn > int(pairLifetime.Seconds()) {
+		if reason == problemExpired {
+			return &toolProblem{Error: reason, Message: "Access ended. No new connection code is available."}
+		}
+		return gatewayUnavailable()
+	}
+	g.pending, g.validUntil = p, time.Now().Add(time.Duration(p.ExpiresIn)*time.Second)
+	return p.instructions(reason)
 }
 
 func (g *gateway) connectURL() string { return g.origin.String() + g.path + "/connect" }
@@ -181,6 +216,6 @@ func (g *gateway) connectURL() string { return g.origin.String() + g.path + "/co
 func (p gatewayPairing) instructions(code string) *toolProblem {
 	return &toolProblem{
 		Error: code, VerificationURL: p.VerificationURL, Code: p.Code,
-		Message: "Ask the operator to open the verification URL, match the code and approve read access. Retry after approval.",
+		Message: "Ask the operator to open the verification URL, match the code and approve this connection.",
 	}
 }

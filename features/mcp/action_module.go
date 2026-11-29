@@ -128,6 +128,9 @@ func ConfirmedModule(cfg Config, action Action) (host.Module, error) {
 	}
 	action.Permissions = slices.Clone(action.Permissions)
 	key := "mcp-action." + action.Namespace + "." + action.Key
+	if err := cfg.Catalog.registerAction(cfg, key, action); err != nil {
+		return host.Module{}, err
+	}
 	f := actionFeature{cfg: cfg, action: action, key: key}
 	descriptor := host.ModuleDescriptor{Key: key, Requires: slices.Clone(action.Requires), RouteNamespaces: []string{action.Path}}
 	return host.DefinedFeatureModule(descriptor, f), nil
@@ -146,6 +149,9 @@ func (f actionFeature) Build(_ host.Menu) host.ExtensionBuilder {
 			app: app, action: f.action, origin: origin, sessionName: store.Extractor.Key, grants: newActionPairings(),
 			store:  actionStore{tx: app.TxManager(), action: f.action},
 			device: resourceHandler{originHost: origin.Host, trustedProxy: f.cfg.TrustedProxy},
+		}
+		if err := f.cfg.Catalog.bind(app, f.action.Path, f.key, h); err != nil {
+			return nil, err
 		}
 		return host.NewExtension().WithMiddlewares(h.nativeTransitions).
 			WithPublicRegister(h.registerDevice).WithRegister(h.registerBrowser), nil

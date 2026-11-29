@@ -152,6 +152,8 @@ export class AdminFetchNotSentError extends SessionReadinessError {
 export interface AdminFetchOptions extends RequestInit {
   /** Caller asserts that GET/HEAD is safe to issue once more after a transient auth failure. */
   retrySafeRead?: boolean
+  /** The calling screen handles an ambiguous network failure after its request is sent. */
+  handlesTransportFailure?: boolean
 }
 
 /** Gates the original send. Mutations are never retained or replayed. */
@@ -159,7 +161,7 @@ export function adminFetch(
   input: string | URL,
   options: AdminFetchOptions = {},
 ): Promise<Response> {
-  const { retrySafeRead = false, ...init } = options
+  const { retrySafeRead = false, handlesTransportFailure = false, ...init } = options
   const target = String(input)
   if (!sameOrigin(target)) return fetch(input, init)
   if (logout(target)) clearBrandingRecovery()
@@ -175,13 +177,14 @@ export function adminFetch(
     // to this origin even if the server redirects to an external destination.
     return fetch(input, { ...init, mode: 'same-origin', headers })
   }
-  return sendAdminFetch(input, init, retrySafeRead)
+  return sendAdminFetch(input, init, retrySafeRead, handlesTransportFailure)
 }
 
 async function sendAdminFetch(
   input: string | URL,
   init: RequestInit,
   retrySafeRead: boolean,
+  handlesTransportFailure: boolean,
 ): Promise<Response> {
   const target = String(input)
   if (logout(target)) sessionCoordinator.reportFailure('reauthentication_required')
@@ -223,7 +226,7 @@ async function sendAdminFetch(
       init.signal?.throwIfAborted()
       return { response, fence: responseFence }
     } catch (error) {
-      if (!init.signal?.aborted && currentResponse(responseFence))
+      if (!handlesTransportFailure && !init.signal?.aborted && currentResponse(responseFence))
         sessionCoordinator.reportFailure('authentication_unavailable')
       throw error
     }

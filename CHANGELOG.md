@@ -3,6 +3,18 @@
 This file records changes prepared in the checkout. A release is published only
 after a new tag and its clean-consumer checks complete.
 
+## v0.34.0 candidate
+
+- Installation branding supports independent light and dark link colors and
+  canvas backgrounds. The editor previews both schemes and detects concurrent
+  edits. Ocean and the topbar pack share the new CSS roles.
+- The standard stdio client accepts a versioned resource list. Pairing and
+  revocation are scoped to each resource. The optional connection catalog
+  exports the selected paths after checking the current operator's permissions.
+- Confirmed MCP actions advertise their next step and retain the proposal UUID
+  after a lost response or expired grant. The starter connects product reads,
+  journal entries, confirmed withdrawal and the requests queue in one client.
+
 ## v0.33.0
 
 - `crud.NewWithActions` adds row and detail commands to application-created

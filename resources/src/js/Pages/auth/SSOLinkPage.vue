@@ -28,11 +28,11 @@
     >
       <input type="hidden" name="csrf" :value="csrf" />
       <input type="hidden" name="confirm" value="reauthenticate-local" />
-      <button type="submit" class="text-primary" :disabled="reauthSubmitting">Войти заново</button>
+      <button type="submit" class="goadmin-link" :disabled="reauthSubmitting">Войти заново</button>
     </form>
     <p v-if="reauthError" role="alert" class="mt-3 text-sm text-danger">{{ reauthError }}</p>
-    <a v-if="error" href="/sso-link" class="mt-3 block text-primary">Открыть новую форму</a>
-    <a href="/" class="mt-4 block text-center text-primary">Отмена</a>
+    <a v-if="error" href="/sso-link" class="mt-3 block goadmin-link">Открыть новую форму</a>
+    <a href="/" class="mt-4 block text-center goadmin-link">Отмена</a>
   </AuthLayout>
 </template>
 <script setup lang="ts">

@@ -40,8 +40,13 @@ async function call(client, name, args, expectedError) {
   assert.equal(reply.isError === true, Boolean(expectedError), name)
   const body = reply.structuredContent
   assert.ok(body, name)
-  if (expectedError) assert.equal(body.error, expectedError, name)
-  return body
+  if (expectedError) {
+    assert.equal(body.error, expectedError, name)
+    return body
+  }
+  const { $goadmin, ...data } = body
+  assert.equal($goadmin?.next_action.kind, 'stop')
+  return data
 }
 
 function query(product, page = 1, size = 25) {
@@ -115,8 +120,8 @@ export async function journalMCPAcceptance({ browser, config, credentials, binar
     clients.push(client)
     return client
   }
-  async function pair(client, operator, args, decision = 'approve') {
-    const instruction = await call(client, search, args, 'authorization_required')
+  async function pair(client, operator, args, decision = 'approve', previous) {
+    const instruction = previous ?? await call(client, search, args, 'authorization_required')
     assert.ok(typeof instruction.code === 'string' && /^[A-Z2-7]{5}-[A-Z2-7]{5}$/.test(instruction.code), 'expected pairing code')
     secrets.add(instruction.code)
     assert.equal(instruction.verification_url, config.url + connect)
@@ -210,8 +215,8 @@ export async function journalMCPAcceptance({ browser, config, credentials, binar
     await expect(owner.page.getByText('Product journal connections', { exact: true })).toBeVisible()
     const grant = owner.page.locator('li').filter({ has: owner.page.getByText(approvedCode, { exact: true }) })
     await decide(owner.page, 'revoke', grant)
-    await call(first, get, ownerEvent, 'authorization_expired')
-    await pair(first, owner, query(product), 'deny')
+    const expired = await call(first, get, ownerEvent, 'authorization_expired')
+    await pair(first, owner, query(product), 'deny', expired)
     await call(first, search, query(product), 'denied')
     await pair(first, owner, query(product))
     assert.equal((await call(first, get, ownerEvent)).id, ownerEvent.event_id)

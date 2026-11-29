@@ -43,6 +43,65 @@ async function checkResponsiveHost(page) {
   }
 }
 
+// Exercise the public CSS roles in the real cascade, including declarations
+// defined directly on the host root and the opposite-mode nested preview.
+async function checkBrandSurface(page) {
+  await page.setContent('<html><head></head><body><main class="goadmin-canvas"><a class="goadmin-link" href="#row">Record</a></main><section><a class="goadmin-link" href="#draft">Preview</a></section></body></html>')
+  await page.addStyleTag({ content: css })
+  await page.addStyleTag({ content: ':root { --goadmin-project-link-color:#223344; } :root.dark { --goadmin-project-link-color:#BBDDFF; }' })
+  await page.addScriptTag({ content: compiled.outputFiles[0].text })
+  const paint = await page.evaluate(() => {
+    const root = document.documentElement, link = document.querySelector('main a'), main = document.querySelector('main')
+    const brand = { ...BrandPalette.emptyBrand, linkColor: { light:'#660022',dark:'' }, canvasBackground:{light:{ mode:'solid',color:'#DDCCBB',colorEnd:''},dark:{mode:'inherit',color:'',colorEnd:''}} }
+    const paint = () => ({link:getComputedStyle(link).color, canvas:getComputedStyle(main).backgroundColor, image:getComputedStyle(main).backgroundImage, primary:getComputedStyle(root).getPropertyValue('--color-primary')})
+    BrandPalette.applyBrand(BrandPalette.emptyBrand,false)
+    const project = paint()
+    BrandPalette.applyBrand(brand,false)
+    const applied = paint()
+    const preview = document.querySelector('section')
+    const draftLink = preview.querySelector('a')
+    for (const [key,value] of Object.entries(BrandPalette.previewSurfaceBase('dark'))) preview.style.setProperty(key,value)
+    const inheritedDark = getComputedStyle(draftLink).color
+    preview.style.setProperty('--goadmin-brand-link-color','#AABBCC')
+    const editedDark = getComputedStyle(draftLink).color
+    const fixed = document.createElement('style')
+    fixed.textContent=':root { --goadmin-link-color:#384958; }'
+    document.head.append(fixed)
+    BrandPalette.applyBrand(brand,false)
+    for (const [key,value] of Object.entries(BrandPalette.previewSurfaceBase('dark'))) preview.style.setProperty(key,value)
+    preview.style.setProperty('--goadmin-brand-link-color','#AABBCC')
+    const fixedLive=paint(), fixedPreview=getComputedStyle(draftLink).color
+    const dynamic = []
+    for (const role of ['--goadmin-project-link-color', '--goadmin-link-color']) {
+      fixed.textContent=`:root { ${role}: var(--color-primary); }`
+      BrandPalette.applyBrand({...BrandPalette.emptyBrand,accentColor:'#123456'},false)
+      const published = getComputedStyle(link).color
+      const draft = {...BrandPalette.deriveBrandPalette('#CC3344',false),...BrandPalette.previewSurfaceBase('light')}
+      for (const [key,value] of Object.entries(draft)) preview.style.setProperty(key,value)
+      const beforeApply = getComputedStyle(draftLink).color
+      BrandPalette.applyBrand({...BrandPalette.emptyBrand,accentColor:'#CC3344'},false)
+      dynamic.push({published,preview:beforeApply,applied:getComputedStyle(link).color})
+    }
+    fixed.remove()
+    BrandPalette.applyBrand(BrandPalette.emptyBrand,false)
+    return {project,applied,inheritedDark,editedDark,fixedLive,fixedPreview,dynamic,cleared:paint()}
+  })
+  assert.equal(paint.project.link,'rgb(34, 51, 68)')
+  assert.equal(paint.applied.link,'rgb(102, 0, 34)')
+  assert.equal(paint.applied.canvas,'rgb(221, 204, 187)')
+  assert.equal(paint.applied.image,'none')
+  assert.equal(paint.applied.primary,paint.project.primary)
+  assert.equal(paint.inheritedDark,'rgb(187, 221, 255)')
+  assert.equal(paint.editedDark,'rgb(170, 187, 204)')
+  assert.equal(paint.fixedLive.link,'rgb(56, 73, 88)')
+  assert.equal(paint.fixedPreview,paint.fixedLive.link)
+  for (const sample of paint.dynamic) {
+    assert.notEqual(sample.preview,sample.published)
+    assert.equal(sample.preview,sample.applied)
+  }
+  assert.deepEqual(paint.cleared,paint.project)
+}
+
 try {
   const page = await browser.newPage()
   for (const pack of ['default', 'topbar']) {
@@ -108,6 +167,8 @@ try {
       }
     }
   }
+  await checkBrandSurface(page)
+  report.brandSurface = true
   await checkResponsiveHost(page)
   report.responsiveHostUnderCSP = true
   report.result = 'passed'

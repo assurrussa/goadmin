@@ -23,7 +23,7 @@ selected while the effective operating-system theme changes.
 
 Settings use a grouped desktop sidebar and a compact mobile section selector.
 Personal settings and installation-wide branding remain distinct. Branding groups
-name, colors and logos with isolated light/dark previews and one Apply operation.
+name, colors, per-mode links/background and logos with isolated light/dark previews and one Apply operation.
 An unfinished gradient keeps its selected mode and both color drafts during
 conflict refresh and same-user recovery. Clearing its second input does not
 silently switch the editor to Solid; complete the color or choose Solid explicitly.
@@ -82,6 +82,45 @@ Light/dark selection remains the user's existing preference; host branding is
 independent of that choice. Use `:root.dark` and
 `:root[data-theme-mode='dark']` for dark-only overrides.
 
+## Links and the page background
+
+Branding can set ordinary link text and the admin/auth canvas separately for light
+and dark mode. The primary button, focus outline, status and row selection retain
+their accent. Use the editor to preview both modes on a page heading, a card, a
+link and a selected row. Apply publishes the complete draft. Reset links or
+background changes only that group in the draft. A hover underline marks links
+even when their color stays the same.
+
+A CSS-only extension or Presentation Pack can provide operator-overridable defaults:
+
+```css
+:root {
+  --goadmin-project-link-color: #24508e;
+  --goadmin-project-canvas-bg: #f4f6fa;
+}
+:root.dark {
+  --goadmin-project-link-color: #a9c8ff;
+  --goadmin-project-canvas-bg: #161b24;
+}
+```
+
+To fix a role in host CSS, set the final `--goadmin-link-color`,
+`--goadmin-link-hover-color`, `--goadmin-canvas-bg` or `--goadmin-canvas-image`.
+A host can also provide a default image with `--goadmin-project-canvas-image`.
+Inheriting a link color uses the effective primary color. Custom pages can apply
+`goadmin-link` to semantic text links and use the existing shell canvas.
+
+On GET the branding payload includes `linkColor: {light, dark}` (six-digit HEX
+or empty for inheritance) and `canvasBackground: {light, dark}`. Each background
+has `mode`, `color` and `colorEnd`. Inherit requires two empty colors, solid one
+HEX and an empty end, and gradient two HEX colors (135° in sRGB). On PUT use the
+same field names alongside the current version and existing branding fields.
+Omitted groups retain their saved values. Each submitted group must have both
+modes. Null, partial objects and arbitrary CSS are invalid. A global reset on the
+new server clears both groups. Old recovery drafts preserve the server's new
+fields. The v0.33.0 server only writes its original columns, including on reset;
+rolling back the application and bundle preserves the newer color columns.
+
 ## Shell variables
 
 | Variable | Default | Shared use |
@@ -89,6 +128,7 @@ independent of that choice. Use `:root.dark` and
 | `--goadmin-header-height` | `68px` | Header and sidebar logo row, including border |
 | `--goadmin-sidebar-width` | `16rem` | Expanded/mobile sidebar and desktop content offset |
 | `--goadmin-sidebar-collapsed-width` | `5rem` | Collapsed desktop sidebar and content offset |
+| `--goadmin-record-max-width` | `52rem` | Short record forms and detail cards |
 | `--goadmin-content-max-width` | `80rem` | Header row and main content |
 | `--goadmin-menu-radius` | Control radius, then `4px` | Profile dropdown trigger; an explicit menu override takes priority |
 | `--goadmin-header-shadow` | `none` | Header shadow |
