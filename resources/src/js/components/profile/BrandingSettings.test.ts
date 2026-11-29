@@ -330,14 +330,36 @@ it('loads permitted branding in read-only role preview while disabling mutations
 it('cancels installation-wide reset without losing draft or sending HTTP', async () => {
   const root = await mount()
   input(root, 0, 'Keep this draft')
-  click(root, 'Сбросить бренд')
+  root.querySelector<HTMLInputElement>('input')!.focus()
+  const trigger = [...root.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Сбросить бренд',
+  )!
+  trigger.click()
   await flush()
-  expect(document.body.textContent).toContain('Сбросить бренд для всех пользователей?')
+  const dialog = document.body.querySelector<HTMLElement>('[role=dialog]')!
+  expect(dialog.textContent).toContain('Сбросить бренд для всех пользователей?')
+  expect(dialog.textContent).toContain('цвета ссылок и фон')
   expect(fetch).toHaveBeenCalledTimes(1)
-  click(document.body, 'Отмена')
+  click(dialog, 'Отмена')
   await flush()
+  await vi.waitFor(() => expect(document.activeElement).toBe(trigger))
   expect(root.querySelector('input')!.value).toBe('Keep this draft')
   expect(fetch).toHaveBeenCalledTimes(1)
+})
+it('keeps focus in the branding editor while a confirmed reset is saving', async () => {
+  const root = await mount()
+  let finish!: (response: unknown) => void
+  fetch.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+  click(root, 'Сбросить бренд')
+  await flush()
+  const dialog = document.body.querySelector<HTMLElement>('[role=dialog]')!
+  click(dialog, 'Подтвердить сброс')
+  await flush()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('#branding-title')))
+  finish(result(brand('', '', 2)))
+  await flush()
+  expect(root.textContent).toContain('Бренд сохранён и применён.')
 })
 it('previews field, link and button in both themes without navigating or mutating root tokens', async () => {
   const root = await mount()

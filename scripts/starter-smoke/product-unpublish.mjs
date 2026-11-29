@@ -240,7 +240,12 @@ async function multiResourceAcceptance(page, cli, owner) {
   assert.equal(pending.$goadmin.next_action.kind, 'open_review')
   await page.goto(pending.review_url)
   let decisions = 0
+  let failedStatusReads = 0
   await page.route(pending.review_url, async route => {
+    if (route.request().method() === 'GET' && !failedStatusReads) {
+      failedStatusReads++
+      return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' })
+    }
     if (route.request().method() !== 'POST') return route.continue()
     decisions++
     const reply = await route.fetch()
@@ -253,12 +258,18 @@ async function multiResourceAcceptance(page, cli, owner) {
   const lookup = page.getByRole('link', { name: /^(Check result|Проверить результат)$/ })
   await expect(lookup).toHaveAttribute('href', new URL(pending.review_url).pathname)
   await capture(page, 'unknown-after-commit')
+  const [unavailable] = await Promise.all([page.waitForResponse(response =>
+    response.url() === pending.review_url && response.request().method() === 'GET'), lookup.click()])
+  assert.equal(unavailable.status(), 503)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(lookup).toHaveAttribute('aria-busy', 'false')
   await lookup.click()
   await expect(page.getByRole('button', { name: approve, exact: true })).toHaveCount(0)
   await expect(page.locator('[role="status"] ~ a[href="/product-events"]')).toBeVisible()
   await capture(page, 'result')
   await page.unroute(pending.review_url)
   assert.equal(decisions, 1)
+  assert.equal(failedStatusReads, 1)
   const terminal = await status(cli, args)
   assert.equal(terminal.status, 'succeeded')
   assert.equal(terminal.$goadmin.next_action.kind, 'stop')
@@ -370,6 +381,10 @@ try {
   await login(otherLogin)
   const wrong = await otherLogin.goto(req.review_url)
   assert.ok([403, 404].includes(wrong.status()))
+  const sameOperator = await newClient()
+  await pair(otherLogin, sameOperator)
+  await status(sameOperator, args, 'not_found')
+  await propose(sameOperator, args, 'not_found')
   if (profile) await checkActionAppearance(page, req.review_url)
   await review(page, req, approve)
   if (process.env.UNPUBLISH_QA_JOURNAL) {
@@ -382,6 +397,7 @@ try {
   }
   const receipt = await status(first, args)
   assert.equal(receipt.status, 'succeeded')
+  assert.deepEqual(await status(sameOperator, args), receipt)
   assert.ok(/^[1-9]\d*$/.test(receipt.event_id))
   assert.equal(sql(`SELECT status||':'||revision FROM starter_products WHERE id=${id}`), 'draft:2')
   assert.equal(

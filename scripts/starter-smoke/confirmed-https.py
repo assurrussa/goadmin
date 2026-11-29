@@ -4,6 +4,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -14,10 +15,18 @@ import time
 import urllib.error
 import urllib.request
 
+GOADMIN = "github.com/assurrussa/goadmin"
+
 
 def run(*cmd, cwd=None, env=None, capture=False):
     return subprocess.run(cmd, cwd=cwd, env=env, check=True, text=True,
                           stdout=subprocess.PIPE if capture else None).stdout
+
+
+def release_tag(value):
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", value):
+        raise argparse.ArgumentTypeError("expected an exact release tag such as v0.34.0")
+    return value
 
 
 def certificates(work):
@@ -39,6 +48,20 @@ def certificates(work):
         "-t", "C,,", "-i", ca)
 
 
+def published_source(work, starter, tag, env):
+    dest = work / "source"
+    shutil.copytree(starter, dest, ignore=shutil.ignore_patterns("node_modules", ".git", "tmp", ".env", ".env.override"))
+    # A previously downloaded or locally populated module cannot prove the public tag resolves.
+    env = dict(env, GOENV="off", GOFLAGS="-modcacherw", GOPATH=str(work / "gopath"),
+               GOMODCACHE=str(work / "modules"), GOCACHE=str(work / "build-cache"),
+               GOTOOLCHAIN="local", GOAUTH="off", GOPRIVATE="", GONOPROXY="", GONOSUMDB="",
+               GOPROXY="https://proxy.golang.org", GOSUMDB="sum.golang.org", GOVCS="*:off")
+    run("go", "mod", "edit", "-dropreplace=" + GOADMIN, "-require=" + GOADMIN + "@" + tag, cwd=dest, env=env)
+    if json.loads(run("go", "mod", "edit", "-json", cwd=dest, env=env, capture=True)).get("Replace"):
+        raise RuntimeError("published starter contains a module replacement")
+    return dest, env
+
+
 def build(work, root, published):
     arch = run("docker", "info", "--format", "{{.Architecture}}", capture=True).strip()
     env = dict(os.environ, GOOS="linux", GOARCH={"x86_64": "amd64", "aarch64": "arm64"}.get(arch, arch),
@@ -46,17 +69,15 @@ def build(work, root, published):
     starter = root / "examples/starter"
     mode = "-mod=readonly"
     if published:
-        dest = work / "source"
-        shutil.copytree(starter, dest, ignore=shutil.ignore_patterns("node_modules", ".git", "tmp"))
-        starter = dest
-        for module in ("goadmin", "goauth", "gonotify", "gouploads", "gowebsocket"):
-            run("go", "mod", "edit", "-dropreplace=github.com/assurrussa/" + module, cwd=starter, env=env)
-        run("go", "mod", "edit", "-require=github.com/assurrussa/goadmin@" + published, cwd=starter, env=env)
-        env.update(GOAUTH="off", GOPRIVATE="", GONOPROXY="", GONOSUMDB="", GOPROXY="https://proxy.golang.org",
-                   GOSUMDB="sum.golang.org", GOVCS="*:off")
+        starter, env = published_source(work, starter, published, env)
         mode = "-mod=mod"
     for name, pkg in (("admin", "."), ("goadmin-mcp", "github.com/assurrussa/goadmin/cmd/goadmin-mcp")):
         run("go", "build", mode, "-o", work / name, pkg, cwd=starter, env=env)
+    if published:
+        resolved = run("go", "list", "-mod=readonly", "-m", "-f", "{{.Version}}", GOADMIN,
+                       cwd=starter, env=env, capture=True).strip()
+        if resolved != published:
+            raise RuntimeError(f"expected GoAdmin {published}, starter resolved {resolved}")
     run("go", "build", "-o", work / "edge", root / "scripts/starter-smoke/testdata/edge.go", env=env)
 
 
@@ -134,7 +155,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--candidate", action="store_true")
-    source.add_argument("--published", metavar="TAG")
+    source.add_argument("--published", metavar="TAG", type=release_tag)
     parser.add_argument("--sessions", choices=("pgsql", "redis"), default="pgsql")
     parser.add_argument("--artifacts", type=Path, help="save screenshots of the synthetic operator workflow")
     with tempfile.TemporaryDirectory(prefix="confirmed-https-") as workspace:

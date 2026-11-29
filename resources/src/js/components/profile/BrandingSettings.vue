@@ -31,6 +31,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { AppearanceSaveError, notifySaveFailure } from '@/appearance/saveFeedback'
 import { t } from '@/i18n'
 import AppButton from '@/components/ui/AppButton.vue'
+import { buttonVariants } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -38,6 +39,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
+  DialogTrigger,
 } from '@/components/ui/dialog'
 const editMode = ref<ThemeMode>('light')
 const draft = reactive({
@@ -66,6 +68,8 @@ function invalidateLogos() {
 const version = ref(0)
 const loaded = ref(false)
 const resetOpen = ref(false)
+const resetTrigger = ref<HTMLButtonElement>()
+const brandingHeading = ref<HTMLHeadingElement>()
 const projectPalette = computed(() => {
   // Project colors can change when a host stylesheet crosses a media query.
   void appearance.brandPaletteRevision
@@ -406,6 +410,13 @@ function confirmReset() {
   resetOpen.value = false
   void apply(true)
 }
+function restoreResetFocus(event: Event) {
+  const trigger = resetTrigger.value
+  const target = trigger?.disabled ? brandingHeading.value : trigger
+  if (!target) return
+  event.preventDefault()
+  target.focus()
+}
 async function apply(reset = false) {
   if (
     decodingLogo.value ||
@@ -509,13 +520,13 @@ async function apply(reset = false) {
     class="min-w-0 space-y-6 rounded-xl border border-border-primary bg-card p-6"
   >
     <div>
-      <h2 id="branding-title" class="text-xl font-semibold">
+      <h2 id="branding-title" ref="brandingHeading" tabindex="-1" class="text-xl font-semibold">
         {{ t('Бренд админки') }}
       </h2>
       <p class="mt-2 text-sm text-text-secondary">
         {{
           t(
-            'Общие название, логотипы и акцент для всех пользователей. Предпросмотр виден только вам.',
+            'Название, логотипы, акцент, ссылки и фон общие для всех пользователей. Предпросмотр виден только вам.',
           )
         }}
       </p>
@@ -807,35 +818,42 @@ async function apply(reset = false) {
         "
         @click="apply()"
         >{{ t('Применить') }}</AppButton
-      ><AppButton
-        variant="secondary"
-        :disabled="
-          decodingLogo ||
-          !loaded ||
-          !permission ||
-          ['loading', 'saving', 'conflict', 'unavailable'].includes(status)
-        "
-        @click="resetOpen = true"
-        >{{ t('Сбросить бренд') }}</AppButton
       >
+      <Dialog v-model:open="resetOpen">
+        <DialogTrigger as-child>
+          <button
+            ref="resetTrigger"
+            type="button"
+            data-ui="button"
+            data-part="root"
+            :class="buttonVariants({ variant: 'secondary' })"
+            :disabled="
+              decodingLogo ||
+              !loaded ||
+              !permission ||
+              ['loading', 'saving', 'conflict', 'unavailable'].includes(status)
+            "
+          >
+            {{ t('Сбросить бренд') }}
+          </button>
+        </DialogTrigger>
+        <DialogContent @close-auto-focus="restoreResetFocus">
+          <DialogHeader>
+            <DialogTitle>{{ t('Сбросить бренд для всех пользователей?') }}</DialogTitle>
+            <DialogDescription>{{
+              t(
+                'Название, логотипы, акцент, цвета ссылок и фон вернутся к настройкам проекта для всей админки. Черновик будет удалён после успешного сброса.',
+              )
+            }}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <AppButton variant="secondary" @click="resetOpen = false">{{ t('Отмена') }}</AppButton>
+            <AppButton :disabled="!permission || decodingLogo" @click="confirmReset">{{
+              t('Подтвердить сброс')
+            }}</AppButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
-    <Dialog v-model:open="resetOpen">
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{{ t('Сбросить бренд для всех пользователей?') }}</DialogTitle>
-          <DialogDescription>{{
-            t(
-              'Название, логотипы и акцент будут заменены настройками по умолчанию для всей админки. Черновик будет удалён после успешного сброса.',
-            )
-          }}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <AppButton variant="secondary" @click="resetOpen = false">{{ t('Отмена') }}</AppButton>
-          <AppButton :disabled="!permission || decodingLogo" @click="confirmReset">{{
-            t('Подтвердить сброс')
-          }}</AppButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   </section>
 </template>

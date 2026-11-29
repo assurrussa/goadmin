@@ -194,10 +194,7 @@ func (h *actionHandler) reviewPage(c fiber.Ctx) error {
 	if err != nil {
 		return actionFailure(c, err)
 	}
-	if g, ok := h.grants.bound(r.BindingID); ok && g.browser != b.id {
-		return agentJSON(c, 404, problemNotFound)
-	}
-	r, err = h.liveRequest(c.Context(), b.actor, r)
+	r, err = h.liveRequest(c.Context(), b.actor, b.id, r)
 	if err != nil {
 		return actionFailure(c, err)
 	}

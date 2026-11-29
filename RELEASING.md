@@ -5,7 +5,8 @@ This module is published as `github.com/assurrussa/goadmin`.
 ## v0.34.0 design and MCP candidate
 
 Run `make publish-readiness VERSION=v0.34.0` on the committed candidate.
-Exercise the default and topbar packs with the real starter. Run
+Exercise the default and topbar packs with the real starter. Install the
+[HTTPS smoke prerequisites](examples/starter/README.md#confirmed-product-withdrawal), then run
 `python3 scripts/starter-smoke/confirmed-https.py --candidate` with the
 default PostgreSQL session backend and with `--sessions redis`.
 

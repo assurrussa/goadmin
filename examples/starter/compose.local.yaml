@@ -1,10 +1,5 @@
-# Explicit source-candidate build; never uses a developer module-cache directory.
+# Build the checkout's GoAdmin and UI together.
 services:
   admin:
     build:
       dockerfile: examples/starter/Dockerfile
-      additional_contexts:
-        goauth: ${GOADMIN_CANDIDATE_CONTEXTS:?run scripts/starter-local.sh}/goauth
-        gonotify: ${GOADMIN_CANDIDATE_CONTEXTS:?run scripts/starter-local.sh}/gonotify
-        gouploads: ${GOADMIN_CANDIDATE_CONTEXTS:?run scripts/starter-local.sh}/gouploads
-        gowebsocket: ${GOADMIN_CANDIDATE_CONTEXTS:?run scripts/starter-local.sh}/gowebsocket

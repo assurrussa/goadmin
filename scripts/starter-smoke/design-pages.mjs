@@ -58,6 +58,9 @@ async function listeners(cdp) {
 
 async function dialogCycles(page, product, report) {
   await page.goto(product)
+  const back = page.getByRole('link', { name: /^(Back to list|К списку)$/ })
+  await expect(back).toBeVisible()
+  await expect(back.locator('button')).toHaveCount(0)
   const trigger = page.getByRole('button', { name: /^(Unpublish|Снять с публикации)$/ })
   const dialog = page.locator('[data-crud-action-dialog]')
   await expect(trigger).toBeVisible()

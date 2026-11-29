@@ -329,6 +329,7 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
   assert.ok(await dialog.evaluate(n => n.contains(document.activeElement)))
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+  await expect(resetButton).toBeFocused()
   assert.equal((await get('/auth/branding')).payload.name, brandTitle, 'cancel reset must retain published brand')
   await resetButton.focus(); await page.keyboard.press('Enter')
   const confirmation = dialog.getByRole('button', { name: 'Confirm reset', exact: true })
@@ -341,6 +342,11 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
   const resetBrand = await get('/auth/branding')
   assert.equal(resetBrand.payload.name, '')
   assert.equal(resetBrand.payload.accentColorEnd, '')
+  assert.deepEqual(resetBrand.payload.linkColor, { light: '', dark: '' })
+  assert.deepEqual(resetBrand.payload.canvasBackground, {
+    light: { mode: 'inherit', color: '', colorEnd: '' },
+    dark: { mode: 'inherit', color: '', colorEnd: '' },
+  })
   await appearanceVisualAcceptance({ browser, context, page, config, folder, name, expect, result, get, send })
   result.appearance = { crossBrowser: true, relogin: true, autosave: true, ownerIsolation: true,
     history: { appearance: true, branding: true }, longBrandMobile: true,

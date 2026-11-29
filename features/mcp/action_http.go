@@ -179,7 +179,7 @@ func (h *actionHandler) propose(c fiber.Ctx) error {
 		}
 		return actionFailure(c, err)
 	}
-	return h.sendResult(c, g.actor, r)
+	return h.sendResult(c, g, r)
 }
 
 func (h *actionHandler) checkGrantInTx(ctx context.Context, g actionGrant) (time.Time, error) {
@@ -214,14 +214,17 @@ func (h *actionHandler) status(c fiber.Ctx) error {
 	if err != nil {
 		return actionFailure(c, err)
 	}
-	return h.sendResult(c, g.actor, r)
+	return h.sendResult(c, g, r)
 }
 
-func (h *actionHandler) liveRequest(ctx context.Context, actor host.Actor, r actionRequest) (actionRequest, error) {
+func (h *actionHandler) liveRequest(ctx context.Context, actor host.Actor, browser string, r actionRequest) (actionRequest, error) {
 	if r.State != actionPending {
 		return r, nil
 	}
 	if g, ok := h.grants.bound(r.BindingID); ok {
+		if g.browser != browser || g.actor != actor {
+			return actionRequest{}, errActionNotFound
+		}
 		err := h.checkGrant(ctx, g)
 		if err == nil {
 			return r, nil
@@ -235,8 +238,8 @@ func (h *actionHandler) liveRequest(ctx context.Context, actor host.Actor, r act
 	return h.store.expire(ctx, actor, r.RequestID)
 }
 
-func (h *actionHandler) sendResult(c fiber.Ctx, actor host.Actor, r actionRequest) error {
-	r, err := h.liveRequest(c.Context(), actor, r)
+func (h *actionHandler) sendResult(c fiber.Ctx, g actionGrant, r actionRequest) error {
+	r, err := h.liveRequest(c.Context(), g.actor, g.browser, r)
 	if err != nil {
 		return actionFailure(c, err)
 	}

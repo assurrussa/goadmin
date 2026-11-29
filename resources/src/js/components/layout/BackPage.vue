@@ -1,13 +1,14 @@
 <template>
-  <Link :href="props.href" class="inline-flex" v-bind="linkAttrs" @click="handleClick">
-    <AppButton
-      :variant="props.variant === 'action' ? 'ghost' : 'link'"
-      size="sm"
-      :class="attrs.class"
-    >
+  <AppButton
+    as-child
+    :variant="props.variant === 'action' ? 'ghost' : 'link'"
+    size="sm"
+    :class="attrs.class"
+  >
+    <Link :href="props.href" v-bind="linkAttrs" @click="handleClick">
       <slot>{{ props.text }}</slot>
-    </AppButton>
-  </Link>
+    </Link>
+  </AppButton>
 </template>
 
 <script setup lang="ts">

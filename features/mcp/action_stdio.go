@@ -67,6 +67,9 @@ func (g *gateway) actionCall(
 ) (any, *toolProblem) {
 	token, problem := g.credential(ctx)
 	if problem != nil {
+		if route == fieldStatus && problem.Error == "unavailable" {
+			return nil, unknownActionOutcome()
+		}
 		return nil, problem
 	}
 	var out map[string]json.RawMessage

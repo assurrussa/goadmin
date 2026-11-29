@@ -73,8 +73,8 @@ The [confirmed action guide](docs/confirmed-actions.md) covers operator consent,
 
 For source candidates, run `bash ../../scripts/starter-local.sh up --build` from
 `examples/starter` to build this checkout and its embedded UI together.
-This source mode requires sibling checkouts; the [starter instructions](examples/starter/README.md)
-describe the prerequisites. From the repository root, run
+The starter resolves the other Go modules at their declared versions.
+For a separate check with local GoAuth and GoNotify changes, run
 `make externalconsumer-candidates GOAUTH_LOCAL_PATH=../goauth GONOTIFY_LOCAL_PATH=../gonotify`
 to validate the selected source candidates. This source build does not prove
 that a clean public consumer can resolve those dependencies.

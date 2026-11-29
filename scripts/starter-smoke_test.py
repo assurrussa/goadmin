@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,6 +12,11 @@ sys.dont_write_bytecode = True
 loader = importlib.util.spec_from_file_location('smoke', Path(__file__).with_name('starter-smoke.py'))
 smoke = importlib.util.module_from_spec(loader)
 loader.loader.exec_module(smoke)
+
+loader = importlib.util.spec_from_file_location(
+    'confirmed', Path(__file__).parent / 'starter-smoke/confirmed-https.py')
+confirmed = importlib.util.module_from_spec(loader)
+loader.loader.exec_module(confirmed)
 
 
 class IsolationTests(unittest.TestCase):
@@ -139,7 +143,7 @@ class IsolationTests(unittest.TestCase):
                 ), f'assets stage does not copy server contract input {source}')
 
     def test_only_selected_services_and_isolated_storage(self):
-        config = smoke.spec('goadmin-smoke-test', '18768', '', Path('/candidate-snapshot'))
+        config = smoke.spec('goadmin-smoke-test', '18768', '')
         self.assertEqual(set(config['services']), {'admin', 'postgres'})
         admin = config['services']['admin']
         self.assertEqual(admin['environment']['ADMIN_MODULES'], 'users,access,jobs,uploads,queues,notifications,realtime,products,product-events,requests')
@@ -147,7 +151,7 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(admin['ports'], ['127.0.0.1:18768:8080'])
         self.assertEqual(config['volumes'], {'postgres_data': {}, 'uploads': {}})
         self.assertEqual(admin['build']['args']['VITE_ADMIN_EXTENSION_MANIFESTS'], '')
-        self.assertEqual(admin['build']['additional_contexts']['goauth'], '/candidate-snapshot/goauth')
+        self.assertNotIn('additional_contexts', admin['build'])
         self.assertNotIn('env_file', admin)
         self.assertNotIn('external', json.dumps(config['volumes']))
 
@@ -156,7 +160,7 @@ class IsolationTests(unittest.TestCase):
             for layout in ('default', 'topbar'):
                 with self.subTest(enabled=enabled, layout=layout):
                     modules = smoke.case_modules(layout, enabled)
-                    config = smoke.spec('owned-project', '18768', '', Path('/candidates'), modules)
+                    config = smoke.spec('owned-project', '18768', '', modules)
                     selected = config['services']['admin']['environment']['ADMIN_MODULES'].split(',')
                     self.assertIn('product-events', selected)
                     self.assertEqual('product-events-mcp' in selected, enabled and layout == 'default')
@@ -194,28 +198,30 @@ class IsolationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 smoke.read_manifest(run_id)
 
-    def test_candidate_snapshot_excludes_ignored_and_deleted_files(self):
+    def test_published_starter_uses_exact_pin_and_empty_caches(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / 'source'; source.mkdir()
-            subprocess.run(['git', 'init', '-q', str(source)], check=True)
-            (source / '.gitignore').write_text('.env\ncache/\n')
-            (source / 'tracked').write_text('initial')
-            (source / 'deleted').write_text('removed')
-            subprocess.run(['git', '-C', str(source), 'add', '.'], check=True)
-            (source / 'tracked').write_text('working change')
-            (source / 'deleted').unlink()
-            (source / 'new').write_text('new source')
-            (source / '.env').write_text('never copied')
-            (source / 'cache').mkdir(); (source / 'cache' / 'data').write_text('cache')
-            target = root / 'snapshot'
-            smoke.snapshot(source, target)
-            self.assertEqual((target / 'tracked').read_text(), 'working change')
-            self.assertEqual((target / 'new').read_text(), 'new source')
-            self.assertFalse((target / '.env').exists())
-            self.assertFalse((target / 'cache').exists())
-            self.assertFalse((target / 'deleted').exists())
-            self.assertFalse((target / '.git').exists())
+            work = Path(directory)
+            starter = Path(__file__).resolve().parent.parent / 'examples/starter'
+            inherited = dict(os.environ, GOWORK='off', GOFLAGS='-modfile=/unused/other.mod',
+                             GOMODCACHE='/unused/modules', GOCACHE='/unused/build', GOPROXY='off')
+            source, env = confirmed.published_source(work, starter, 'v0.99.0', inherited)
+            module = json.loads(confirmed.run('go', 'mod', 'edit', '-json', cwd=source, env=env, capture=True))
+            self.assertFalse(module.get('Replace'))
+            self.assertEqual([entry['Version'] for entry in module['Require']
+                              if entry['Path'] == confirmed.GOADMIN], ['v0.99.0'])
+            self.assertEqual(env['GOPROXY'], 'https://proxy.golang.org')
+            for key in ('GOMODCACHE', 'GOCACHE'):
+                self.assertEqual(Path(env[key]).parent, work)
+
+    def test_published_starter_rejects_extra_local_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            starter = work / 'starter'
+            starter.mkdir()
+            (starter / 'go.mod').write_text('module example.com/starter\ngo 1.27.3\n'
+                                              'replace example.com/other => ../other\n')
+            with self.assertRaisesRegex(RuntimeError, 'module replacement'):
+                confirmed.published_source(work, starter, 'v0.99.0', dict(os.environ, GOWORK='off'))
 
 
 if __name__ == '__main__':

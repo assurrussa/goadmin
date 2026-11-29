@@ -27,8 +27,9 @@ execution. A successful decision must fit within both the grant and the native
 session lifetime, including its storage lease. Reading a proposal or receipt
 does not renew that lease. Logout, successful role preview, explicit revocation and restart
 end the grant. A separately authorized login of the same operator can retrieve
-a terminal receipt. It cannot confirm a pending proposal from the original
-login. Keep one active web process. Use a canonical PostgreSQL or Redis native
+a terminal receipt. While the proposal is pending, its review page and the
+MCP status and replay responses are available only to the original login.
+Keep one active web process. Use a canonical PostgreSQL or Redis native
 session and a single trusted proxy address when running behind HTTPS. Configure
 the proxy to replace `X-Real-IP` with the socket client's address, and preserve
 the external Host. Browser decisions require GoAdmin's session CSRF token and
@@ -86,7 +87,10 @@ When a grant expires, the bridge attempts a new pairing for that path and
 returns its fresh code. Follow `$goadmin.resume` after reconnecting. For an
 action, use the original UUID with the named status tool. For a read, use the
 original arguments retained by the caller. A failed pairing supplies no
-verification link. An unavailable status lookup leaves the outcome unknown.
+verification link. An unavailable status lookup leaves the outcome unknown,
+including when pairing or token exchange fails before the lookup can run.
+The client recommends the original status tool and UUID. On the review page,
+the operator can repeat a failed status check without resending the decision.
 The bridge never automatically resubmits a mutation.
 
 ## Implement the action

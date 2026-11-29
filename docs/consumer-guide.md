@@ -81,10 +81,9 @@ navigation follows the signed-in administrator's permissions. Optional module
 screens appear only when enabled and permitted. The starter does not create a
 sample business entity for you.
 
-Published mode uses the selected release's UI and dependencies. Source mode
-builds the current server and client together with the explicitly selected
-sibling checkouts. Follow the starter's commands for the chosen mode; success
-with local replacements is not proof that a published consumer resolves.
+Published mode uses the selected release's embedded UI. Source mode builds
+the GoAdmin checkout and its UI together. Both use the declared versions of
+the other Go modules. Follow the starter's commands for the chosen mode.
 
 ## Know which parts are required
 
