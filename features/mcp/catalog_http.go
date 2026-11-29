@@ -171,11 +171,11 @@ func (h catalogHandler) page(c fiber.Ctx) error {
 		entry := h.catalog.entries[path]
 		allowed, authErr := entry.handler.available(session)
 		if authErr != nil && !catalogDenied(authErr) {
-			return agentJSON(c, http.StatusServiceUnavailable, "unavailable")
+			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
 		}
 		connections, listErr := entry.handler.connections(session)
 		if listErr != nil && !catalogDenied(listErr) {
-			return agentJSON(c, http.StatusServiceUnavailable, "unavailable")
+			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
 		}
 		if !allowed && len(connections) == 0 {
 			continue
@@ -214,7 +214,7 @@ func (h catalogHandler) exportConfig(c fiber.Ctx) error {
 		}
 		allowed, authErr := e.handler.available(session)
 		if authErr != nil && !catalogDenied(authErr) {
-			return agentJSON(c, 503, "unavailable")
+			return agentJSON(c, 503, problemUnavailable)
 		}
 		if !allowed {
 			return agentJSON(c, 403, problemDenied)
@@ -241,7 +241,7 @@ func (h catalogHandler) revoke(c fiber.Ctx) error {
 	}
 	found, err := entry.handler.revokeOwn(session, input.ConnectionID)
 	if err != nil && !catalogDenied(err) {
-		return agentJSON(c, 503, "unavailable")
+		return agentJSON(c, 503, problemUnavailable)
 	}
 	if !found || err != nil {
 		return agentJSON(c, 404, problemNotFound)

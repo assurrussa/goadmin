@@ -217,7 +217,9 @@ func (h *actionHandler) status(c fiber.Ctx) error {
 	return h.sendResult(c, g, r)
 }
 
-func (h *actionHandler) liveRequest(ctx context.Context, actor host.Actor, browser string, r actionRequest) (actionRequest, error) {
+func (h *actionHandler) liveRequest(
+	ctx context.Context, actor host.Actor, browser string, r actionRequest,
+) (actionRequest, error) {
 	if r.State != actionPending {
 		return r, nil
 	}
@@ -302,6 +304,6 @@ func actionFailure(c fiber.Ctx, err error) error {
 	case errors.Is(err, errActionUnknown):
 		return agentJSON(c, 503, "outcome_unknown")
 	default:
-		return agentJSON(c, 503, "unavailable")
+		return agentJSON(c, 503, problemUnavailable)
 	}
 }

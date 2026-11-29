@@ -77,7 +77,7 @@ func (r toolRecovery) steps(in map[string]json.RawMessage, value any, problem *t
 		meta.Resume = &resume
 	case "outcome_unknown":
 		meta.NextAction = resume
-	case "unavailable":
+	case problemUnavailable:
 		if r.readTool != "" {
 			meta.NextAction = resume
 		}

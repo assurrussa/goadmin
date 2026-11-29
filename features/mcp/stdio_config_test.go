@@ -107,13 +107,13 @@ func TestMultiResourceRoutingAndCredentials(t *testing.T) {
 			d.Search = nil
 			d.Detail.ToolName = "get_" + base
 			_ = json.NewEncoder(w).Encode(d)
-		case "pair":
+		case routePair:
 			pairs.Add(1)
 			_ = json.NewEncoder(w).Encode(gatewayPairing{
 				Code: testPairingCode, DeviceSecret: "secret-" + base,
 				VerificationURL: "http://" + r.Host + "/" + base + "/connect", ExpiresIn: 60,
 			})
-		case "token":
+		case routeToken:
 			var body map[string]string
 			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 			assert.Equal(t, "secret-"+base, body[fieldDeviceSecret])

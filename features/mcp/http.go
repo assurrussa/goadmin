@@ -36,6 +36,7 @@ const (
 	problemDenied        = "denied"
 	problemNotFound      = "not_found"
 	problemInvalidInput  = "invalid_input"
+	problemUnavailable   = "unavailable"
 )
 
 type resourceHandler struct {
@@ -199,7 +200,7 @@ func agentFailure(c fiber.Ctx, err error) error {
 	case errors.Is(err, crud.ErrInvalidQuery), errors.As(err, &fields):
 		return agentJSON(c, 422, "invalid_request")
 	default:
-		return agentJSON(c, 503, "unavailable")
+		return agentJSON(c, 503, problemUnavailable)
 	}
 }
 
@@ -221,13 +222,13 @@ func (h *resourceHandler) search(c fiber.Ctx) error {
 		return agentFailure(c, err)
 	}
 	if len(rows) > filters.Limit || total < len(rows) {
-		return agentJSON(c, http.StatusServiceUnavailable, "unavailable")
+		return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
 	}
 	items := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		item, ok := project(row, h.resource.Search.Fields)
 		if !ok {
-			return agentJSON(c, http.StatusServiceUnavailable, "unavailable")
+			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
 		}
 		items = append(items, item)
 	}
@@ -253,7 +254,7 @@ func (h *resourceHandler) get(c fiber.Ctx) error {
 	}
 	result, ok := project(row, h.resource.Detail.Fields)
 	if !ok || row.ID != id {
-		return agentJSON(c, http.StatusServiceUnavailable, "unavailable")
+		return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
 	}
 	return c.JSON(result)
 }

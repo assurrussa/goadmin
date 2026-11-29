@@ -15,6 +15,11 @@ import (
 
 var codePattern = regexp.MustCompile(`^[A-Z2-7]{5}-[A-Z2-7]{5}$`)
 
+const (
+	routePair  = "pair"
+	routeToken = "token"
+)
+
 type gateway struct {
 	origin *url.URL
 	path   string
@@ -95,7 +100,7 @@ func (g *gateway) post(ctx context.Context, route, token string, in, out any) (i
 }
 
 func gatewayUnavailable() *toolProblem {
-	return &toolProblem{Error: "unavailable", Message: "The admin server could not complete the request."}
+	return &toolProblem{Error: problemUnavailable, Message: "The admin server could not complete the request."}
 }
 
 func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProblem {
@@ -146,7 +151,7 @@ func (g *gateway) credential(ctx context.Context) (string, *toolProblem) {
 		Token     string `json:"access_token"` //nolint:tagliatelle // Existing device protocol.
 		ExpiresIn int    `json:"expires_in"`   //nolint:tagliatelle // Existing device protocol.
 	}
-	status, err := g.post(ctx, "token", "", map[string]string{fieldDeviceSecret: g.pending.DeviceSecret}, &grant)
+	status, err := g.post(ctx, routeToken, "", map[string]string{fieldDeviceSecret: g.pending.DeviceSecret}, &grant)
 	if err != nil {
 		return "", gatewayUnavailable()
 	}
@@ -193,7 +198,7 @@ func (g *gateway) expiredCredential(ctx context.Context, rejected string) *toolP
 // startPairing runs under mu. A link is returned only for a verified new pairing.
 func (g *gateway) startPairing(ctx context.Context, reason string) *toolProblem {
 	var p gatewayPairing
-	status, err := g.post(ctx, "pair", "", struct{}{}, &p)
+	status, err := g.post(ctx, routePair, "", struct{}{}, &p)
 	if err != nil || (status != http.StatusOK && status != http.StatusCreated) ||
 		p.VerificationURL != g.connectURL() || !codePattern.MatchString(p.Code) ||
 		p.DeviceSecret == "" || p.ExpiresIn <= 0 || p.ExpiresIn > int(pairLifetime.Seconds()) {

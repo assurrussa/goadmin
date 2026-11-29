@@ -18,7 +18,7 @@ func TestStatusKeepsOriginalUUIDWhenAuthorizationIsUnavailable(t *testing.T) {
 	const path = "/agent/archive"
 	const statusTool = "get_archive_request"
 	in := map[string]json.RawMessage{fieldRequestID: json.RawMessage(`"` + testActionUUID + `"`)}
-	for _, route := range []string{"pair", "token"} {
+	for _, route := range []string{routePair, routeToken} {
 		t.Run(route, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, path+"/"+route, r.URL.Path)
@@ -27,7 +27,7 @@ func TestStatusKeepsOriginalUUIDWhenAuthorizationIsUnavailable(t *testing.T) {
 			t.Cleanup(server.Close)
 			g, err := newGateway(server.URL, path)
 			require.NoError(t, err)
-			if route == "token" {
+			if route == routeToken {
 				g.pending, g.validUntil = gatewayPairing{DeviceSecret: "fixture"}, time.Now().Add(time.Minute)
 			}
 			_, problem := g.actionCall(t.Context(), fieldStatus, in, &actionDescription{Status: statusTool})
