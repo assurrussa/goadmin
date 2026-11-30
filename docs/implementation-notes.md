@@ -3,11 +3,10 @@
 ## v0.35.0 implementation
 
 The release starts from master `308b709`. The remote listed `v0.33.0` as the
-latest of the three planned versions on November 30, 2026. The disposable
-starter smoke passed for Sidebar and Topbar at the clean baseline. External
-Dokploy identity and real OAuth and file acceptance still require a deployed
-candidate. The release gate checks forward upgrades from `v0.33.0` and any
-distinct deployed source revision, plus the existing branding rollback smoke.
+latest published release on November 30, 2026. The disposable starter smoke
+passed for Sidebar and Topbar at the clean baseline. The release gate checks
+forward upgrades from `v0.33.0` and any distinct deployed source revision, plus
+the existing branding rollback smoke.
 The local two-binary rehearsal preserved an active session, saved branding
 HEX, a draft and its audit entry when the candidate started on a database
 created by `v0.33.0`. The candidate installed the attachment and receipt schema.
@@ -22,22 +21,22 @@ Confirmed and delegated operations reserve the same namespace and command
 UUID. A policy change preserves that reservation. Status under another policy
 reports an unknown outcome and the UUID cannot execute again.
 
-Remote acceptance targets ChatGPT Web and Codex CLI. The default remote grant
-lasts eight hours and survives ordinary logout and restart. Browser review can
-resume from a new login of the original administrator. The starter permits a
-separately granted attachment of a finalized image to an owned draft. Existing
-local file delivery checks current owner and finalization before serving bytes.
+Remote acceptance targets ChatGPT Web and Codex CLI. The planned Remote MCP
+grant defaults to eight hours and survives ordinary logout and restart. The
+planned browser review can resume from a new login of the original
+administrator. The starter's stdio pilot permits a separately granted
+attachment of a finalized image to an owned draft. Local file delivery checks
+the current owner and finalization before serving bytes.
 The owner selected Ocean 2.0 after comparing real starter captures of both
 designs. It is the default for Sidebar and Topbar.
 
-The loopback OAuth probe used Codex CLI `0.171.0-alpha.13.2`, Fosite
-`v0.49.0` and MCP SDK `v1.8.0`. A pre-registered public client completed
-resource and issuer discovery, authorization code with PKCE S256, refresh
-after expiry, and MCP initialization and tool discovery. An independent
-verifier observed denial of refresh and MCP access after revocation. The
-fixture used synthetic consent and memory storage. ChatGPT Web, HTTPS ingress,
-server-side audience binding and the production authorization path need
-separate verification.
+The isolation probes verified resource and issuer discovery, authorization
+code with PKCE S256, and tool calls with Codex CLI `0.171.0-alpha.13.2` and
+ChatGPT Web. The CLI used a pre-registered public client, refreshed after expiry,
+and lost refresh and MCP access after revocation. ChatGPT Web used dynamic
+registration and stateless Streamable HTTP for MCP `2026-07-28`. The hosted probe
+downloaded 115 PNG bytes from the native ChatGPT attachment and verified their
+SHA-256. See the [client runs and file receipt](design-mcp-acceptance.md#remote-mcp-client-compatibility).
 
 The follow-up review closed three access and consistency gaps. A fresh
 `tools/list` checks the cached bearer before returning private schemas.
@@ -65,19 +64,19 @@ when a read declaration expands. The starter records dedicated upload
 provenance per file, shows its protected preview on the product card and
 preserves v1 attachment receipts under the stricter v2 admission policy.
 
-The supplied Dokploy route returned 204 from `/healthz`. Its embedded JS
-and CSS hashes matched PR revision `35a3a93`. The signed-in browser loaded
-the branding preview. The deployment did not advertise OAuth discovery and
-its MCP initialize response used the browser-auth guard. An isolated public
-TLS probe completed OAuth PKCE, refresh and revocation with Codex CLI
-`0.171.0-alpha.13.2`. Its one-use browser handoff accepted the 68-byte test
-PNG with the expected SHA-256 and rejected a duplicate upload.
+On December 1, 2026, the Dokploy starter returned HTTP 204 from `/healthz` and
+served embedded JS and CSS matching both `6b0d925` and `7ec8896`. A signed-in
+operator loaded the branding preview on that deployment. The deployment returned
+no protected-resource metadata JSON and its source configuration selects local
+file delivery. The agreed S3 check for this candidate uses the isolated
+private-bucket results above. See the
+[deployment record](design-mcp-acceptance.md#deployment-and-publication).
 
-The release still needs authenticated ChatGPT Web against an isolated public
-HTTPS fixture, a captured callback and file-path evidence from the selected
-clients. Those observations are inputs to the Remote MCP ADR and the
-production OAuth and remote upload contracts. The final Dokploy and
-published-module gates follow the combined candidate.
+The hosted client observations inform the [Remote MCP decision](remote-mcp-architecture.md).
+GoAdmin still needs the opt-in Remote MCP and OAuth integration, durable grants
+and the starter's remote upload lifecycle. The combined candidate, exact Dokploy
+deployment and published module each have their own
+[release gate](design-mcp-acceptance.md#deployment-and-publication).
 
 Geometry research found two useful ownership boundaries. Density remains an
 administrator preference and already controls table and form spacing. Content
