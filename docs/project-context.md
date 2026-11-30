@@ -337,6 +337,13 @@ snapshots the map and makes a fresh map for each assembly; the actual strategy
 instances are borrowed and must support concurrent calls. Bootstrap validates
 again before registering built-ins and the custom contexts.
 
+`host.UploadsConfig.AuthorizeObject` can add an authenticated, object-level
+decision before selecting a strategy for the canonical `/files` routes. The
+hook receives the actual object, the actor and the requested action. It runs
+alongside the existing route permissions. The starter uses it to require the
+draft image context for product objects and to reject deletion of an attached
+file. PostgreSQL enforces the same deletion invariant against concurrent writes.
+
 The full `uploadFiles` client already accepts an open string category; `audio`
 is forwarded without narrowing that contract. HTTP responses retain GoUploads'
 numeric-string `fileType` (`"7"` for audio); the client preserves it. MP3/WAV

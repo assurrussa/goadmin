@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/assurrussa/goadmin/features/crud"
 	"github.com/assurrussa/goadmin/features/mcp"
@@ -75,6 +76,15 @@ func TestDraftEditAndImageUseCurrentScopeAndRevision(t *testing.T) {
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		"UPDATE files SET deleted_at=now() WHERE id=$1::text::integer",
+		"DELETE FROM files WHERE id=$1::text::integer",
+	} {
+		var pgErr *pgconn.PgError
+		if _, err := db.ExecContext(ctx, stmt, fileID); !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+			t.Fatalf("attached file deletion must be rejected: %v", err)
+		}
 	}
 	if _, err := attachProductImage(ctx, conn, owner, image, ""); !errors.Is(err, crud.ErrConflict) {
 		t.Fatalf("duplicate attachment = %v", err)

@@ -170,9 +170,10 @@ type AppRepositories struct {
 
 // UploadDependencies - зависимости для загрузки файлов.
 type UploadDependencies struct {
-	Service    uploadhost.TaskUploader
-	TusStore   uploadhost.TusStore
-	Strategies map[string]uploadhost.UploadStrategy
+	Service         uploadhost.TaskUploader
+	TusStore        uploadhost.TusStore
+	Strategies      map[string]uploadhost.UploadStrategy
+	AuthorizeObject uploadhost.UploadResourceAuthorizer
 }
 
 // OutboxDependencies - зависимости для job.

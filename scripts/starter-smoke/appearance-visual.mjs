@@ -86,7 +86,7 @@ export async function appearanceGeometry(page) {
         dark: panel.classList.contains('dark'), link: paint(link),
         field: paint(panel.querySelector('input')), button: paint(panel.querySelector('.bg-primary')),
         selectedRow: paint(panel.querySelector('.goadmin-selected-row td')), focus: focusPaint,
-        statuses: [...panel.querySelectorAll('[data-ui="badge"]')].map(paint),
+        statuses: [...panel.querySelectorAll('[data-ui="status"][data-part="root"]')].map(paint),
       }
     }) : []
     const heading = document.querySelector('h1, main label, form label')

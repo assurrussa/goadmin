@@ -80,7 +80,7 @@ def read_manifest(run_id):
 def case_modules(layout, enable_mcp, enable_delegated=False):
     modules = MODULES + (',product-events-mcp' if enable_mcp and layout == 'default' else '')
     if enable_delegated:
-        modules += ',mcp-connections,products-mcp,product-draft-mcp,product-image-mcp'
+        modules += ',mcp-connections,products-mcp,product-draft-mcp,product-image-mcp,product-unpublish-mcp'
     return modules
 
 
@@ -305,6 +305,10 @@ def run():
                 output=folder / 'chromium-install.log')
         command(['node', 'run.mjs', str(folder), *(['--records-only'] if os.environ.get('SMOKE_RECORDS_ONLY') == '1' else [])],
                 cwd=harness, output=folder / 'browser.log')
+        if enable_delegated:
+            for name in data['cases']:
+                command(['node', 'draft-product-mcp.mjs', str(folder), name],
+                        cwd=harness, output=folder / f'{name}.draft-product-mcp.log')
         data['result'] = 'passed'
     except BaseException as error:
         data['result'] = 'failed'

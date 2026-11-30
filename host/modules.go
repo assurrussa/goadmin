@@ -119,6 +119,11 @@ type UploadsConfig struct {
 	// The map is copied; strategy instances remain host-owned and must be safe
 	// for concurrent requests.
 	Strategies map[string]UploadStrategy
+
+	// AuthorizeObject adds an object-level check to the canonical /files
+	// handler. It receives the authenticated actor and the resolved object
+	// before strategy selection. The existing route permission still applies.
+	AuthorizeObject UploadResourceAuthorizer
 }
 
 func UploadsModule(cfg UploadsConfig) Module {
@@ -148,6 +153,7 @@ func UploadsModule(cfg UploadsConfig) Module {
 		a.input.Repositories.FileLoader = cfg.Loader
 		a.input.Uploads = cfg.Uploads
 		a.input.UploadStrategies = maps.Clone(cfg.Strategies)
+		a.input.UploadAuthorization = cfg.AuthorizeObject
 		a.input.URLs = cfg.URLs
 		a.input.Options = append(a.input.Options, bootstrap.WithOutboxJobs(cfg.Jobs...))
 		return nil

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -20,17 +21,62 @@ const (
 	productImageMaxBytes  = 5 << 20
 )
 
+var protectProductImageAttachment = []string{
+	`ALTER TABLE starter_products DROP CONSTRAINT starter_products_image_file_id_fkey,
+		ADD CONSTRAINT starter_products_image_file_id_fkey FOREIGN KEY (image_file_id) REFERENCES files(id) ON DELETE RESTRICT`,
+	`CREATE INDEX starter_products_image_file_idx ON starter_products(image_file_id) WHERE image_file_id IS NOT NULL`,
+	`WITH detached AS (
+		UPDATE starter_products p SET image_file_id=NULL, revision=revision+1
+		FROM files f WHERE p.image_file_id=f.id AND f.deleted_at IS NOT NULL
+		RETURNING p.owner_admin_id,p.id::text
+	)
+	INSERT INTO starter_product_events(owner_admin_id,product_id,action)
+	SELECT owner_admin_id,id,'image-detached' FROM detached`,
+	`CREATE FUNCTION starter_reject_attached_file_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+	BEGIN
+		IF EXISTS (SELECT 1 FROM starter_products WHERE image_file_id=OLD.id) THEN
+			RAISE EXCEPTION 'file is attached to a product' USING ERRCODE='23503';
+		END IF;
+		RETURN NEW;
+	END
+	$$`,
+	`CREATE TRIGGER starter_reject_attached_file_delete
+	BEFORE UPDATE OF deleted_at ON files FOR EACH ROW
+	WHEN (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL)
+	EXECUTE FUNCTION starter_reject_attached_file_delete()`,
+}
+
 type productImageUpload struct{ db *sql.DB }
+
+func (s productImageUpload) authorizeObject(ctx context.Context, upload host.UploadContext, action string, file host.File) error {
+	if file.ObjectType != productImageObject {
+		return nil
+	}
+	switch action {
+	case "upload", "resume":
+		if !strings.EqualFold(strings.TrimSpace(upload.Metadata["context"]), productImageObject) {
+			return crud.ErrDenied
+		}
+	case "delete":
+		var linked bool
+		const attached = `SELECT EXISTS(SELECT 1 FROM starter_products WHERE image_file_id=$1)`
+		if err := s.db.QueryRowContext(ctx, attached, file.ID).Scan(&linked); err != nil || linked {
+			return crud.ErrDenied
+		}
+	}
+	return nil
+}
 
 func (s productImageUpload) CanUpload(ctx context.Context, upload host.UploadContext) error {
 	id := upload.Metadata["entity_id"]
-	if upload.UserID <= 0 || upload.Metadata["entity_type"] != productImageObject || !canonicalPositiveID(id) {
+	if _, err := strconv.ParseInt(id, 10, 32); err != nil ||
+		upload.UserID <= 0 || upload.Metadata["entity_type"] != productImageObject || !canonicalPositiveID(id) {
 		return crud.ErrDenied
 	}
 	const scoped = `SELECT EXISTS(SELECT 1 FROM starter_products WHERE id=$1::text::bigint AND owner_admin_id=$2 AND status='draft')`
 	var allowed bool
 	if err := s.db.QueryRowContext(ctx, scoped, id, upload.UserID).Scan(&allowed); err != nil {
-		return err
+		return errors.New("draft image upload authorization is unavailable")
 	}
 	if !allowed {
 		return crud.ErrDenied

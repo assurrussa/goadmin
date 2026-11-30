@@ -39,6 +39,20 @@ fixture used synthetic consent and memory storage. ChatGPT Web, HTTPS ingress,
 server-side audience binding and the production authorization path need
 separate verification.
 
+The follow-up review closed three access and consistency gaps. A fresh
+`tools/list` checks the cached bearer before returning private schemas.
+The starter's object authorization requires the dedicated image context before
+GoUploads selects a strategy, including on resume and completion. Attached
+images are protected against ordinary deletion and concurrent soft or hard
+deletion. The browser suite exercises the operator's create and publish
+actions around the delegated edit, TUS transfer and attachment.
+
+The release still needs authenticated ChatGPT Web against an isolated public
+HTTPS fixture, a captured callback and file-path evidence from the selected
+clients. Those observations are inputs to the Remote MCP ADR and the
+production OAuth and remote upload contracts. The final Dokploy and
+published-module gates follow the combined candidate.
+
 Geometry research found two useful ownership boundaries. Density remains an
 administrator preference and already controls table and form spacing. Content
 width, navigation width and card radius are installation presentation decisions

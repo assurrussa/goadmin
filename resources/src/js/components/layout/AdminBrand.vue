@@ -2,11 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { appearance } from '@/appearance/state'
 import { t } from '@/i18n'
-const logo = computed(() =>
-  appearance.dark
+const props = defineProps<{ preview?: { name: string; logo: string } }>()
+const name = computed(() => props.preview?.name ?? appearance.brand.name)
+const logo = computed(() => {
+  if (props.preview) return props.preview.logo
+  return appearance.dark
     ? appearance.brand.logoDarkUrl || appearance.brand.logoLightUrl
-    : appearance.brand.logoLightUrl || appearance.brand.logoDarkUrl,
-)
+    : appearance.brand.logoLightUrl || appearance.brand.logoDarkUrl
+})
 const failed = ref(false)
 watch(logo, () => {
   failed.value = false
@@ -25,10 +28,8 @@ watch(logo, () => {
       v-else
       class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 font-semibold text-primary"
       aria-hidden="true"
-      >{{ (appearance.brand.name || 'A').slice(0, 1) }}</span
+      >{{ (name || 'A').slice(0, 1) }}</span
     >
-    <span class="truncate text-sm font-semibold text-text-primary">{{
-      appearance.brand.name || t('Админка')
-    }}</span>
+    <span class="truncate text-sm font-semibold text-text-primary">{{ name || t('Админка') }}</span>
   </span>
 </template>

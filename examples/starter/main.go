@@ -230,7 +230,9 @@ func run() error {
 		}
 		uploadConfig := host.UploadsConfig{Repository: uploads.Repositories.FileRepo, Loader: uploads.Repositories.FileLoader, Uploads: uploads.Uploads, Jobs: uploads.Jobs, URLs: host.URLConfigs{FilesBaseURL: baseURL + "/uploads"}}
 		if selected[productImageModuleKey] {
-			uploadConfig.Strategies = map[string]host.UploadStrategy{productImageObject: productImageUpload{db: starterDB}}
+			policy := productImageUpload{db: starterDB}
+			uploadConfig.Strategies = map[string]host.UploadStrategy{productImageObject: policy}
+			uploadConfig.AuthorizeObject = policy.authorizeObject
 		}
 		modules = append(modules, host.UploadsModule(uploadConfig))
 	}

@@ -1,5 +1,7 @@
 // Render candidate styles on the same working starter pages and fixture.
 import assert from 'node:assert/strict'
+import { generateKeyPairSync, randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, expect } from 'playwright/test'
@@ -80,10 +82,58 @@ assert.equal(run.owner, 'goadmin-starter-smoke-v1')
 assert.equal(run.dirty, false, 'capture the checked-in baseline')
 await mkdir(outputDirectory, { recursive: true })
 const browser = await chromium.launch()
+async function deviceRequest(origin, route, data, token) {
+  const response = await fetch(origin + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify(data),
+  })
+  assert.ok(response.ok, route + ': ' + response.status)
+  return response.json()
+}
+
+async function prepareReview(page, config) {
+  await page.goto('/auth/profile')
+  const owner = await page.locator('#app').evaluate(app => JSON.parse(app.dataset.page).props.authuser.idExact)
+  assert.match(owner, /^[1-9]\d*$/)
+  const product = execFileSync('docker', ['compose', '--env-file', config.env, '-p', config.project,
+    '-f', config.compose, 'exec', '-T', 'postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
+    '-U', 'smoke', '-d', 'smoke', '-c',
+    `SELECT id FROM starter_products WHERE owner_admin_id=${owner} AND status='published' ORDER BY id LIMIT 1`,
+  ], { encoding: 'utf8' }).trim()
+  assert.match(product, /^[1-9]\d*$/)
+  const gateway = '/agent/product-unpublish'
+  const start = await deviceRequest(config.url, gateway + '/pair', {})
+  await page.goto(start.verification_url)
+  await page.locator('input[name=code]').fill(start.code)
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Return to your MCP client' })).toBeVisible()
+  const token = await deviceRequest(config.url, gateway + '/token', { device_secret: start.device_secret })
+  const proposal = await deviceRequest(config.url, gateway + '/propose', {
+    request_id: randomUUID(), product_id: product, reason: 'Verify the product before returning it to draft.',
+  }, token.access_token)
+  assert.equal(proposal.status, 'pending')
+  return new URL(proposal.review_url).pathname
+}
+
+async function showConsent(page, origin) {
+  const { publicKey } = generateKeyPairSync('ed25519')
+  const start = await deviceRequest(origin, '/agent-connections/shift/device/pair', {
+    paths: ['/agent/products', '/agent/product-unpublish'], public_key: publicKey.export({ format: 'jwk' }).x,
+  })
+  await page.goto(start.verification_url)
+  await page.locator('input[name=code]').fill(start.code)
+  await page.getByRole('button', { name: 'Verify code', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Choose which access to allow' })).toBeVisible()
+}
+
 try {
   for (const shell of ['default', 'topbar']) {
-    const { url } = run.cases[shell]
+    const config = run.cases[shell]
+    const { url } = config
     assert.ok(['localhost', '127.0.0.1'].includes(new URL(url).hostname))
+    assert.equal(config.project, ['goadmin-smoke', run.runId, shell].join('-'))
+    assert.ok(config.modules.includes('product-unpublish-mcp'), 'run with SMOKE_DELEGATED_MCP=1')
     const credentials = JSON.parse(await readFile(path.join(runDirectory, shell + '.credentials.json'), 'utf8'))
     const context = await browser.newContext({ baseURL: url, reducedMotion: 'reduce' })
     try {
@@ -104,17 +154,24 @@ try {
       const roleLink = page.locator('tbody a[href^="/roles/"][href*="/edit"]').first()
       await expect(roleLink).toBeVisible()
       const role = await roleLink.getAttribute('href')
+      const review = await prepareReview(page, config)
       const screens = [
-        ['dashboard', '/'], ['products', '/products'], ['product-edit', detail + '/edit'],
-        ['roles', role], ['branding', '/auth/profile/settings#branding'],
-        ['connections', '/agent-connections'], ['consent', '/agent-connections/shift'],
+        ['dashboard', '/'], ['products', '/products'], ['product-detail', detail], ['product-edit', detail + '/edit'],
+        ['users', '/users'], ['roles-and-permissions', role], ['branding', '/auth/profile/settings#branding'],
+        ['connections', '/agent-connections'], ['consent', null], ['review', review],
       ]
-      for (const [theme, width, height] of [['light', 1440, 920], ['dark', 390, 844]]) {
+      for (const [theme, width, height] of [
+        ['light', 1440, 920], ['dark', 1440, 920], ['light', 768, 900], ['light', 390, 844], ['dark', 390, 844],
+      ]) {
         await page.setViewportSize({ width, height })
         await selectTheme(page, expect, theme)
         for (const [screen, route] of screens) {
-          const response = await page.goto(route)
-          assert.equal(response.status(), 200, route)
+          if (route) {
+            const response = await page.goto(route)
+            assert.equal(response.status(), 200, route)
+          } else {
+            await showConsent(page, url)
+          }
           await expect(page.locator('main, h1, form').first()).toBeVisible()
           if (screen === 'products') await expect(detailLink).toBeVisible()
           if (screen === 'branding') await expect(page.locator('[data-part="branding-preview"]').first()).toBeVisible()
@@ -122,7 +179,7 @@ try {
             const style = css ? await page.addStyleTag({ content: css }) : null
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
               [shell, theme, screen, concept].join('/'))
-            await page.screenshot({ path: path.join(outputDirectory, [shell, theme, screen, concept].join('-') + '.png') })
+            await page.screenshot({ path: path.join(outputDirectory, [shell, width, theme, screen, concept].join('-') + '.png') })
             await style?.evaluate(element => element.remove())
           }
         }

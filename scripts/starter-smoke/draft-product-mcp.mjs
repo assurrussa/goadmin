@@ -26,16 +26,26 @@ try {
   await page.locator('input[name="password"]').fill(credentials.password)
   await page.locator('form button[type=submit]').click()
   await expect(page.locator('[data-profile-menu-trigger]')).toBeVisible()
-  await page.goto('/auth/profile')
-  const owner = await page.locator('#app').evaluate(el => JSON.parse(el.dataset.page).props.authuser.idExact)
-  assert.match(owner, /^[1-9]\d*$/)
+  await page.getByRole('button', { name: /^(Язык|Language)$/ }).click()
+  await page.getByRole('menuitemradio', { name: 'English', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await page.goto('/products/create')
+  await page.locator('[name=name]').fill('Draft smoke ' + randomUUID())
+  await page.locator('[name=description]').fill('Keep this description')
+  await page.locator('[name=stock]').fill('7')
+  const [saved] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === '/products' && res.request().method() === 'POST'),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
+  ])
+  assert.equal(saved.status(), 303)
+  await expect(page).toHaveURL(/\/products\/records\/\d+\/edit(?:\?.*)?$/)
+  const recordPath = new URL(page.url()).pathname.replace(/\/edit$/, '')
+  const productID = recordPath.split('/').at(-1)
+  assert.match(productID, /^[1-9]\d*$/)
   const sql = stmt => execFileSync('docker', [
     'compose', '--env-file', config.env, '-p', config.project, '-f', config.compose,
     'exec', '-T', 'postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'smoke', '-d', 'smoke', '-c', stmt,
   ], { encoding: 'utf8' }).trim()
-  const productID = sql(`INSERT INTO starter_products(owner_admin_id,name,description,stock,active,available,status)
-    VALUES(${owner},'Draft smoke','Keep this description',7,false,'','draft') RETURNING id`)
-  assert.match(productID, /^[1-9]\d*$/)
   const request = async (route, data, token, status = 200) => {
     const res = await fetch(origin + route, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
@@ -100,12 +110,17 @@ try {
   assert.ok(csrf)
   const headers = { Origin: origin, Referer: origin + '/products', 'X-CSRF-Token': csrf.value, 'Tus-Resumable': '1.0.0' }
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8/x8AAwMCAO+aGF0AAAAASUVORK5CYII=', 'base64')
-  const metadata = Object.entries({ filename: 'goadmin-smoke.png', context: 'starter_product',
-    file_type: 'image', entity_type: 'starter_product', entity_id: productID })
-    .map(([key, value]) => key + ' ' + Buffer.from(value).toString('base64')).join(',')
-  const created = await browserSession.request.post('/files/tus', { headers: {
-    ...headers, 'Upload-Length': String(image.length), 'Upload-Metadata': metadata,
-  } })
+  const createUpload = (length, contextName) => {
+    const metadata = Object.entries({ filename: 'goadmin-smoke.png', context: contextName,
+      file_type: 'image', entity_type: 'starter_product', entity_id: productID })
+      .map(([key, value]) => key + ' ' + Buffer.from(value).toString('base64')).join(',')
+    return browserSession.request.post('/files/tus', { headers: {
+      ...headers, 'Upload-Length': String(length), 'Upload-Metadata': metadata,
+    } })
+  }
+  assert.equal((await createUpload(image.length, 'default')).status(), 403)
+  assert.equal((await createUpload(5 * 1024 * 1024 + 1, 'starter_product')).status(), 413)
+  const created = await createUpload(image.length, 'starter_product')
   assert.equal(created.status(), 201, 'TUS creation ' + await created.text())
   const upload = new URL(created.headers().location, origin)
   assert.equal(upload.origin, origin)
@@ -125,6 +140,9 @@ try {
   assert.equal(completed.status(), 202, 'TUS completion ' + await completed.text())
   const fileID = String((await completed.json()).file.id)
   assert.match(fileID, /^[1-9]\d*$/)
+  const repeated = await browserSession.request.post(upload.href + '/complete', { headers })
+  assert.equal(repeated.status(), 202)
+  assert.equal(String((await repeated.json()).file.id), fileID)
   const filePath = () => sql(`SELECT folder_path || '/' || filename FROM files
     WHERE id=${fileID} AND folder_path LIKE 'media/v1/%'`)
   await expect.poll(filePath, { timeout: 20_000 }).toMatch(/^media\/v1\//)
@@ -145,7 +163,21 @@ try {
   assert.equal(attachment.status, 'succeeded')
   assert.equal(attachment.file_id, fileID)
   assert.equal(sql(`SELECT image_file_id,revision FROM starter_products WHERE id=${productID}`), fileID + '|3')
-  console.log('PASS', shell, 'explicit consent, draft edit replay and status, real TUS bytes, owner-only delivery and attachment')
+  const deletion = await browserSession.request.delete('/files/' + fileID, { headers: { ...headers, Accept: 'application/json' } })
+  assert.equal(deletion.status(), 403, 'attached image deletion must be rejected')
+  assert.equal((await browserSession.request.get(fileURL)).status(), 200)
+
+  await page.goto(recordPath)
+  await page.getByRole('button', { name: 'Publish', exact: true }).click()
+  const dialog = page.locator('.goadmin-confirmation-dialog')
+  await expect(dialog).toContainText('Publish this product?')
+  const [published] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === recordPath + '/actions/publish' && res.request().method() === 'POST'),
+    dialog.locator('[data-confirmation-accept]').click(),
+  ])
+  assert.equal(published.status(), 303)
+  assert.equal(sql(`SELECT status,image_file_id,revision FROM starter_products WHERE id=${productID}`), 'published|' + fileID + '|4')
+  console.log('PASS', shell, 'UI draft and publish, explicit consent, replay, scoped TUS, private delivery and protected attachment')
 } finally {
   await browser.close()
 }

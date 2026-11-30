@@ -3,6 +3,7 @@ package mcp //nolint:testpackage // Exercise the protocol DTOs and registry over
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -106,20 +107,26 @@ func TestDelegatedAdmissionRechecksEvictedBearer(t *testing.T) {
 
 func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 	const path = "/agent/draft"
+	const bearer = "delegated-list-test-token"
 	var writes atomic.Int32
 	var denied atomic.Bool
+	var offline atomic.Bool
 	var holdDescription atomic.Bool
 	started, release := make(chan struct{}), make(chan struct{})
 	releaseDescription := sync.OnceFunc(func() { close(release) })
 	defer releaseDescription()
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "Bearer grant", r.Header.Get("Authorization"))
+		assert.Equal(t, "Bearer "+bearer, r.Header.Get("Authorization"))
 		if denied.Load() {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		switch r.URL.Path {
 		case path + "/describe":
+			if offline.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
 			if holdDescription.Load() {
 				close(started)
 				select {
@@ -151,10 +158,13 @@ func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 	t.Cleanup(origin.Close)
 	g, err := newGateway(origin.URL, path)
 	require.NoError(t, err)
-	g.token, g.validUntil = "grant", time.Now().Add(time.Minute)
+	g.shift = newShiftClient(g, []string{path}, shiftKeychain{}, io.Discard)
+	until := time.Now().Add(time.Minute)
+	g.shift.saved = savedShift{ID: "test-shift", ExpiresAt: until, Granted: 1}
+	g.shift.tokens[path] = shiftClientToken{value: bearer, until: until}
 	srv := sdk.NewServer(&sdk.Implementation{Name: "admin", Version: "1"}, nil)
 	d := protectedDescription(path)
-	registry := protectedRegistry{server: srv, names: map[string]string{d.Name: path}}
+	registry := newProtectedRegistry(srv, map[string]string{d.Name: path})
 	registry.add(g, d)
 	serverSide, clientSide := sdk.NewInMemoryTransports()
 	sess, err := srv.Connect(t.Context(), serverSide, nil)
@@ -185,6 +195,15 @@ func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 	require.Equal(t, []string{d.Name}, list())
 	require.Contains(t, call(d.Name, map[string]string{}), "connected")
 	require.ElementsMatch(t, []string{d.Name, delegatedTestExecute, "draft_status"}, list())
+	denied.Store(true)
+	require.Equal(t, []string{d.Name}, list(), "a fresh list must observe revocation before any protected call")
+	denied.Store(false)
+	require.Equal(t, []string{d.Name}, list(), "listing must not re-install hidden schemas")
+	require.Contains(t, call(d.Name, map[string]string{}), "connected")
+	offline.Store(true)
+	require.Equal(t, []string{d.Name}, list(), "an unavailable authorization check must hide protected schemas")
+	offline.Store(false)
+	require.Contains(t, call(d.Name, map[string]string{}), "connected")
 	input := map[string]string{fieldRequestID: testActionUUID}
 	require.Contains(t, call("draft_status", input), "outcome_unknown")
 	failed := call(delegatedTestExecute, input)
@@ -214,4 +233,11 @@ func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 	require.NotNil(t, afterDenial)
 	require.True(t, afterDenial.IsError)
 	require.Equal(t, []string{d.Name}, list())
+	denied.Store(false)
+	holdDescription.Store(false)
+	require.Contains(t, call(d.Name, map[string]string{}), "connected")
+	g.shift.mu.Lock()
+	g.shift.tokens[path] = shiftClientToken{value: bearer, until: time.Now()}
+	g.shift.mu.Unlock()
+	require.Equal(t, []string{d.Name}, list(), "listing with an expired bearer must not renew or start pairing")
 }

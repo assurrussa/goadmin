@@ -447,9 +447,10 @@ PNG or JPEG image, limits it to 5 MiB, and asks for the current draft revision.
 The starter serves the image through the existing owner-authorized uploads
 route. The operator publishes the draft from the product page.
 
-For local acceptance, start `SMOKE_DELEGATED_MCP=1 make starter-smoke KEEP=1`.
-Then run `node scripts/starter-smoke/draft-product-mcp.mjs <run-directory> default`
-from the repository root. Use `topbar` as the last argument to test that shell.
+Run `SMOKE_DELEGATED_MCP=1 make starter-smoke KEEP=1` for browser acceptance
+in both shells. To rerun the draft scenario on a retained starter, execute
+`node scripts/starter-smoke/draft-product-mcp.mjs <run-directory> default`
+from the repository root or pass `topbar` for that shell.
 
 ## Confirmed product withdrawal
 

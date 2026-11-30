@@ -87,7 +87,7 @@ func stdioServerWithKeychain(
 			names[name] = resource.gateway.path
 		}
 	}
-	registry := protectedRegistry{server: server, names: names}
+	registry := newProtectedRegistry(server, names)
 	for _, resource := range resources {
 		if resource.description.Protected {
 			if resource.gateway.shift == nil {
