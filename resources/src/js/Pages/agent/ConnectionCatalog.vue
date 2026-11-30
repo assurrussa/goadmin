@@ -47,7 +47,7 @@ const message = ref('')
 const detailsPath = ref('')
 const detailsOpen = ref(false)
 const details = computed(() => visible.value.find((card) => card.path === detailsPath.value))
-const detailsStart = ref<HTMLElement>()
+const detailsBody = ref<HTMLElement>()
 let detailsTrigger: HTMLElement | null = null
 
 watch(details, (card) => {
@@ -75,9 +75,9 @@ function restoreDetailsFocus(event: Event) {
   focusTarget?.focus()
 }
 
-function focusDetailsStart(event: Event) {
+function focusDetailsBody(event: Event) {
   event.preventDefault()
-  detailsStart.value?.focus()
+  detailsBody.value?.focus()
 }
 
 function accessType(confirmed?: boolean) {
@@ -293,7 +293,7 @@ async function revoke(path: string, id: string, event: MouseEvent) {
               <AppButton
                 size="sm"
                 variant="ghost"
-                :aria-describedby="connectionKey(card.path, connection.id)"
+                :aria-describedby="`${resourceHeading(card.path)} ${connectionKey(card.path, connection.id)}`"
                 :loading="revoking.has(connectionKey(card.path, connection.id))"
                 @click="revoke(card.path, connection.id, $event)"
               >
@@ -315,20 +315,21 @@ async function revoke(path: string, id: string, event: MouseEvent) {
     <Dialog v-model:open="detailsOpen">
       <DialogContent
         v-if="details"
-        class="max-h-[min(85dvh,42rem)] max-w-xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
-        @open-auto-focus="focusDetailsStart"
+        class="max-h-[min(85dvh,42rem)] max-w-xl grid-rows-[minmax(0,1fr)] overflow-hidden"
+        @open-auto-focus="focusDetailsBody"
         @close-auto-focus="restoreDetailsFocus"
       >
-        <DialogHeader class="pr-6 text-left">
-          <DialogTitle class="break-words leading-snug">
-            <span ref="detailsStart" tabindex="-1">{{ resourceTitle(details) }}</span>
-          </DialogTitle>
-        </DialogHeader>
         <section
+          ref="detailsBody"
           :aria-label="t('Connection details')"
           tabindex="0"
           class="min-h-0 min-w-0 space-y-4 overflow-y-auto focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
+          <DialogHeader class="pr-6 text-left">
+            <DialogTitle class="leading-snug [overflow-wrap:anywhere]">
+              {{ resourceTitle(details) }}
+            </DialogTitle>
+          </DialogHeader>
           <DialogDescription class="break-words">
             {{
               details.available

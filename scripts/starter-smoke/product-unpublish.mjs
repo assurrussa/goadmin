@@ -198,7 +198,7 @@ async function exportCatalog(page) {
   await expect(exportButton).toBeDisabled()
   const productsCard = catalogResource(page, productLabel)
   await expect(productsCard).toBeVisible()
-  const details = productsCard.getByRole('button').filter({ hasText: /^(Details|Подробнее)$/ })
+  const details = productsCard.getByRole('button', { name: /^(Details for |Подробнее: )/ })
   // The published-mode harness still exercises releases with the old catalog.
   if (process.env.QA_REQUIRE_COMPACT_CATALOG === '1' || (await details.isVisible())) {
     await checkCatalogDetails(page, details)
@@ -265,6 +265,7 @@ async function checkCatalogDetails(page, details) {
     await expect(dialog).toBeVisible()
     await capture(page, 'catalog-details-mobile-dark')
     await page.emulateMedia({ colorScheme: null })
+    await checkCatalogDetailsWithLongTitle(page)
     await page.keyboard.press('Escape')
     await expect(dialog).not.toBeVisible()
     await expect(details).toBeFocused()
@@ -275,6 +276,32 @@ async function checkCatalogDetails(page, details) {
     if (viewport) await page.setViewportSize(viewport)
   }
   console.log('PASS compact catalog and keyboard-accessible details at 390px')
+}
+
+async function checkCatalogDetailsWithLongTitle(page) {
+  const dialog = page.getByRole('dialog')
+  const title = dialog.getByRole('heading', { level: 2 })
+  const originalTitle = await title.textContent()
+  const viewport = page.viewportSize()
+  try {
+    await page.setViewportSize({ width: 390, height: 380 })
+    await title.evaluate((element) => {
+      element.textContent = 'Inventory access for approved operators and configured catalog regions. '.repeat(10)
+    })
+    const scrollRegion = dialog.getByRole('region', { name: /^(Connection details|Подробности подключения)$/ })
+    await expect.poll(() => scrollRegion.evaluate((element) =>
+      element.clientHeight > 80 && element.scrollHeight > element.clientHeight,
+    )).toBe(true)
+    await scrollRegion.focus()
+    await page.keyboard.press('End')
+    await expect(dialog.getByText('get_product', { exact: true })).toBeInViewport()
+    await expect(dialog.getByRole('button', { name: /^(Close|Закрыть)$/ })).toBeInViewport()
+  } finally {
+    await title.evaluate((element, text) => { element.textContent = text }, originalTitle)
+    await dialog.getByRole('region', { name: /^(Connection details|Подробности подключения)$/ })
+      .evaluate((element) => { element.scrollTop = 0 })
+    if (viewport) await page.setViewportSize(viewport)
+  }
 }
 
 async function enterShiftCode(page, start) {

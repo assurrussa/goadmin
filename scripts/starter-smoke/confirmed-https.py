@@ -126,6 +126,8 @@ def exercise(work, root, args):
                    NODE_EXTRA_CA_CERTS=str(work / "ca.pem"), UNPUBLISH_QA_PROJECT=project,
                    UNPUBLISH_QA_CLI=str(work / "client"), MULTI_RESOURCE_QA_CLI=str(work / "multi-client"),
                    MULTI_RESOURCE_QA_CONFIG=str(work / "goadmin-mcp.json"))
+        if args.candidate:
+            env["QA_REQUIRE_COMPACT_CATALOG"] = "1"
         if args.artifacts:
             args.artifacts.mkdir(parents=True, exist_ok=True)
             env["MCP_QA_SCREENSHOTS"] = str(args.artifacts.resolve())
