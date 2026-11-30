@@ -199,9 +199,13 @@ native PNG attachment. Probe v6 downloaded 115 bytes from
 Two native downloads from Denmark East had also matched on probe v5. Both
 checks used the ChatGPT native attachment path. [Probe v6 source](https://github.com/assurrussa/goadmin-mcp-probe/commit/fdd9e65d4220cf4f23eb9cd3cc932ac2274fd156)
 
-These results establish the hosted client behavior on the synthetic probe.
-GoAdmin's opt-in Remote MCP and OAuth integration, durable grants, and the
-starter's remote GoUploads finalize and attach acceptance remain open.
+These results establish hosted client behavior on the synthetic probe. The
+[combined source candidate](https://github.com/assurrussa/goadmin/commit/32d8fe590ea54a43aef53fcc31463f573cd8873b)
+adds an opt-in OAuth issuer, durable grants and the starter's private browser
+TUS handoff. In a real browser through a trusted local HTTPS proxy, the
+starter authorized with PKCE, finalized the original PNG with its expected
+SHA-256 and attached it to the draft. Hosted acceptance of the combined
+starter remains open.
 [Product architecture](remote-mcp-architecture.md)
 
 ## Deployment and publication
@@ -228,15 +232,16 @@ host and HTTPS scheme. Exercise cookie/CSRF checks, direct denied operations,
 independent consent and revoke, review and original-UUID recovery. Run the main
 flow in the default pack and check the topbar pack. [Operator workflow][actions]
 
-**Combined candidate acceptance remains open.** Run
-`make publish-readiness VERSION=v0.35.0` and record the exact candidate's
-upgrade and rollback rehearsal and both session-backend smoke results before
-tagging. [Release gates][release]
-
-The trusted HTTPS suite passed on the `7ec8896` branch revision with PostgreSQL
-and Redis browser sessions. It covered the delegated draft edit, original UUID
-recovery, private upload, browser preview and revocation. Re-run it on the
-combined candidate once the product Remote adapter is included.
+**The combined candidate passed the local publication gate.** On `32d8fe5`,
+`make publish-readiness VERSION=v0.35.0` and the nested starter race tests
+passed. The trusted HTTPS stdio suite passed with PostgreSQL and Redis browser
+sessions. It covered the delegated draft edit, original UUID recovery, private
+upload, browser preview and revocation. A disposable database created by
+`v0.33.0` preserved the active native login, branding colors, draft and audit
+through the upgrade. Reinstalling the old binary with migrations disabled and
+then returning to the candidate preserved the new branding fields and draft
+revision. The Dokploy and published-consumer gates are tracked above and below.
+[Release gates][release]
 
 **Published consumption remains open.** When the tag is publicly available,
 run `make release-readiness VERSION=v0.35.0` and
@@ -244,8 +249,9 @@ run `make release-readiness VERSION=v0.35.0` and
 Record the tag's commit and the multi-resource result with the published
 client, library and embedded UI. [Release gates][release]
 
-**One active web process is supported.** Pairing and grants live in that
-process. PostgreSQL holds terminal receipts with the business mutation. A
+**One active web process is supported.** Stdio pairing and grants live in
+that process. Remote OAuth state and grants live in PostgreSQL. PostgreSQL
+also holds terminal receipts with the business mutation. A
 replicated implementation needs shared expiry, atomic revoke, session fencing
 through commit and a safe response when the grant store is unavailable. The
 architecture decision covers why Redis-backed browser sessions or proxy
