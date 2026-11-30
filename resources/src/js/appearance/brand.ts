@@ -622,7 +622,7 @@ export function applyBrand(brand: Brand, dark: boolean) {
 
 // Resolve the draft against each mode of the unbranded host. Reset inline slots
 // that would otherwise leak the published palette into nested preview cards.
-export function previewSurfaceBase(mode: ThemeMode) {
+export function previewSurfaceBase(mode: ThemeMode): Record<string, string> {
   return {
     ...hostAccents()[mode].surface,
     '--goadmin-brand-link-color': 'initial',
