@@ -107,7 +107,10 @@ export async function draftProductMCP({ page, context: browserSession, config, o
   const csrf = (await browserSession.cookies(origin)).find(cookie => cookie.name === 'csrf_token')
   assert.ok(csrf)
   const headers = { Origin: origin, Referer: origin + '/products', 'X-CSRF-Token': csrf.value, 'Tus-Resumable': '1.0.0' }
-  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8/x8AAwMCAO+aGF0AAAAASUVORK5CYII=', 'base64')
+  const image = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAOklEQVR42mNQ8GonCdlNOUYSYhi1YNSCUQtGLRi1YEhY8HGfL0lIrjqdJDRqwagFoxaMWjBqwZCwAAAKLYVM3N38VwAAAABJRU5ErkJggg==',
+    'base64',
+  )
   const createUpload = (length, contextName) => {
     const metadata = Object.entries({ filename: 'goadmin-smoke.png', context: contextName,
       file_type: 'image', entity_type: 'starter_product', entity_id: productID })
