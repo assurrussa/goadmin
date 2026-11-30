@@ -117,7 +117,9 @@ before deploying it. That check runs the frontend manifest and unit tests and
 checks types. The image build prepares the selected extensions, bundles and
 verifies the frontend assets, and compiles the starter.
 If you set `VITE_ADMIN_EXTENSION_MANIFESTS` in Dokploy, pass the same value to
-`make check` to verify the selected Presentation Pack and extensions.
+`make check` to verify the selected Presentation Pack and extensions. Set
+`VITE_ADMIN_PUBLIC_ROOT` to a temporary absolute directory for this check so
+the build keeps the committed default assets in `public/dist` intact.
 
 Later builds on the same BuildKit builder reuse downloaded Go modules and
 cached compilation results. A fresh builder or a pruned cache can require
