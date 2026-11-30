@@ -544,7 +544,12 @@ func (h *actionHandler) shiftBinding(s *catalogSession) catalogLogin {
 	return s.login(false)
 }
 
-func (h *actionHandler) shiftAvailable(s *catalogSession) (bool, error) { return h.available(s) }
+func (h *actionHandler) shiftAvailable(s *catalogSession) (bool, error) {
+	if h.delegated != nil && h.delegated.RemoteOnly {
+		return false, nil
+	}
+	return h.available(s)
+}
 
 func (h *actionHandler) renewShift(ctx context.Context, authorization shiftRenewal) error {
 	if !h.acceptsGrant(authorization.operation) {

@@ -42,7 +42,8 @@ func remoteOperationFor(entry *catalogEntry) (remoteGrantOperation, error) {
 		Operation   OperationDescriptor `json:"operation"`
 		Permissions []string            `json:"permissions"`
 		Tools       []catalogTool       `json:"tools"`
-	}{entry.operation, entry.permissions, entry.tools}
+		RemoteOnly  bool                `json:"remoteOnly,omitempty"`
+	}{entry.operation, entry.permissions, entry.tools, entry.remoteOnly}
 	body, err := json.Marshal(definition)
 	if err != nil {
 		return remoteGrantOperation{}, err
@@ -219,7 +220,7 @@ func (h *remoteHandler) serveAuthenticatedMCP(w http.ResponseWriter, r *http.Req
 	}
 	server := sdk.NewServer(&sdk.Implementation{Name: "goadmin", Version: "0.35.0"}, nil)
 	for _, group := range groups {
-		if err := addRemoteOperationTools(server, group.entry, grant.Actor, group.admit); err != nil {
+		if err := addRemoteOperationTools(server, group.entry, grant.Actor, group.admit, grant.ID.String()); err != nil {
 			http.Error(w, "Remote MCP operations unavailable", http.StatusServiceUnavailable)
 			return
 		}

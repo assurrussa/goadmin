@@ -39,6 +39,7 @@ type Catalog struct {
 
 type catalogEntry struct {
 	protected   bool
+	remoteOnly  bool
 	operation   OperationDescriptor
 	owner       string
 	title       string
@@ -174,7 +175,7 @@ func (c *Catalog) registerAction(cfg Config, owner string, a Action, delegated *
 		help = a.Description
 	}
 	return c.register(cfg.Origin, a.Path, &catalogEntry{
-		operation: operation, protected: delegated != nil, owner: owner,
+		operation: operation, protected: delegated != nil, remoteOnly: delegated != nil && delegated.RemoteOnly, owner: owner,
 		title: a.Title, description: a.Description, confirmed: delegated == nil,
 		permissions: permissions, proxy: cfg.TrustedProxy,
 		tools: []catalogTool{{Name: a.ProposeTool, Description: help}, {Name: a.StatusTool, Fields: fields}},
@@ -268,7 +269,7 @@ func (c *Catalog) Module() (host.Module, error) {
 	}
 	if _, ok := c.shiftProxy(); !ok {
 		for _, entry := range c.entries {
-			if entry.protected {
+			if entry.protected && !entry.remoteOnly {
 				return host.Module{}, errors.New("mcp: protected operations require a common trusted proxy policy for shift consent")
 			}
 		}
@@ -295,6 +296,9 @@ func (c *Catalog) shiftProxy() (netip.Addr, bool) {
 	var proxy netip.Addr
 	first := true
 	for _, entry := range c.entries {
+		if entry.remoteOnly {
+			continue
+		}
 		if first {
 			proxy, first = entry.proxy, false
 		} else if proxy != entry.proxy {

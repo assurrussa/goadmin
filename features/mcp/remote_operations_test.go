@@ -70,15 +70,15 @@ func TestRemoteOperationReadUsesCatalogScopeAndRechecksAdmission(t *testing.T) {
 		operation: OperationDescriptor{Policy: PolicyRead},
 		handler:   &resourceHandler{resource: resource, reader: reader},
 	}
-	require.Error(t, addRemoteOperationTools(server, entry, actor, nil))
+	require.Error(t, addRemoteOperationTools(server, entry, actor, nil, ""))
 	require.NoError(t, addRemoteOperationTools(server, entry, actor, func(context.Context) error {
 		if !allowed.Load() {
 			return host.ErrReadSessionDenied
 		}
 		return nil
-	}))
+	}, ""))
 	confirmed := &catalogEntry{operation: OperationDescriptor{Policy: PolicyConfirmed}, handler: &actionHandler{}}
-	require.Error(t, addRemoteOperationTools(server, confirmed, actor, func(context.Context) error { return nil }))
+	require.Error(t, addRemoteOperationTools(server, confirmed, actor, func(context.Context) error { return nil }, ""))
 	client := remoteOperationTestConnect(t, server)
 	tools, err := client.ListTools(t.Context(), nil)
 	require.NoError(t, err)
