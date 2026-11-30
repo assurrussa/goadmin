@@ -5,26 +5,13 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { chromium, expect } from 'playwright/test'
 
-const [, , runDir, shell = 'default'] = process.argv
-assert.ok(runDir && ['default', 'topbar'].includes(shell))
-const run = JSON.parse(await readFile(path.join(runDir, 'run.json'), 'utf8'))
-const config = run.cases[shell]
-assert.equal(run.owner, 'goadmin-starter-smoke-v1')
-assert.equal(config.project, ['goadmin-smoke', run.runId, shell].join('-'))
-assert.ok(config.modules.includes('product-image-mcp'))
-const origin = new URL(config.url).origin
-assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
-const credentials = JSON.parse(await readFile(path.join(runDir, shell + '.credentials.json'), 'utf8'))
-const browser = await chromium.launch()
-try {
-  const browserSession = await browser.newContext({ baseURL: origin })
-  const page = await browserSession.newPage()
-  await page.goto('/auth/login')
-  await page.locator('input[name="email"]').fill(credentials.email)
-  await page.locator('input[name="password"]').fill(credentials.password)
-  await page.locator('form button[type=submit]').click()
+export async function draftProductMCP({ page, context: browserSession, config, ownedSQL }) {
+  const origin = new URL(config.url).origin
+  assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
+  assert.ok(config.modules.includes('product-image-mcp'))
   await expect(page.locator('[data-profile-menu-trigger]')).toBeVisible()
   await page.getByRole('button', { name: /^(Язык|Language)$/ }).click()
   await page.getByRole('menuitemradio', { name: 'English', exact: true }).click()
@@ -42,10 +29,7 @@ try {
   const recordPath = new URL(page.url()).pathname.replace(/\/edit$/, '')
   const productID = recordPath.split('/').at(-1)
   assert.match(productID, /^[1-9]\d*$/)
-  const sql = stmt => execFileSync('docker', [
-    'compose', '--env-file', config.env, '-p', config.project, '-f', config.compose,
-    'exec', '-T', 'postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'smoke', '-d', 'smoke', '-c', stmt,
-  ], { encoding: 'utf8' }).trim()
+  const sql = stmt => ownedSQL(config, stmt)
   const request = async (route, data, token, status = 200) => {
     const res = await fetch(origin + route, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
@@ -163,7 +147,9 @@ try {
   assert.equal(attachment.status, 'succeeded')
   assert.equal(attachment.file_id, fileID)
   assert.equal(sql(`SELECT image_file_id,revision FROM starter_products WHERE id=${productID}`), fileID + '|3')
-  const deletion = await browserSession.request.delete('/files/' + fileID, { headers: { ...headers, Accept: 'application/json' } })
+  const deletion = await browserSession.request.delete('/files/' + fileID + '?confirm=true', {
+    headers: { ...headers, Accept: 'application/json' },
+  })
   assert.equal(deletion.status(), 403, 'attached image deletion must be rejected')
   assert.equal((await browserSession.request.get(fileURL)).status(), 200)
 
@@ -177,7 +163,39 @@ try {
   ])
   assert.equal(published.status(), 303)
   assert.equal(sql(`SELECT status,image_file_id,revision FROM starter_products WHERE id=${productID}`), 'published|' + fileID + '|4')
-  console.log('PASS', shell, 'UI draft and publish, explicit consent, replay, scoped TUS, private delivery and protected attachment')
-} finally {
-  await browser.close()
+}
+
+async function standalone() {
+  const [, , runDir, shell = 'default'] = process.argv
+  assert.ok(runDir && ['default', 'topbar'].includes(shell))
+  const run = JSON.parse(await readFile(path.join(runDir, 'run.json'), 'utf8'))
+  const config = run.cases[shell]
+  assert.equal(run.owner, 'goadmin-starter-smoke-v1')
+  assert.equal(config.project, ['goadmin-smoke', run.runId, shell].join('-'))
+  const origin = new URL(config.url).origin
+  assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
+  const credentials = JSON.parse(await readFile(path.join(runDir, shell + '.credentials.json'), 'utf8'))
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ baseURL: origin })
+    const page = await context.newPage()
+    await page.goto('/auth/login')
+    await page.locator('input[name="email"]').fill(credentials.email)
+    await page.locator('input[name="password"]').fill(credentials.password)
+    await page.locator('form button[type=submit]').click()
+    const ownedSQL = (config, stmt) => execFileSync('docker', [
+      'compose', '--env-file', config.env, '-p', config.project, '-f', config.compose,
+      'exec', '-T', 'postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'smoke', '-d', 'smoke', '-c', stmt,
+    ], { encoding: 'utf8' }).trim()
+    await draftProductMCP({ page, context, config, ownedSQL })
+    console.log('PASS', shell, 'UI draft and publish, explicit consent, replay, scoped TUS, private delivery and protected attachment')
+  } catch (error) {
+    throw new Error(String(error?.stack ?? error).replaceAll(credentials.password, '[REDACTED]'))
+  } finally {
+    await browser.close()
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await standalone()
 }
