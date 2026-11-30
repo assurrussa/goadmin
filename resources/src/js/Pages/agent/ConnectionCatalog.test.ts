@@ -45,15 +45,18 @@ it('exports only selected paths and retains a connection when revocation fails',
     const revoke = Array.from(root.querySelectorAll('button')).find(
       (button) => button.textContent?.trim() === 'Revoke',
     )!
+    expect(root.textContent).toContain('Access unavailable')
+    expect(root.querySelector('a[href="/agent/products/connect"]')).not.toBeNull()
+    expect(root.querySelector('a[href="/agent/retired/connect"]')).toBeNull()
     vi.mocked(adminFetch).mockResolvedValueOnce(new Response(null, { status: 503 }))
     revoke.click()
     await vi.waitFor(() =>
       expect(root.querySelector('[role="alert"]')?.textContent).toContain('Reload this page'),
     )
-    expect(root.textContent).toContain('old-connection')
+    expect(root.querySelector('time')?.dateTime).toBe('2026-11-29T14:22:00Z')
     vi.mocked(adminFetch).mockResolvedValueOnce(new Response(null, { status: 204 }))
     revoke.click()
-    await vi.waitFor(() => expect(root.textContent).not.toContain('old-connection'))
+    await vi.waitFor(() => expect(root.querySelector('time')).toBeNull())
     expect(root.textContent).not.toContain('/agent/retired')
   } finally {
     app.unmount()
@@ -91,6 +94,11 @@ it('opens shift consent when enabled and revokes only the selected connection ro
     )
     const rows = root.querySelectorAll<HTMLLIElement>('li')
     expect(rows[0].textContent).toContain('Shift access')
+    expect(rows[1].textContent).toContain('Individual access')
+    expect(rows[0].textContent).toContain('shift-connection')
+    expect(rows[1].textContent).toContain('legacy-connection')
+    expect(root.textContent).toContain('Shift access lasts up to 8 hours')
+    expect(root.textContent).not.toContain('15 minutes')
     const first = rows[0].querySelector('button')!
     const second = rows[1].querySelector('button')!
     let resolve!: (response: Response) => void
@@ -102,8 +110,8 @@ it('opens shift consent when enabled and revokes only the selected connection ro
     expect(second.disabled).toBe(false)
     resolve(new Response(null, { status: 204 }))
     await vi.waitFor(() => expect(document.activeElement).toBe(second))
-    expect(root.textContent).not.toContain('shift-connection')
-    expect(root.textContent).toContain('legacy-connection')
+    expect(root.querySelectorAll('time')).toHaveLength(1)
+    expect(root.querySelector('time')?.dateTime).toBe('2026-11-30T08:30:00Z')
     expect(adminFetch).toHaveBeenLastCalledWith(
       '/agent-connections/revoke',
       expect.objectContaining({
@@ -114,5 +122,100 @@ it('opens shift consent when enabled and revokes only the selected connection ro
     app.unmount()
     root.remove()
     vi.mocked(adminFetch).mockReset()
+  }
+})
+
+it('keeps resource permissions and the individual connection in its own Details dialog', async () => {
+  applyLocale('en')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp(Connections, {
+    shiftAvailable: true,
+    resources: [
+      {
+        path: '/agent/products',
+        title: 'Products',
+        description: 'Read your products.',
+        available: true,
+        permissions: ['products:read'],
+        tools: [{ name: 'search_products', description: 'Search products.', fields: ['id'] }],
+        connections: [],
+      },
+      {
+        path: '/agent/requests',
+        title: 'Requests',
+        available: true,
+        permissions: ['requests:read'],
+        connections: [],
+      },
+    ],
+  })
+  app.mount(root)
+  try {
+    expect(root.textContent).not.toContain('products:read')
+    expect(root.textContent).not.toContain('search_products')
+    expect(root.querySelector('a[href="/agent/products/connect"]')).toBeNull()
+    const trigger = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="Details for Products"]',
+    )!
+    trigger.focus()
+    trigger.click()
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
+    const dialog = document.querySelector('[role="dialog"]')!
+    const scrollRegion = dialog.querySelector('[tabindex="0"]')
+    expect(dialog.textContent).toContain('Read your products.')
+    expect(scrollRegion?.textContent).toContain('Read your products.')
+    expect(scrollRegion?.querySelector('h2')?.textContent).toContain('Products')
+    await vi.waitFor(() => expect(document.activeElement).toBe(scrollRegion))
+    expect(dialog.textContent).toContain('products:read')
+    expect(dialog.textContent).toContain('search_products')
+    expect(dialog.textContent).toContain('15 minutes')
+    expect(dialog.textContent).not.toContain('requests:read')
+    expect(dialog.querySelector('a[href="/agent/products/connect"]')).not.toBeNull()
+    dialog.querySelector<HTMLButtonElement>('button[data-part="close"]')!.click()
+    await vi.waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+      expect(document.activeElement).toBe(trigger)
+    })
+  } finally {
+    app.unmount()
+    root.remove()
+  }
+})
+
+it('identifies each resource when one shift grants connections with the same expiry', () => {
+  applyLocale('en')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp(Connections, {
+    shiftAvailable: true,
+    resources: [
+      { path: '/agent/products', title: 'Products' },
+      { path: '/agent/requests', title: 'Requests' },
+    ].map((resource) => ({
+      ...resource,
+      available: true,
+      connections: [
+        { id: resource.title, kind: 'read', expiresAt: '2026-11-30T14:22:00Z', shift: true },
+      ],
+    })),
+  })
+  app.mount(root)
+  try {
+    const descriptions = [...root.querySelectorAll('button')]
+      .filter((button) => button.textContent?.trim() === 'Revoke')
+      .map((button) =>
+        button
+          .getAttribute('aria-describedby')
+          ?.split(' ')
+          .map((id) => document.getElementById(id)?.textContent?.trim()),
+      )
+    expect(descriptions).toHaveLength(2)
+    expect(descriptions[0]?.[0]).toBe('Products')
+    expect(descriptions[1]?.[0]).toBe('Requests')
+    expect(descriptions[0]?.[1]).toBe(descriptions[1]?.[1])
+  } finally {
+    app.unmount()
+    root.remove()
   }
 })

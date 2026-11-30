@@ -5,6 +5,13 @@ import AppHead from '@/components/layout/AppHead.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import FormCheckbox from '@/components/form/FormCheckbox.vue'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { adminFetch } from '@/http'
 import { formatDateTime, t } from '@/i18n'
 
@@ -37,6 +44,49 @@ const failedRevocations = ref(new Set<string>())
 const title = ref<HTMLElement>()
 const error = ref('')
 const message = ref('')
+const detailsPath = ref('')
+const detailsOpen = ref(false)
+const details = computed(() => visible.value.find((card) => card.path === detailsPath.value))
+const detailsBody = ref<HTMLElement>()
+let detailsTrigger: HTMLElement | null = null
+
+watch(details, (card) => {
+  if (!card) detailsOpen.value = false
+})
+
+function resourceTitle(card: Resource) {
+  return t(card.title || card.path)
+}
+
+function detailsLabel(card: Resource) {
+  return t('Details for {resource}', '', { resource: resourceTitle(card) })
+}
+
+function showDetails(card: Resource, event: MouseEvent) {
+  detailsTrigger = event.currentTarget as HTMLElement
+  detailsPath.value = card.path
+  detailsOpen.value = true
+}
+
+function restoreDetailsFocus(event: Event) {
+  event.preventDefault()
+  const focusTarget = detailsTrigger?.isConnected ? detailsTrigger : title.value
+  detailsTrigger = null
+  focusTarget?.focus()
+}
+
+function focusDetailsBody(event: Event) {
+  event.preventDefault()
+  detailsBody.value?.focus()
+}
+
+function accessType(confirmed?: boolean) {
+  return t(confirmed ? 'Operator-confirmed action' : 'Read access')
+}
+
+function resourceHeading(path: string) {
+  return `agent-resource-${encodeURIComponent(path)}`
+}
 
 function select(path: string, checked: boolean) {
   paths.value = checked ? [...paths.value, path] : paths.value.filter((p) => p !== path)
@@ -81,6 +131,14 @@ function connectionKey(path: string, id: string) {
   return `agent-connection-${encodeURIComponent(path)}-${encodeURIComponent(id)}`
 }
 
+function shortConnectionID(card: Resource, id: string) {
+  const suffix = id.slice(-8)
+  const ambiguous = card.connections.some(
+    (connection) => connection.id !== id && connection.id.endsWith(suffix),
+  )
+  return id.length > 12 && !ambiguous ? `…${suffix}` : id
+}
+
 async function revoke(path: string, id: string, event: MouseEvent) {
   const key = connectionKey(path, id)
   if (revoking.value.has(key)) return
@@ -120,11 +178,22 @@ async function revoke(path: string, id: string, event: MouseEvent) {
 
 <template>
   <AppHead :title="t('Agent connections')" />
-  <div class="space-y-5">
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <h1 ref="title" tabindex="-1" class="text-xl font-semibold text-text-primary">
-        {{ t('Agent connections') }}
-      </h1>
+  <div class="mx-auto max-w-4xl space-y-5">
+    <header class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div class="max-w-[46ch] space-y-1">
+        <h1 ref="title" tabindex="-1" class="text-xl font-semibold text-text-primary">
+          {{ t('Agent connections') }}
+        </h1>
+        <p v-if="visible.some((card) => card.available)" class="text-sm text-text-secondary">
+          {{
+            t(
+              shiftAvailable
+                ? 'Shift access lasts up to 8 hours and ends when you sign out.'
+                : 'Access lasts up to 15 minutes and ends when you sign out.',
+            )
+          }}
+        </p>
+      </div>
       <div class="flex flex-wrap gap-2">
         <AppButton v-if="shiftAvailable" as-child>
           <Link href="/agent-connections/shift">{{ t('Connect MCP for a shift') }}</Link>
@@ -142,91 +211,182 @@ async function revoke(path: string, id: string, event: MouseEvent) {
     <p v-if="message" role="status">{{ t(message) }}</p>
     <p v-if="error" role="alert" class="text-error">{{ t(error) }}</p>
     <p v-if="!visible.length" class="text-text-secondary">{{ t('No connections available.') }}</p>
-    <section
-      v-for="card in visible"
-      :key="card.path"
-      class="space-y-3 rounded-xl border border-border-primary bg-card p-5"
+    <div
+      v-else
+      class="divide-y divide-border-primary rounded-xl border border-border-primary bg-card"
     >
-      <h2 class="break-words font-semibold">{{ t(card.title || card.path) }}</h2>
-      <template v-if="card.available">
-        <p>{{ t(card.description || '') }}</p>
-        <p v-if="card.permissions?.length" class="break-words text-sm text-text-secondary">
-          {{ t('Permissions') }} · {{ card.permissions.join(', ') }}
-        </p>
-        <p class="text-sm text-text-secondary">
-          {{ t(card.confirmed ? 'Operator-confirmed action' : 'Read access') }} ·
-          {{
-            t(
-              shiftAvailable
-                ? 'Individual connections last up to 15 minutes and end when you sign out.'
-                : 'Access lasts up to 15 minutes and ends when you sign out.',
-            )
-          }}
-        </p>
-        <ul class="space-y-2">
-          <li v-for="tool in card.tools" :key="tool.name">
-            <code class="break-all">{{ tool.name }}</code>
-            <span v-if="tool.description"> — {{ t(tool.description) }}</span>
-            <p v-if="tool.fields?.length" class="break-words text-sm text-text-secondary">
-              {{ tool.fields.join(', ') }}
-            </p>
-          </li>
-        </ul>
-        <div class="flex flex-wrap items-center gap-4">
-          <FormCheckbox
-            :label="t('Include in client configuration')"
-            :model-value="paths.includes(card.path)"
-            :disabled="exporting || (paths.length >= 32 && !paths.includes(card.path))"
-            @update:model-value="select(card.path, $event)"
-          />
-          <Link :href="card.path + '/connect'" class="goadmin-link">{{
-            t('Open connection')
-          }}</Link>
+      <section
+        v-for="card in visible"
+        :key="card.path"
+        :aria-labelledby="resourceHeading(card.path)"
+        class="space-y-3 px-4 py-3 sm:px-5"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+          <div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h2
+              :id="resourceHeading(card.path)"
+              class="min-w-0 break-words text-sm font-semibold text-text-primary"
+            >
+              {{ resourceTitle(card) }}
+            </h2>
+            <AppBadge v-if="card.available" :variant="card.confirmed ? 'warning' : 'secondary'">
+              {{ accessType(card.confirmed) }}
+            </AppBadge>
+            <span v-else class="text-sm text-text-secondary">{{ t('Access unavailable') }}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <FormCheckbox
+              v-if="card.available"
+              :label="t('Include in configuration')"
+              :model-value="paths.includes(card.path)"
+              :disabled="exporting || (paths.length >= 32 && !paths.includes(card.path))"
+              @update:model-value="select(card.path, $event)"
+            />
+            <Link
+              v-if="card.available && !shiftAvailable"
+              :href="card.path + '/connect'"
+              class="goadmin-link text-sm"
+            >
+              {{ t('Open connection') }}
+            </Link>
+            <AppButton
+              size="sm"
+              variant="outline"
+              aria-haspopup="dialog"
+              :aria-label="detailsLabel(card)"
+              @click="showDetails(card, $event)"
+            >
+              {{ t('Details') }}
+            </AppButton>
+          </div>
         </div>
-      </template>
-      <ul v-if="card.connections.length" :aria-label="t('Active connections')" class="space-y-2">
-        <li
-          v-for="connection in card.connections"
-          :key="connection.id"
-          class="rounded-lg border border-border-primary px-3 py-2"
+        <ul
+          v-if="card.connections.length"
+          :aria-label="t('Active connections')"
+          class="divide-y divide-border-primary rounded-lg border border-border-primary"
         >
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div :id="connectionKey(card.path, connection.id)" class="min-w-0 space-y-1">
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <AppBadge v-if="connection.shift" variant="outline">
-                  {{ t('Shift access') }}
-                </AppBadge>
-                <AppBadge :variant="connection.kind === 'confirmed' ? 'warning' : 'secondary'">
-                  {{
-                    t(connection.kind === 'confirmed' ? 'Operator-confirmed action' : 'Read access')
-                  }}
-                </AppBadge>
-                <span class="text-sm text-text-secondary">
+          <li v-for="connection in card.connections" :key="connection.id" class="px-3 py-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <div
+                :id="connectionKey(card.path, connection.id)"
+                class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 break-words text-sm"
+              >
+                <span class="font-medium">
+                  {{ t(connection.shift ? 'Shift access' : 'Individual access') }}
+                </span>
+                <span v-if="!card.available" class="text-text-secondary">
+                  {{ accessType(connection.kind === 'confirmed') }}
+                </span>
+                <span class="text-text-secondary">
                   {{ t('Expires') }}
                   <time :datetime="connection.expiresAt">{{
                     formatDateTime(connection.expiresAt)
                   }}</time>
                 </span>
+                <code
+                  v-if="card.connections.length > 1"
+                  class="text-xs text-text-secondary [overflow-wrap:anywhere]"
+                >
+                  {{ shortConnectionID(card, connection.id) }}
+                </code>
               </div>
-              <code class="break-all text-xs text-text-secondary">{{ connection.id }}</code>
+              <AppButton
+                size="sm"
+                variant="ghost"
+                :aria-describedby="`${resourceHeading(card.path)} ${connectionKey(card.path, connection.id)}`"
+                :loading="revoking.has(connectionKey(card.path, connection.id))"
+                @click="revoke(card.path, connection.id, $event)"
+              >
+                {{ t('Revoke') }}
+              </AppButton>
             </div>
-            <AppButton
-              variant="secondary"
-              :aria-describedby="connectionKey(card.path, connection.id)"
-              :loading="revoking.has(connectionKey(card.path, connection.id))"
-              @click="revoke(card.path, connection.id, $event)"
-              >{{ t('Revoke') }}</AppButton
+            <p
+              v-if="failedRevocations.has(connectionKey(card.path, connection.id))"
+              role="alert"
+              class="mt-2 text-sm text-error"
             >
-          </div>
-          <p
-            v-if="failedRevocations.has(connectionKey(card.path, connection.id))"
-            role="alert"
-            class="mt-2 text-sm text-error"
+              {{ t('Reload this page to check connection status.') }}
+            </p>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <Dialog v-model:open="detailsOpen">
+      <DialogContent
+        v-if="details"
+        class="max-h-[min(85dvh,42rem)] max-w-xl grid-rows-[minmax(0,1fr)] overflow-hidden"
+        @open-auto-focus="focusDetailsBody"
+        @close-auto-focus="restoreDetailsFocus"
+      >
+        <section
+          ref="detailsBody"
+          :aria-label="t('Connection details')"
+          tabindex="0"
+          class="min-h-0 min-w-0 space-y-4 overflow-y-auto focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <DialogHeader class="pr-6 text-left">
+            <DialogTitle class="leading-snug [overflow-wrap:anywhere]">
+              {{ resourceTitle(details) }}
+            </DialogTitle>
+          </DialogHeader>
+          <DialogDescription class="break-words">
+            {{
+              details.available
+                ? t(details.description || '') || accessType(details.confirmed)
+                : t('Access unavailable')
+            }}
+          </DialogDescription>
+          <section v-if="details.permissions?.length" class="space-y-2">
+            <h3 class="text-sm font-semibold">{{ t('Permissions') }}</h3>
+            <ul class="flex flex-wrap gap-2">
+              <li v-for="permission in details.permissions" :key="permission" class="min-w-0">
+                <code class="rounded-md bg-secondary px-2 py-1 text-xs [overflow-wrap:anywhere]">
+                  {{ permission }}
+                </code>
+              </li>
+            </ul>
+          </section>
+          <section v-if="details.tools?.length" class="space-y-2">
+            <h3 class="text-sm font-semibold">{{ t('Tools and data') }}</h3>
+            <ul class="divide-y divide-border-primary rounded-lg border border-border-primary">
+              <li v-for="tool in details.tools" :key="tool.name" class="space-y-1 p-3 text-sm">
+                <code class="font-medium [overflow-wrap:anywhere]">{{ tool.name }}</code>
+                <p v-if="tool.description" class="break-words text-text-secondary">
+                  {{ t(tool.description) }}
+                </p>
+                <p v-if="tool.fields?.length" class="break-words text-xs text-text-secondary">
+                  {{ tool.fields.join(', ') }}
+                </p>
+              </li>
+            </ul>
+          </section>
+          <section v-if="details.connections.length" class="space-y-2">
+            <h3 class="text-sm font-semibold">{{ t('Connection IDs') }}</h3>
+            <ul class="space-y-1 text-sm text-text-secondary">
+              <li
+                v-for="connection in details.connections"
+                :key="connection.id"
+                class="flex flex-wrap gap-x-2"
+              >
+                <span>{{ t(connection.shift ? 'Shift access' : 'Individual access') }}</span>
+                <code class="break-all">{{ connection.id }}</code>
+              </li>
+            </ul>
+          </section>
+          <div
+            v-if="details.available && shiftAvailable"
+            class="space-y-1 border-t border-border-primary pt-3 text-sm"
           >
-            {{ t('Reload this page to check connection status.') }}
-          </p>
-        </li>
-      </ul>
-    </section>
+            <Link :href="details.path + '/connect'" class="goadmin-link">
+              {{ t('Open individual connection') }}
+            </Link>
+            <p class="text-text-secondary">
+              {{ t('Individual connections last up to 15 minutes and end when you sign out.') }}
+            </p>
+          </div>
+        </section>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
