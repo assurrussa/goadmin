@@ -37,7 +37,8 @@ export async function appearanceGeometry(page) {
     const background = node => {
       if (!node) return [[255, 255, 255]]
       const style = getComputedStyle(node)
-      let samples = background(node.parentElement).map(rgb => over(rgba(style.backgroundColor), rgb))
+      const base = rgba(style.backgroundColor)
+      let samples = base[3] === 255 ? [base.slice(0, 3)] : background(node.parentElement).map(rgb => over(base, rgb))
       for (const image of layers(style.backgroundImage).reverse()) {
         const stops = [...image.matchAll(/(?:rgba?|color)\([^)]*\)/g)].map(match => rgba(match[0]))
         if (!image.includes('linear-gradient') || stops.length !== 2) continue
@@ -74,12 +75,20 @@ export async function appearanceGeometry(page) {
           width: rect.width, height: rect.height }
       })
     const preview = document.querySelector('[aria-labelledby="branding-title"] [data-part="branding-preview"]')
-    const panels = preview ? [...preview.children].map(panel => ({
-      dark: panel.classList.contains('dark'),
-      link: paint(panel.querySelector('a')),
-      field: paint(panel.querySelector('input')),
-      button: paint(panel.querySelector('.bg-primary')),
-    })) : []
+    const panels = preview ? [...preview.children].map(panel => {
+      const link = panel.querySelector('a')
+      const focus = document.createElement('span')
+      focus.style.color = 'var(--color-focus-ring)'
+      link.after(focus)
+      const focusPaint = paint(focus)
+      focus.remove()
+      return {
+        dark: panel.classList.contains('dark'), link: paint(link),
+        field: paint(panel.querySelector('input')), button: paint(panel.querySelector('.bg-primary')),
+        selectedRow: paint(panel.querySelector('.goadmin-selected-row td')), focus: focusPaint,
+        statuses: [...panel.querySelectorAll('[data-ui="badge"]')].map(paint),
+      }
+    }) : []
     const heading = document.querySelector('h1, main label, form label')
     const probe = document.createElement('span')
     probe.style.color = 'var(--color-primary)'

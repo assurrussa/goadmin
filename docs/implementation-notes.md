@@ -1,5 +1,53 @@
 # Implementation Notes
 
+## v0.35.0 implementation
+
+The release starts from master `308b709`. The remote listed `v0.33.0` as the
+latest of the three planned versions on November 30, 2026. The disposable
+starter smoke passed for Sidebar and Topbar at the clean baseline. External
+Dokploy identity and real OAuth and file acceptance still require a deployed
+candidate. The release gate checks forward upgrades from `v0.33.0` and any
+distinct deployed source revision, plus the existing branding rollback smoke.
+The local two-binary rehearsal preserved an active session, saved branding
+HEX, a draft and its audit entry when the candidate started on a database
+created by `v0.33.0`. The candidate installed the attachment and receipt schema.
+
+The starter draft pilot separates optional draft detail and edit permissions
+from the old Products read grant. The edit accepts only name and description,
+requires the current revision, and scopes the SQL mutation to the owner and
+draft status. The effect and product event use the same transaction as the
+request receipt. A confirmed revocation closes new admission and refresh.
+An admitted command may finish. Status recovery uses the original UUID.
+Confirmed and delegated operations reserve the same namespace and command
+UUID. A policy change preserves that reservation. Status under another policy
+reports an unknown outcome and the UUID cannot execute again.
+
+Remote acceptance targets ChatGPT Web and Codex CLI. The default remote grant
+lasts eight hours and survives ordinary logout and restart. Browser review can
+resume from a new login of the original administrator. The starter permits a
+separately granted attachment of a finalized image to an owned draft. Existing
+local file delivery checks current owner and finalization before serving bytes.
+The owner selected Ocean 2.0 after comparing real starter captures of both
+designs. It is the default for Sidebar and Topbar.
+
+The loopback OAuth probe used Codex CLI `0.171.0-alpha.13.2`, Fosite
+`v0.49.0` and MCP SDK `v1.8.0`. A pre-registered public client completed
+resource and issuer discovery, authorization code with PKCE S256, refresh
+after expiry, and MCP initialization and tool discovery. An independent
+verifier observed denial of refresh and MCP access after revocation. The
+fixture used synthetic consent and memory storage. ChatGPT Web, HTTPS ingress,
+server-side audience binding and the production authorization path need
+separate verification.
+
+Geometry research found two useful ownership boundaries. Density remains an
+administrator preference and already controls table and form spacing. Content
+width, navigation width and card radius are installation presentation decisions
+and already have documented CSS overrides. The v0.35.0 editor keeps those
+settings with their current owners. If hosts later need a visual geometry
+control, card radius and maximum content width are the smallest candidates.
+Keep sidebar width coupled to shell offsets and keep the existing minimum
+mobile interaction targets. See [Shell variables](theme-customization.md#shell-variables).
+
 ## MCP shift access
 
 One catalog consent can authorize a subset of the resources configured in the

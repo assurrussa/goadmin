@@ -78,10 +78,15 @@ type shiftGrant struct {
 	id         string
 	binding    host.ReadSessionBinding
 	confirmed  bool
+	operation  OperationDescriptor
 	revoked    bool
 	cleanup    bool
 	challenges map[[32]byte]time.Time
 	tokens     [][32]byte
+}
+
+func (g *shiftGrant) isAction() bool {
+	return g.confirmed || g.operation.Policy == PolicyDelegated
 }
 
 type shiftAccess struct {
@@ -91,9 +96,10 @@ type shiftAccess struct {
 }
 
 type shiftRenewal struct {
-	owner   shiftOwner
-	binding host.ReadSessionBinding
-	grantID string
+	operation OperationDescriptor
+	owner     shiftOwner
+	binding   host.ReadSessionBinding
+	grantID   string
 }
 
 type shiftRetirement struct {
@@ -566,7 +572,7 @@ func (s *shiftStore) authorizeRenewal(input shiftRenewInput, signature []byte) (
 		return shiftRenewal{}, http.StatusForbidden
 	}
 	delete(grant.challenges, key)
-	return shiftRenewal{owner: shift.owner, binding: grant.binding, grantID: grant.id}, http.StatusOK
+	return shiftRenewal{owner: shift.owner, binding: grant.binding, grantID: grant.id, operation: grant.operation}, http.StatusOK
 }
 
 func (s *shiftStore) endRenewal(input shiftRenewInput, authorized shiftRenewal) int {
@@ -662,8 +668,8 @@ func minTime(a, b time.Time) time.Time {
 	return b
 }
 
-func (s *shiftStore) bearer(path, token string) (shiftAccess, *shiftGrant, bool) {
-	access, ok := s.tokens[secretKey(token)]
+func (s *shiftStore) bearer(path string, digest [32]byte) (shiftAccess, *shiftGrant, bool) {
+	access, ok := s.tokens[digest]
 	now := s.now()
 	if !ok || access.path != path || access.shift.ended || !now.Before(access.expires) || !now.Before(access.shift.expires) {
 		return shiftAccess{}, nil, false
@@ -675,8 +681,8 @@ func (s *shiftStore) bearer(path, token string) (shiftAccess, *shiftGrant, bool)
 func (s *shiftStore) readBearer(path, token string) (readGrant, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	access, grant, ok := s.bearer(path, token)
-	if !ok || grant.confirmed {
+	access, grant, ok := s.bearer(path, secretKey(token))
+	if !ok || grant.isAction() {
 		return readGrant{}, false
 	}
 	return readGrant{
@@ -688,11 +694,26 @@ func (s *shiftStore) readBearer(path, token string) (readGrant, bool) {
 func (s *shiftStore) actionBearer(path, token string) (actionGrant, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	access, grant, ok := s.bearer(path, token)
-	if !ok || !grant.confirmed {
+	digest := secretKey(token)
+	access, grant, ok := s.bearer(path, digest)
+	if !ok || !grant.isAction() {
 		return actionGrant{}, false
 	}
-	return access.shift.actionGrant(grant), true
+	g := access.shift.actionGrant(grant)
+	if grant.operation.Policy == PolicyDelegated {
+		g.tokenDigest = digest
+	}
+	return g, true
+}
+
+// A renewal may evict an unexpired short bearer while a mutation waits on a
+// UUID or session lock. Admission must observe that exact bearer and grant.
+func (s *shiftStore) admitsBearer(path string, original actionGrant, operation OperationDescriptor) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	access, grant, ok := s.bearer(path, original.tokenDigest)
+	return ok && grant.id == original.id && access.shift.id == original.shiftID &&
+		access.shift.owner.actor == original.actor && grant.operation == operation && operation.Policy == PolicyDelegated
 }
 
 func (s *shiftStore) actionBound(path, id string) (actionGrant, bool) {
@@ -701,7 +722,7 @@ func (s *shiftStore) actionBound(path, id string) (actionGrant, bool) {
 	now := s.now()
 	for _, shift := range s.shifts {
 		grant := shift.grants[path]
-		if !shift.ended && grant != nil && grant.confirmed && grant.id == id && !grant.revoked && now.Before(shift.expires) {
+		if !shift.ended && grant != nil && grant.isAction() && grant.id == id && !grant.revoked && now.Before(shift.expires) {
 			return shift.actionGrant(grant), true
 		}
 	}
@@ -711,6 +732,7 @@ func (s *shiftStore) actionBound(path, id string) (actionGrant, bool) {
 func (s *workShift) actionGrant(grant *shiftGrant) actionGrant {
 	return actionGrant{
 		id: grant.id, shiftID: s.id, actor: s.owner.actor, browser: s.owner.browser, session: grant.binding, deadline: s.expires,
+		operation: grant.operation,
 	}
 }
 
@@ -727,6 +749,8 @@ func (s *shiftStore) connections(path string, owner shiftOwner) []catalogConnect
 		kind := "read"
 		if grant.confirmed {
 			kind = "confirmed"
+		} else if grant.operation.Policy == PolicyDelegated {
+			kind = string(PolicyDelegated)
 		}
 		connections = append(connections, catalogConnection{ID: grant.id, Kind: kind, ExpiresAt: shift.expires, Shift: true})
 	}
@@ -739,7 +763,7 @@ func (s *shiftStore) revokeRead(path, id string, owner shiftOwner) bool {
 	s.prune(s.now())
 	for _, shift := range s.shifts {
 		grant := shift.grants[path]
-		if shift.owner == owner && grant != nil && !grant.confirmed && !grant.revoked && grant.id == id {
+		if shift.owner == owner && grant != nil && !grant.isAction() && !grant.revoked && grant.id == id {
 			s.revoke(shift, grant)
 			return true
 		}
@@ -754,7 +778,7 @@ func (s *shiftStore) retireAction(path, browser, id string) ([]actionGrant, bool
 	var retired []actionGrant
 	for _, shift := range s.shifts {
 		grant := shift.grants[path]
-		if shift.owner.browser != browser || grant == nil || !grant.confirmed || (id != "" && grant.id != id) {
+		if shift.owner.browser != browser || grant == nil || !grant.isAction() || (id != "" && grant.id != id) {
 			continue
 		}
 		if !grant.revoked {

@@ -4,7 +4,7 @@
     data-ui="datagrid"
     data-part="header"
     tabindex="-1"
-    class="min-w-0 space-y-4 py-2"
+    class="min-w-0 space-y-4 pt-2"
   >
     <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">

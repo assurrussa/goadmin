@@ -367,7 +367,7 @@ it('previews field, link and button in both themes without navigating or mutatin
   const previews = root.querySelector('[aria-label="Предпросмотр"]')!
   expect(previews.querySelectorAll('input[readonly]')).toHaveLength(2)
   expect(previews.querySelectorAll('a')).toHaveLength(2)
-  expect(previews.textContent?.match(/Пример кнопки/g)).toHaveLength(2)
+  expect(previews.textContent?.match(/Открыть карточку/g)).toHaveLength(2)
   const event = new MouseEvent('click', { bubbles: true, cancelable: true })
   previews.querySelector('a')!.dispatchEvent(event)
   expect(event.defaultPrevented).toBe(true)
@@ -413,7 +413,7 @@ it('previews Ocean by theme and applies it live when switching to project colors
       expected['--goadmin-primary-image'],
     )
   }
-  expect(root.querySelector('input[type=color]')).toBeNull()
+  expect(root.querySelector('[data-picker^="accent-"] input[type=color]')).toBeNull()
   fetch.mockResolvedValueOnce(result(brand('Live', '', 2)))
   click(root, 'Применить')
   await flush()
@@ -506,13 +506,13 @@ it('initializes an explicit solid color from the current theme and syncs picker 
   fetch.mockResolvedValueOnce(result(brand('Live', '')))
   const root = await mount()
   expect(root.querySelector('select')!.value).toBe('project')
-  expect(root.querySelector('input[type=color]')).toBeNull()
+  expect(root.querySelector('[data-picker^="accent-"] input[type=color]')).toBeNull()
   appearance.dark = true
   await nextTick()
   selectMode(root, 'solid')
   await nextTick()
   const hex = root.querySelectorAll<HTMLInputElement>('input')[1]!
-  const picker = root.querySelector<HTMLInputElement>('input[type=color]')!
+  const picker = root.querySelector<HTMLInputElement>('[data-picker^="accent-"] input[type=color]')!
   expect(hex.value).toBe('#aabbcc')
   expect(picker.value).toBe('#aabbcc')
   picker.value = '#123456'
@@ -538,7 +538,7 @@ it('resets only the accent draft and preserves name and logos on save', async ()
   click(root, 'Сбросить цвет')
   await nextTick()
   expect(root.querySelector('select')!.value).toBe('project')
-  expect(root.querySelector('input[type=color]')).toBeNull()
+  expect(root.querySelector('[data-picker^="accent-"] input[type=color]')).toBeNull()
   fetch.mockResolvedValueOnce(result(brand('Keep title', '', 2)))
   click(root, 'Применить')
   await flush()
@@ -837,7 +837,7 @@ it('does not restore until the identity probe succeeds, and never follows redire
 it('previews a gradient without publishing and color reset preserves the name draft', async () => {
   const root = await mount()
   input(root, 0, 'Keep name')
-  expect(root.querySelectorAll('input[type=color]')).toHaveLength(1)
+  expect(root.querySelectorAll('[data-picker^="accent-"] input[type=color]')).toHaveLength(1)
   const mode = root.querySelector('select')!
   mode.value = 'gradient'
   mode.dispatchEvent(new Event('change', { bubbles: true }))
@@ -849,7 +849,7 @@ it('previews a gradient without publishing and color reset preserves the name dr
   end.value = '#fefefe'
   end.dispatchEvent(new Event('input', { bubbles: true }))
   await flush()
-  expect(root.querySelectorAll('input[type="color"]')).toHaveLength(2)
+  expect(root.querySelectorAll('[data-picker^="accent-"] input[type=color]')).toHaveLength(2)
   expect(root.querySelector('[aria-label="Предпросмотр"] > div')!.getAttribute('style')).toContain(
     'linear-gradient(135deg in srgb',
   )
@@ -913,7 +913,7 @@ it('retains a temporarily empty gradient field for correction and serializes Sol
   end.dispatchEvent(new Event('input', { bubbles: true }))
   await flush()
   expect(mode.value).toBe('gradient')
-  expect(root.querySelectorAll('input[type=color]')).toHaveLength(2)
+  expect(root.querySelectorAll('[data-picker^="accent-"] input[type=color]')).toHaveLength(2)
   click(root, 'Применить')
   await flush()
   expect(fetch).toHaveBeenCalledTimes(1)
@@ -921,7 +921,7 @@ it('retains a temporarily empty gradient field for correction and serializes Sol
   mode.value = 'solid'
   mode.dispatchEvent(new Event('change', { bubbles: true }))
   await flush()
-  expect(root.querySelectorAll('input[type=color]')).toHaveLength(1)
+  expect(root.querySelectorAll('[data-picker^="accent-"] input[type=color]')).toHaveLength(1)
   fetch.mockResolvedValueOnce(result(brand('Live', '#2563eb', 2)))
   click(root, 'Применить')
   await flush()
@@ -962,4 +962,74 @@ it('publishes complete per-mode groups only after Apply, keeps the other link mo
       dark: { mode: 'inherit', color: '', colorEnd: '' },
     },
   })
+})
+
+it('previews a paired scheme, edits one theme and publishes only the existing branding fields', async () => {
+  const root = await mount()
+  const rootAccent = document.documentElement.style.getPropertyValue('--color-primary')
+  input(root, 0, 'Keep name')
+  click(root, 'Emerald')
+  await flush()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe(rootAccent)
+  expect(root.textContent).toContain('Сравнить с сохранёнными цветами')
+  expect(root.querySelector<HTMLInputElement>('[data-part="link-color"]')!.value).toBe('#14543F')
+
+  const dark = [...root.querySelectorAll<HTMLElement>('[role=tab]')].find(
+    (el) => el.textContent === 'Тёмная',
+  )!
+  dark.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+  dark.focus()
+  dark.click()
+  await flush()
+  const link = root.querySelector<HTMLInputElement>('[data-part="link-color"]')!
+  expect(link.value).toBe('#A4E4C7')
+  click(root, 'Наследовать цвет ссылок этой темы')
+  await flush()
+  expect(link.value).toBe('')
+  fetch.mockResolvedValueOnce(result(brand('Keep name', '#137358', 2)))
+  click(root, 'Применить')
+  await flush()
+  expect(JSON.parse(fetch.mock.calls.at(-1)![1].body)).toEqual({
+    reset: false,
+    version: 1,
+    name: 'Keep name',
+    accentColor: '#137358',
+    accentColorEnd: '',
+    linkColor: { light: '#14543F', dark: '' },
+    canvasBackground: {
+      light: { mode: 'solid', color: '#F0F8F4', colorEnd: '' },
+      dark: { mode: 'solid', color: '#172B26', colorEnd: '' },
+    },
+  })
+})
+
+it('undoes a scheme back to the exact unfinished draft and leaves the isolated product dialog read-only', async () => {
+  const root = await mount()
+  input(root, 1, '#12')
+  click(root, 'Violet')
+  await flush()
+  click(root, 'Вернуть цвета до выбора схемы')
+  await flush()
+  expect(root.querySelector<HTMLInputElement>('[data-part="accent-color"]')!.value).toBe('#12')
+  click(root, 'Открыть карточку')
+  await flush()
+  const dialog = document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain('Настольная лампа')
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it('keeps recent colors locally and only remembers valid complete values', async () => {
+  localStorage.clear()
+  const root = await mount()
+  const link = root.querySelector<HTMLInputElement>('[data-part="link-color"]')!
+  for (const hex of ['#123', '#adcded']) {
+    link.value = hex
+    link.dispatchEvent(new Event('input'))
+    link.dispatchEvent(new Event('change'))
+  }
+  await flush()
+  expect(JSON.parse(localStorage.getItem('goadmin.color-history.1')!)).toEqual(['#ADCDED'])
+  expect(fetch).toHaveBeenCalledTimes(1)
+  localStorage.clear()
 })

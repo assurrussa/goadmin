@@ -17,6 +17,7 @@ import (
 const receiptSchemaKey = "$receiptSchema"
 
 type actionDescription struct {
+	Policy         OperationPolicy    `json:"policy,omitempty"`
 	Version        string             `json:"version"`
 	PreviousFields map[string][]Field `json:"previousFields,omitempty"`
 	Propose        string             `json:"propose"`
@@ -66,9 +67,10 @@ func validateReceiptFields(fields []Field) error {
 }
 
 type actionFeature struct {
-	cfg    Config
-	action Action
-	key    string
+	cfg       Config
+	action    Action
+	key       string
+	delegated *DelegatedOperation
 }
 
 func (a Action) describe() description {
@@ -81,6 +83,13 @@ func (a Action) describe() description {
 // ConfirmedModule registers one separately paired proposal and receipt tool.
 // All actions in a host namespace share the operator-scoped request UUID ledger.
 func ConfirmedModule(cfg Config, action Action) (host.Module, error) {
+	if !hasDescription(action.ConfirmLabel) || action.Inspect == nil || action.Apply == nil {
+		return host.Module{}, errors.New("mcp: incomplete confirmed action declaration")
+	}
+	return newActionModule(cfg, action, nil)
+}
+
+func newActionModule(cfg Config, action Action, delegated *DelegatedOperation) (host.Module, error) {
 	origin, err := adminOrigin(cfg.Origin)
 	if err != nil {
 		return host.Module{}, err
@@ -95,8 +104,8 @@ func ConfirmedModule(cfg Config, action Action) (host.Module, error) {
 	}
 	if !pathPattern.MatchString(action.Path) || !namePattern.MatchString(action.Namespace) || !namePattern.MatchString(action.Key) ||
 		len(action.Namespace) > 100 || len(action.Key) > 100 || len(action.Version) > 100 ||
-		!namePattern.MatchString(action.Version) || !hasDescription(action.Title) || !hasDescription(action.ConfirmLabel) ||
-		len(action.Permissions) == 0 || action.Normalize == nil || action.Inspect == nil || action.Apply == nil {
+		!namePattern.MatchString(action.Version) || !hasDescription(action.Title) ||
+		len(action.Permissions) == 0 || action.Normalize == nil {
 		return host.Module{}, errors.New("mcp: incomplete confirmed action declaration")
 	}
 	seen := map[host.PermissionKey]bool{}
@@ -128,10 +137,10 @@ func ConfirmedModule(cfg Config, action Action) (host.Module, error) {
 	}
 	action.Permissions = slices.Clone(action.Permissions)
 	key := "mcp-action." + action.Namespace + "." + action.Key
-	if err := cfg.Catalog.registerAction(cfg, key, action); err != nil {
+	if err := cfg.Catalog.registerAction(cfg, key, action, delegated); err != nil {
 		return host.Module{}, err
 	}
-	f := actionFeature{cfg: cfg, action: action, key: key}
+	f := actionFeature{cfg: cfg, action: action, key: key, delegated: delegated}
 	descriptor := host.ModuleDescriptor{Key: key, Requires: slices.Clone(action.Requires), RouteNamespaces: []string{action.Path}}
 	return host.DefinedFeatureModule(descriptor, f), nil
 }
@@ -146,7 +155,8 @@ func (f actionFeature) Build(_ host.Menu) host.ExtensionBuilder {
 		}
 		origin, _ := adminOrigin(f.cfg.Origin)
 		h := &actionHandler{
-			app: app, action: f.action, origin: origin, sessionName: store.Extractor.Key, grants: newActionPairings(),
+			delegated: f.delegated,
+			app:       app, action: f.action, origin: origin, sessionName: store.Extractor.Key, grants: newActionPairings(),
 			store:   actionStore{tx: app.TxManager(), action: f.action},
 			device:  resourceHandler{originHost: origin.Host, trustedProxy: f.cfg.TrustedProxy},
 			catalog: f.cfg.Catalog,
@@ -154,7 +164,10 @@ func (f actionFeature) Build(_ host.Menu) host.ExtensionBuilder {
 		if err := f.cfg.Catalog.bind(app, f.action.Path, f.key, h); err != nil {
 			return nil, err
 		}
-		return host.NewExtension().WithMiddlewares(h.nativeTransitions).
-			WithPublicRegister(h.registerDevice).WithRegister(h.registerBrowser), nil
+		ext := host.NewExtension().WithMiddlewares(h.nativeTransitions).WithPublicRegister(h.registerDevice)
+		if f.delegated == nil {
+			ext.WithRegister(h.registerBrowser)
+		}
+		return ext, nil
 	}
 }

@@ -129,6 +129,10 @@ func (r ReadFuncs) Get(ctx context.Context, actor host.Actor, id string) (Record
 
 // Adapter mounts MCP on the same actor-scoped reader used by CRUD's web UI.
 func Adapter(cfg Config, resource Resource) (crud.ReadOnlyAdapter, error) {
+	return readAdapter(cfg, resource, nil)
+}
+
+func readAdapter(cfg Config, resource Resource, op *OperationDescriptor) (crud.ReadOnlyAdapter, error) {
 	cfg, resource, err := validate(cfg, resource)
 	if err != nil {
 		return crud.ReadOnlyAdapter{}, err
@@ -136,7 +140,7 @@ func Adapter(cfg Config, resource Resource) (crud.ReadOnlyAdapter, error) {
 	if (cfg.Catalog != nil) != (cfg.CatalogOwnerModule != "") {
 		return crud.ReadOnlyAdapter{}, errors.New("mcp: a catalogued adapter requires its CRUD owner module")
 	}
-	if err := cfg.Catalog.registerRead(cfg, cfg.CatalogOwnerModule, resource); err != nil {
+	if err := cfg.Catalog.registerRead(cfg, cfg.CatalogOwnerModule, resource, op); err != nil {
 		return crud.ReadOnlyAdapter{}, err
 	}
 	return crud.ReadOnlyAdapter{
@@ -150,6 +154,10 @@ func Adapter(cfg Config, resource Resource) (crud.ReadOnlyAdapter, error) {
 // Module mounts MCP for a custom reader, including a host's DataGrid. The
 // permission is shared with the existing resource and must be declared there.
 func Module(cfg Config, resource Resource, reader Reader) (host.Module, error) {
+	return readModule(cfg, resource, reader, nil)
+}
+
+func readModule(cfg Config, resource Resource, reader Reader, op *OperationDescriptor) (host.Module, error) {
 	cfg, resource, err := validate(cfg, resource)
 	if err != nil {
 		return host.Module{}, err
@@ -171,7 +179,7 @@ func Module(cfg Config, resource Resource, reader Reader) (host.Module, error) {
 	if cfg.CatalogOwnerModule != "" {
 		return host.Module{}, errors.New("mcp: CatalogOwnerModule is only valid for a CRUD adapter")
 	}
-	if err := cfg.Catalog.registerRead(cfg, key, resource); err != nil {
+	if err := cfg.Catalog.registerRead(cfg, key, resource, op); err != nil {
 		return host.Module{}, err
 	}
 	feature := resourceFeature{key: key, cfg: cfg, resource: resource, reader: reader}
@@ -272,6 +280,7 @@ func (r Resource) snapshot() Resource {
 }
 
 type description struct {
+	Protected    bool               `json:"protected,omitempty"`
 	Version      int                `json:"version"`
 	ShiftVersion int                `json:"shift_version,omitempty"` //nolint:tagliatelle // Device protocol uses snake case.
 	Name         string             `json:"name"`
@@ -290,11 +299,8 @@ func (r Resource) description() description {
 }
 
 func (d description) validate() error {
-	if d.Action != nil {
-		if d.Version != 2 || !namePattern.MatchString(d.Name) || !hasDescription(d.Description) || d.Search != nil || d.Detail != nil {
-			return errors.New("mcp: invalid confirmed action description")
-		}
-		return d.Action.validate()
+	if d.Protected || d.Action != nil {
+		return d.validateActionDescription()
 	}
 	if d.Version != 1 || !namePattern.MatchString(d.Name) || !hasDescription(d.Description) || !hasDescription(d.ID) ||
 		(d.Search == nil && d.Detail == nil) {
@@ -317,6 +323,22 @@ func (d description) validate() error {
 		}
 	}
 	return nil
+}
+
+func (d description) validateActionDescription() error {
+	if !namePattern.MatchString(d.Name) || !hasDescription(d.Description) || d.Search != nil || d.Detail != nil {
+		return errors.New("mcp: invalid action description")
+	}
+	if d.Protected {
+		if d.Version != 3 || d.Action != nil {
+			return errors.New("mcp: invalid protected operation bootstrap")
+		}
+		return nil
+	}
+	if d.Version == 2 && d.Action.Policy == "" || d.Version == 3 && d.Action.Policy == PolicyDelegated {
+		return d.Action.validate()
+	}
+	return errors.New("mcp: invalid action description version")
 }
 
 func (s Search) validate() error {

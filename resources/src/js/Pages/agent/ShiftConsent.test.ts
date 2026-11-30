@@ -140,6 +140,47 @@ it('checks one code then submits only the explicitly selected read and action ac
   )
 })
 
+it('shows the delegated write in the summary and submits its explicit operation ID', async () => {
+  const page = setup()
+  const path = '/agent/edit-draft'
+  const operationId = 'products.editDraft'
+  const draft = {
+    path,
+    title: 'Edit draft',
+    group: 'Products',
+    scope: 'Own drafts',
+    version: 'v1',
+    operationId,
+    policy: 'delegated',
+  }
+  http.mockResolvedValueOnce(verification([draft]))
+  await page.submitCode(connectionCode)
+  await vi.waitFor(() => expect(page.button('Allow selected access')?.disabled).toBe(true))
+  expect(page.check('Edit draft').getAttribute('aria-checked')).toBe('false')
+  expect(page.root.textContent).toContain('Own drafts')
+  page.check('Edit draft').click()
+  await nextTick()
+  expect(page.root.querySelector('aside')?.textContent).toContain(
+    'Changes without per-action confirmation',
+  )
+  http.mockResolvedValueOnce(
+    Response.json({ status: 'approved', paths: [path], expires_at: expiresAt }),
+  )
+  page.button('Allow selected access')!.click()
+  await vi.waitFor(() =>
+    expect(http).toHaveBeenLastCalledWith(
+      endpoint + '/approve',
+      expect.objectContaining({
+        body: JSON.stringify({
+          consent_id: 'browser-consent',
+          paths: [path],
+          delegated: [operationId],
+        }),
+      }),
+    ),
+  )
+})
+
 it('starts a new consent with every resource unchecked after the previous consent becomes unavailable', async () => {
   const page = setup()
   http.mockResolvedValueOnce(verification())

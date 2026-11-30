@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/assurrussa/goadmin/host"
@@ -32,6 +33,8 @@ type Catalog struct {
 }
 
 type catalogEntry struct {
+	protected   bool
+	operation   OperationDescriptor
 	owner       string
 	title       string
 	description string
@@ -57,16 +60,22 @@ func NewCatalog(origin string) (*Catalog, error) {
 	return &Catalog{origin: u, entries: make(map[string]*catalogEntry)}, nil
 }
 
-func (c *Catalog) registerRead(cfg Config, owner string, r Resource) error {
+func (c *Catalog) registerRead(cfg Config, owner string, r Resource, operation *OperationDescriptor) error {
 	if c == nil {
 		return nil
 	}
 	entry := &catalogEntry{
+		operation: OperationDescriptor{
+			ID: "read" + strings.ReplaceAll(r.Path, "/", "."), Group: r.Name, Version: "1", Policy: PolicyRead,
+		},
 		owner: owner, title: r.Consent.Title, description: r.Consent.Description,
 		permissions: []string{r.Permission.String()}, proxy: cfg.TrustedProxy,
 	}
 	if entry.title == "" {
 		entry.title = r.Name
+	}
+	if operation != nil {
+		entry.operation, entry.protected = *operation, true
 	}
 	if entry.description == "" {
 		entry.description = r.Description
@@ -88,7 +97,7 @@ func (c *Catalog) registerRead(cfg Config, owner string, r Resource) error {
 	return c.register(cfg.Origin, r.Path, entry)
 }
 
-func (c *Catalog) registerAction(cfg Config, owner string, a Action) error {
+func (c *Catalog) registerAction(cfg Config, owner string, a Action, delegated *DelegatedOperation) error {
 	if cfg.CatalogOwnerModule != "" {
 		return errors.New("mcp: CatalogOwnerModule is only valid for a CRUD adapter")
 	}
@@ -103,10 +112,17 @@ func (c *Catalog) registerAction(cfg Config, owner string, a Action) error {
 	for _, permission := range a.Permissions {
 		permissions = append(permissions, permission.String())
 	}
+	operation := OperationDescriptor{ID: a.Namespace + "." + a.Key, Group: a.Namespace, Version: a.Version, Policy: PolicyConfirmed}
+	help := a.ConfirmLabel
+	if delegated != nil {
+		operation.Policy, operation.Group, operation.Scope = PolicyDelegated, delegated.Group, delegated.Scope
+		help = a.Description
+	}
 	return c.register(cfg.Origin, a.Path, &catalogEntry{
-		owner: owner, title: a.Title, description: a.Description, confirmed: true,
+		operation: operation, protected: delegated != nil, owner: owner,
+		title: a.Title, description: a.Description, confirmed: delegated == nil,
 		permissions: permissions, proxy: cfg.TrustedProxy,
-		tools: []catalogTool{{Name: a.ProposeTool, Description: a.ConfirmLabel}, {Name: a.StatusTool, Fields: fields}},
+		tools: []catalogTool{{Name: a.ProposeTool, Description: help}, {Name: a.StatusTool, Fields: fields}},
 	})
 }
 
@@ -127,6 +143,9 @@ func (c *Catalog) register(origin, path string, entry *catalogEntry) error {
 			if slices.ContainsFunc(existing.tools, func(t catalogTool) bool { return t.Name == tool.Name }) {
 				return fmt.Errorf("mcp: duplicate catalog tool %q", tool.Name)
 			}
+		}
+		if entry.operation.ID != "" && existing.operation.ID == entry.operation.ID {
+			return fmt.Errorf("mcp: duplicate catalog operation %q", entry.operation.ID)
 		}
 	}
 	c.entries[path] = entry
@@ -150,6 +169,22 @@ func (c *Catalog) bind(app *host.App, path, owner string, h catalogAccess) error
 	return nil
 }
 
+func (c *Catalog) isProtected(path string) bool {
+	return c != nil && c.entries[path] != nil && c.entries[path].protected
+}
+
+// A paths-only consent from an older browser cannot grant delegated writes.
+func (c *Catalog) acceptsDelegatedConsent(paths, selected []string) bool {
+	var required []string
+	for _, path := range paths {
+		if entry := c.entries[path]; entry != nil && entry.operation.Policy == PolicyDelegated {
+			required = append(required, entry.operation.ID)
+		}
+	}
+	slices.Sort(required)
+	return slices.Equal(required, slices.Sorted(slices.Values(selected)))
+}
+
 // Module freezes registrations and mounts the operator's connection catalog.
 // The host builds every declared owner before mounting the catalog.
 func (c *Catalog) Module() (host.Module, error) {
@@ -161,6 +196,13 @@ func (c *Catalog) Module() (host.Module, error) {
 	if c.origin == nil || c.frozen || c.app != nil {
 		return host.Module{}, errors.New("mcp: catalog must be initialized and frozen once")
 	}
+	if _, ok := c.shiftProxy(); !ok {
+		for _, entry := range c.entries {
+			if entry.protected {
+				return host.Module{}, errors.New("mcp: protected operations require a common trusted proxy policy for shift consent")
+			}
+		}
+	}
 	c.frozen = true
 	owners := make([]string, 0, len(c.entries))
 	for _, e := range c.entries {
@@ -168,6 +210,7 @@ func (c *Catalog) Module() (host.Module, error) {
 	}
 	slices.Sort(owners)
 	routes := []string{"GET " + catalogPath, "POST " + catalogExport, "POST " + catalogRevoke}
+	routes = append(routes, "GET "+catalogTemplates, "POST "+catalogTemplates)
 	if _, ok := c.shiftProxy(); ok {
 		routes = append(routes, shiftRoutes()...)
 	}

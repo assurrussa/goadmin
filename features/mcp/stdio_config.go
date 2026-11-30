@@ -81,7 +81,21 @@ func stdioServerWithKeychain(
 	}
 	server := sdk.NewServer(&sdk.Implementation{Name: name, Version: "1.0.0"},
 		&sdk.ServerOptions{Instructions: strings.Join(instructions, "\n")})
+	names := make(map[string]string)
 	for _, resource := range resources {
+		for _, name := range resource.description.toolNames() {
+			names[name] = resource.gateway.path
+		}
+	}
+	registry := protectedRegistry{server: server, names: names}
+	for _, resource := range resources {
+		if resource.description.Protected {
+			if resource.gateway.shift == nil {
+				return nil, errors.New("mcp: a protected operation requires the shift-enabled stdio client and catalog")
+			}
+			registry.add(resource.gateway, resource.description)
+			continue
+		}
 		addResourceTools(server, resource.gateway, resource.description)
 	}
 	return server, nil
@@ -121,7 +135,7 @@ func loadDescriptions(ctx context.Context, resources []stdioResource) error {
 			if err != nil || status != http.StatusOK {
 				return fmt.Errorf("mcp: %s: could not read resource description", g.path)
 			}
-			if d.validate() != nil {
+			if !d.validBootstrap(g.path) {
 				return fmt.Errorf("mcp: %s: incompatible resource description", g.path)
 			}
 			mu.Lock()
@@ -138,7 +152,17 @@ func loadDescriptions(ctx context.Context, resources []stdioResource) error {
 	return group.Wait()
 }
 
+func (d description) validBootstrap(path string) bool {
+	if d.Protected {
+		return d.Name == protectedDescription(path).Name && d.validate() == nil
+	}
+	return (d.Action == nil || d.Action.Policy != PolicyDelegated) && d.validate() == nil
+}
+
 func (d description) toolNames() []string {
+	if d.Protected {
+		return []string{d.Name}
+	}
 	if d.Action != nil {
 		return []string{d.Action.Propose, d.Action.Status}
 	}

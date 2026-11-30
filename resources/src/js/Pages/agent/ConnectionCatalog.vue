@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import AppHead from '@/components/layout/AppHead.vue'
+import PermissionTemplates from '@/components/agent/PermissionTemplates.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import FormCheckbox from '@/components/form/FormCheckbox.vue'
@@ -21,9 +22,19 @@ interface Resource {
   description?: string
   available: boolean
   confirmed?: boolean
+  operationId?: string
+  group?: string
+  version?: string
+  scope?: string
+  policy?: 'read' | 'confirmed' | 'delegated'
   permissions?: string[]
   tools?: { name: string; description: string; fields?: string[] }[]
-  connections: { id: string; kind: 'read' | 'confirmed'; expiresAt: string; shift?: boolean }[]
+  connections: {
+    id: string
+    kind: 'read' | 'confirmed' | 'delegated'
+    expiresAt: string
+    shift?: boolean
+  }[]
 }
 
 const props = defineProps<{ resources: Resource[]; shiftAvailable?: boolean }>()
@@ -80,7 +91,8 @@ function focusDetailsBody(event: Event) {
   detailsBody.value?.focus()
 }
 
-function accessType(confirmed?: boolean) {
+function accessType(confirmed?: boolean, policy?: Resource['policy']) {
+  if (policy === 'delegated') return t('Changes without per-action confirmation')
   return t(confirmed ? 'Operator-confirmed action' : 'Read access')
 }
 
@@ -208,6 +220,11 @@ async function revoke(path: string, id: string, event: MouseEvent) {
         </AppButton>
       </div>
     </header>
+    <PermissionTemplates
+      :resources="cards.filter((resource) => resource.available)"
+      :selected="paths"
+      @select="paths = $event"
+    />
     <p v-if="message" role="status">{{ t(message) }}</p>
     <p v-if="error" role="alert" class="text-error">{{ t(error) }}</p>
     <p v-if="!visible.length" class="text-text-secondary">{{ t('No connections available.') }}</p>
@@ -229,8 +246,11 @@ async function revoke(path: string, id: string, event: MouseEvent) {
             >
               {{ resourceTitle(card) }}
             </h2>
-            <AppBadge v-if="card.available" :variant="card.confirmed ? 'warning' : 'secondary'">
-              {{ accessType(card.confirmed) }}
+            <AppBadge
+              v-if="card.available"
+              :variant="card.confirmed || card.policy === 'delegated' ? 'warning' : 'secondary'"
+            >
+              {{ accessType(card.confirmed, card.policy) }}
             </AppBadge>
             <span v-else class="text-sm text-text-secondary">{{ t('Access unavailable') }}</span>
           </div>
@@ -275,7 +295,7 @@ async function revoke(path: string, id: string, event: MouseEvent) {
                   {{ t(connection.shift ? 'Shift access' : 'Individual access') }}
                 </span>
                 <span v-if="!card.available" class="text-text-secondary">
-                  {{ accessType(connection.kind === 'confirmed') }}
+                  {{ accessType(connection.kind === 'confirmed', connection.kind) }}
                 </span>
                 <span class="text-text-secondary">
                   {{ t('Expires') }}
@@ -333,7 +353,7 @@ async function revoke(path: string, id: string, event: MouseEvent) {
           <DialogDescription class="break-words">
             {{
               details.available
-                ? t(details.description || '') || accessType(details.confirmed)
+                ? t(details.description || '') || accessType(details.confirmed, details.policy)
                 : t('Access unavailable')
             }}
           </DialogDescription>

@@ -45,7 +45,7 @@ func run() error {
 			continue
 		}
 		switch key {
-		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", "products-mcp", "requests-mcp", "mcp-connections", unpublishModuleKey:
+		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", "products-mcp", "requests-mcp", "mcp-connections", unpublishModuleKey, productDraftModuleKey, productImageModuleKey:
 			selected[key] = true
 		default:
 			return fmt.Errorf("unknown admin module %q", key)
@@ -54,6 +54,10 @@ func run() error {
 	for _, dependency := range [][2]string{
 		{"product-events-mcp", "product-events"},
 		{unpublishModuleKey, "products"},
+		{productDraftModuleKey, "products"},
+		{productDraftModuleKey, "mcp-connections"},
+		{productImageModuleKey, productDraftModuleKey},
+		{productImageModuleKey, "uploads"},
 		{"products-mcp", "products"},
 		{"requests-mcp", "requests"},
 	} {
@@ -70,7 +74,7 @@ func run() error {
 		return errors.New("ADMIN_URL must be an absolute http(s) URL")
 	}
 	trustedProxyValue := ""
-	if selected["product-events-mcp"] || selected[unpublishModuleKey] || selected["products-mcp"] || selected["requests-mcp"] {
+	if selected["product-events-mcp"] || selected[unpublishModuleKey] || selected[productDraftModuleKey] || selected["products-mcp"] || selected["requests-mcp"] {
 		trustedProxyValue = os.Getenv("MCP_PAIRING_TRUSTED_PROXY_IP")
 	}
 	trustedProxy, err := mcp.ParseTrustedProxy(trustedProxyValue)
@@ -189,6 +193,14 @@ func run() error {
 		})},
 	}
 	modules := make([]host.Module, 0, len(selected)+1)
+	var starterDB *sql.DB
+	if usesProductsDB || selected["requests"] {
+		starterDB, err = sql.Open("pgx", pgDSN)
+		if err != nil {
+			return err
+		}
+		defer starterDB.Close()
+	}
 	if selected["users"] {
 		modules = append(modules, host.FeatureModule(users.NewFeature()))
 	}
@@ -216,7 +228,11 @@ func run() error {
 		if createErr != nil {
 			return createErr
 		}
-		modules = append(modules, host.UploadsModule(host.UploadsConfig{Repository: uploads.Repositories.FileRepo, Loader: uploads.Repositories.FileLoader, Uploads: uploads.Uploads, Jobs: uploads.Jobs, URLs: host.URLConfigs{FilesBaseURL: baseURL + "/uploads"}}))
+		uploadConfig := host.UploadsConfig{Repository: uploads.Repositories.FileRepo, Loader: uploads.Repositories.FileLoader, Uploads: uploads.Uploads, Jobs: uploads.Jobs, URLs: host.URLConfigs{FilesBaseURL: baseURL + "/uploads"}}
+		if selected[productImageModuleKey] {
+			uploadConfig.Strategies = map[string]host.UploadStrategy{productImageObject: productImageUpload{db: starterDB}}
+		}
+		modules = append(modules, host.UploadsModule(uploadConfig))
 	}
 	if selected["queues"] {
 		modules = append(modules, host.QueuesModule())
@@ -232,11 +248,6 @@ func run() error {
 		modules = append(modules, host.AuthMailModule(host.AuthMailConfig{Sender: mail.auth}))
 	}
 	if usesProductsDB || selected["requests"] {
-		starterDB, openErr := sql.Open("pgx", pgDSN)
-		if openErr != nil {
-			return openErr
-		}
-		defer starterDB.Close()
 		if selected["requests"] {
 			requests, moduleErr := requestsModule(starterDB)
 			if moduleErr != nil {
@@ -271,6 +282,24 @@ func run() error {
 				return moduleErr
 			}
 			modules = append(modules, unpublish)
+		}
+		if selected[productDraftModuleKey] {
+			readDraft, moduleErr := productDraftReadModule(agentConfig, productRepo{starterDB})
+			if moduleErr != nil {
+				return moduleErr
+			}
+			editDraft, moduleErr := productDraftModule(agentConfig)
+			if moduleErr != nil {
+				return moduleErr
+			}
+			modules = append(modules, readDraft, editDraft)
+		}
+		if selected[productImageModuleKey] {
+			attachment, moduleErr := productImageModule(agentConfig)
+			if moduleErr != nil {
+				return moduleErr
+			}
+			modules = append(modules, attachment)
 		}
 		if selected["product-events"] {
 			events, moduleErr := productEventsModule(starterDB, agentAdapter)

@@ -5,7 +5,7 @@
       "key": "example.topbar",
       "apiVersion": 1,
       "sourceRoot": "src",
-      "fingerprint": "sha256:6496f3344da8200857e97d497c3751b740ce088dca2cf0840a0f9ed90e875a80",
+      "fingerprint": "sha256:cc71eb01433428ecda2453826cc20a3c0fc0228c4156db09fa56e0a0e7292911",
       "requires": [
         "goadmin.core"
       ],

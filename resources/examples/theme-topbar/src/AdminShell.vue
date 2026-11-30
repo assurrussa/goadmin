@@ -11,7 +11,7 @@ defineSlots<AdminShellSlots>()
     data-part="topbar"
     class="goadmin-canvas min-h-screen text-text-primary"
   >
-    <header data-ui="admin-header" class="border-b border-border-primary bg-card">
+    <header data-ui="admin-header" class="border-b border-border-primary goadmin-shell-surface shadow-[var(--goadmin-header-shadow,var(--goadmin-default-header-shadow))]">
       <div
         class="mx-auto flex min-h-16 max-w-[var(--goadmin-content-max-width,80rem)] items-center justify-between gap-1 px-2 sm:gap-4 sm:px-6 lg:px-8"
       >
@@ -31,7 +31,7 @@ defineSlots<AdminShellSlots>()
       </div>
     </header>
     <slot name="mobileNavigation" />
-    <main class="py-6">
+    <main class="goadmin-page-content">
       <div
         class="mx-auto w-full max-w-[var(--goadmin-content-max-width,80rem)] space-y-6 px-4 sm:px-6 lg:px-8"
       >

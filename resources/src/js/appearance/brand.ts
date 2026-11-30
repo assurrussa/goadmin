@@ -55,7 +55,7 @@ const luminance = (rgb: number[]) =>
 function stockAccent(dark: boolean): Record<string, string> {
   const tone = (lightness: number, suffix = '') => `hsl(217 69% ${lightness}%${suffix})`
   const primary = tone(dark ? 74 : 46)
-  const foreground = dark ? 'hsl(220 18% 12%)' : 'hsl(0 0% 100%)'
+  const foreground = dark ? 'hsl(210 18% 12%)' : 'hsl(0 0% 100%)'
   return {
     '--color-primary': primary,
     '--color-primary-light': tone(dark ? 80 : 58),
@@ -255,6 +255,14 @@ function readHostAccent(
     '--color-text-secondary',
     '--color-border-primary',
     '--color-surface-variant',
+    '--color-success',
+    '--color-warning',
+    '--color-badge-success-text',
+    '--color-badge-warning-text',
+    '--color-border',
+    '--goadmin-dialog-bg',
+    '--goadmin-dialog-text',
+    '--goadmin-dialog-border',
   ]) {
     if (read(key)) surface[key] = read(key)
   }
@@ -272,7 +280,9 @@ function previewRoles(
   const roles = {
     'link-color': 'var(--color-primary)',
     'canvas-bg': 'var(--color-background)',
-    'canvas-image': 'none',
+    'canvas-image':
+      view.getComputedStyle(root).getPropertyValue('--goadmin-default-canvas-image').trim() ||
+      'none',
   }
   const previous = root.style.cssText
   try {
@@ -455,6 +465,24 @@ function resolveRGBA(color: string, probe: HTMLElement): number[] | undefined {
   context.fillRect(0, 0, 1, 1)
   const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data
   return [r!, g!, b!, a! / 255]
+}
+/** Measure the preview link on an opaque card using the active project CSS. */
+export function contrastOnSurface(text: HTMLElement, surface: HTMLElement): number | undefined {
+  const foreground = getComputedStyle(text).color
+  const background = getComputedStyle(surface).backgroundColor
+  if (!foreground || !background || background === 'transparent') return
+  const probe = surface.ownerDocument.createElement('span')
+  surface.append(probe)
+  try {
+    const fg = resolveRGBA(foreground, probe)
+    const bg = resolveRGBA(background, probe)
+    if (!fg || !bg || fg[3] !== 1 || bg[3] !== 1) return
+    const first = luminance(fg.slice(0, 3))
+    const second = luminance(bg.slice(0, 3))
+    return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
+  } finally {
+    probe.remove()
+  }
 }
 function selectionForeground(rgb: number[], dark: boolean, endChannels?: number[]): string {
   // Navigation already has a 10% primary background; the gradient adds another

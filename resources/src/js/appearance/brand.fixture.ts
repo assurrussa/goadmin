@@ -4,7 +4,7 @@ export function installStockBrandStyles() {
   const stock = (dark: boolean) => {
     const tone = (value: number, alpha = '') => `hsl(217 69% ${value}%${alpha})`
     const primary = tone(dark ? 74 : 46)
-    const foreground = dark ? 'hsl(220 18% 12%)' : 'hsl(0 0% 100%)'
+    const foreground = dark ? 'hsl(210 18% 12%)' : 'hsl(0 0% 100%)'
     return `
       --color-primary: ${primary};
       --color-primary-light: ${tone(dark ? 80 : 58)};

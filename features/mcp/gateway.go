@@ -22,10 +22,11 @@ const (
 )
 
 type gateway struct {
-	origin *url.URL
-	path   string
-	client *http.Client
-	shift  *shiftClient
+	hideProtected func()
+	origin        *url.URL
+	path          string
+	client        *http.Client
+	shift         *shiftClient
 
 	// Only pairing/exchange are serialized. Reads may proceed concurrently.
 	mu         sync.Mutex
@@ -114,9 +115,16 @@ func gatewayUnavailable() *toolProblem {
 	return &toolProblem{Error: problemUnavailable, Message: "The admin server could not complete the request."}
 }
 
+func (g *gateway) hideProtectedTools() {
+	if g.hideProtected != nil {
+		g.hideProtected()
+	}
+}
+
 func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProblem {
 	token, problem := g.credential(ctx)
 	if problem != nil {
+		g.hideProtectedTools()
 		return problem
 	}
 	status, err := g.post(ctx, route, token, in, out)
@@ -127,10 +135,12 @@ func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProb
 	case http.StatusOK:
 		return nil
 	case http.StatusUnauthorized:
+		g.hideProtectedTools()
 		return g.expiredCredential(ctx, token)
 	case http.StatusConflict:
 		return g.browserRefreshRequired()
 	case http.StatusForbidden:
+		g.hideProtectedTools()
 		return &toolProblem{Error: problemDenied, Message: "Access to the resource is denied."}
 	case http.StatusNotFound:
 		return &toolProblem{Error: problemNotFound, Message: "The record was not found."}

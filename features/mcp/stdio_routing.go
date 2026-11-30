@@ -67,6 +67,10 @@ func (r toolRecovery) steps(in map[string]json.RawMessage, value any, problem *t
 		}
 		resume = routingStep{Kind: stepStatus, Tool: r.statusTool, RequestID: id}
 	}
+	if problem.accessLost {
+		meta.Resume = &resume
+		return meta
+	}
 	switch problem.Error {
 	case problemAuthorizationRequired:
 		meta.NextAction = routingStep{Kind: stepConnect, URL: problem.VerificationURL}
@@ -88,7 +92,7 @@ func (r toolRecovery) steps(in map[string]json.RawMessage, value any, problem *t
 	case problemBrowserRefreshRequired:
 		meta.NextAction = routingStep{Kind: stepRefresh, URL: problem.VerificationURL}
 		meta.Resume = &resume
-	case "outcome_unknown":
+	case problemOutcomeUnknown:
 		meta.NextAction = resume
 	case problemUnavailable:
 		if r.readTool != "" {

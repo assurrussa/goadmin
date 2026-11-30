@@ -45,13 +45,16 @@ administrator exists. Enter the setup token from `.env` in that form.
 `ADMIN_MODULES` accepts a comma-separated selection from `users`, `access`,
 `jobs`, `uploads`, `queues`, `notifications`, `realtime`, `authmail`, `products`,
 `product-events`, [`requests`](#review-a-request), `products-mcp`, `requests-mcp`,
-`product-events-mcp`, `product-unpublish-mcp` and `mcp-connections`. Empty means
+`product-events-mcp`, `product-unpublish-mcp`, `product-draft-mcp`,
+`product-image-mcp` and `mcp-connections`. Empty means
 core only. Select `products`
 for [your first CRUD resource](../../docs/first-crud.md). Select `product-events`
 for the [product event journal](#product-event-journal). [Confirmed product
 withdrawal](#confirmed-product-withdrawal) requires both `products` and
 `product-unpublish-mcp`.
 Uploads, queues and notifications require jobs.
+Draft and image editing are explicit opt-in operations in the agent connection
+catalog. See [draft product editing](#draft-product-editing).
 For notifications or authmail, set `NOTIFYHUB_URL` and `NOTIFYHUB_PROJECT_KEY`
 for an existing NotifyHub gateway. Both modules reuse one client and project key;
 no second SMTP connection is needed. Use the gateway origin or deployment prefix,
@@ -419,6 +422,34 @@ To run browser and real stdio acceptance together, use
 `SMOKE_PRODUCT_EVENTS_MCP=1 make starter-smoke` from the repository root. The
 default instance enables the pilot and the topbar instance checks the disabled
 configuration.
+
+## Draft product editing
+
+In source mode, select `products,mcp-connections,product-draft-mcp` and apply
+the starter migrations. Add `/agent/draft-products` and
+`/agent/products-edit-draft` as separate resource paths in the standard
+`goadmin-mcp` configuration. In the browser, select draft reading and
+explicitly approve editing. Permission templates can prefill that selection.
+
+Create a draft product in the admin UI. The client reads its text and revision
+with `get_draft_product` and sends `edit_draft_product` with the product ID,
+revision, a new request UUID and at least one of `name` and `description`.
+An empty string clears the description. Other product properties and
+publication are separate operations. For an uncertain response use
+`get_draft_product_edit` with the original UUID. If the operation is replayed,
+use the original UUID and the same input.
+
+Select `jobs,uploads,product-image-mcp` in addition to the draft modules to
+enable the separate image attachment permission. The attachment tool accepts
+an image ID from the `starter_product` GoUploads context for the target
+product ID. It checks that the operator owns the draft and the finalized
+PNG or JPEG image, limits it to 5 MiB, and asks for the current draft revision.
+The starter serves the image through the existing owner-authorized uploads
+route. The operator publishes the draft from the product page.
+
+For local acceptance, start `SMOKE_DELEGATED_MCP=1 make starter-smoke KEEP=1`.
+Then run `node scripts/starter-smoke/draft-product-mcp.mjs <run-directory> default`
+from the repository root. Use `topbar` as the last argument to test that shell.
 
 ## Confirmed product withdrawal
 

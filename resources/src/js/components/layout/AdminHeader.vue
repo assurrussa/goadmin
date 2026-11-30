@@ -12,7 +12,7 @@ provideAdminHeaderState()
 <template>
   <header
     data-ui="admin-header"
-    class="box-border h-[var(--goadmin-header-height,68px)] shrink-0 bg-card border-b border-border-primary shadow-[var(--goadmin-header-shadow,var(--goadmin-default-header-shadow))]"
+    class="box-border h-[var(--goadmin-header-height,68px)] shrink-0 goadmin-shell-surface border-b border-border-primary shadow-[var(--goadmin-header-shadow,var(--goadmin-default-header-shadow))]"
   >
     <div
       class="flex items-center justify-between px-2 py-1 sm:px-6 lg:px-8 max-w-[var(--goadmin-content-max-width,80rem)] mx-auto w-full h-full min-h-0"

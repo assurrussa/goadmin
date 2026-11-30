@@ -135,6 +135,8 @@ func (h catalogHandler) register(app *fiber.App) {
 	app.Get(catalogPath, h.page)
 	app.Post(catalogExport, h.sameOrigin, h.exportConfig)
 	app.Post(catalogRevoke, h.sameOrigin, h.revoke)
+	app.Get(catalogTemplates, h.templates)
+	app.Post(catalogTemplates, h.sameOrigin, h.templates)
 }
 
 func (h catalogHandler) sameOrigin(c fiber.Ctx) error {
@@ -174,6 +176,7 @@ func connectionIDs(connections []catalogConnection) []string {
 }
 
 type catalogCard struct {
+	*OperationDescriptor
 	Path        string              `json:"path"`
 	Title       string              `json:"title,omitempty"`
 	Description string              `json:"description,omitempty"`
@@ -205,6 +208,7 @@ func (h catalogHandler) page(c fiber.Ctx) error {
 		}
 		card := catalogCard{Path: path, Connections: connections, Available: allowed}
 		if allowed {
+			card.OperationDescriptor = &entry.operation
 			card.Title, card.Description, card.Confirmed, card.Tools = entry.title, entry.description, entry.confirmed, entry.tools
 			card.Permissions = entry.permissions
 		}

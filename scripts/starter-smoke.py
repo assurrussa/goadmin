@@ -77,8 +77,11 @@ def read_manifest(run_id):
     return data
 
 
-def case_modules(layout, enable_mcp):
-    return MODULES + (',product-events-mcp' if enable_mcp and layout == 'default' else '')
+def case_modules(layout, enable_mcp, enable_delegated=False):
+    modules = MODULES + (',product-events-mcp' if enable_mcp and layout == 'default' else '')
+    if enable_delegated:
+        modules += ',mcp-connections,products-mcp,product-draft-mcp,product-image-mcp'
+    return modules
 
 
 def spec(project, port, manifest, modules=MODULES):
@@ -250,6 +253,7 @@ def down(data):
 def run():
     os.umask(0o077)
     enable_mcp = os.environ.get('SMOKE_PRODUCT_EVENTS_MCP') == '1'
+    enable_delegated = os.environ.get('SMOKE_DELEGATED_MCP') == '1'
     if enable_mcp and os.environ.get('SMOKE_RECORDS_ONLY') == '1':
         raise ValueError('SMOKE_PRODUCT_EVENTS_MCP requires the full starter smoke profile')
     run_id = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dt%H%M%Sz-') + secrets.token_hex(4)
@@ -275,7 +279,7 @@ def run():
         env_path = folder / f'{name}.env'
         protected_write(env_path, ''.join(f'{key}={value}\n' for key, value in env.items()))
         compose_path = folder / f'{name}.compose.json'
-        modules = case_modules(name, enable_mcp)
+        modules = case_modules(name, enable_mcp, enable_delegated)
         protected_write(compose_path, json.dumps(spec(project, port,
             'examples/theme-topbar/extension.json' if name == 'topbar' else '', modules), indent=2))
         data['cases'][name] = {'project': project, 'env': str(env_path), 'compose': str(compose_path), 'url': url,

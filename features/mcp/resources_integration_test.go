@@ -195,6 +195,19 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 	require.Contains(t, string(body), "search_products")
 	require.NotContains(t, string(body), "search_orders")
 	require.NotContains(t, string(body), "propose_catalog_action")
+	const templatesPath = catalogPath + "/templates"
+	status, _, body = browser(http.MethodGet, templatesPath, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.JSONEq(t, `{"version":0,"templates":[]}`, string(body))
+	createTemplate := func(operation string, want int) {
+		t.Helper()
+		const request = `{"action":"create","name":"Daily","version":0,"operations":[{"id":%q,"policy":"read","version":"1"}]}`
+		input := fmt.Sprintf(request, operation)
+		code, _, result := browser(http.MethodPost, templatesPath, input)
+		require.Equal(t, want, code, string(result))
+	}
+	createTemplate("read.agent.orders", http.StatusUnprocessableEntity)
+	createTemplate("read.agent.products", http.StatusOK)
 	export := func(path string, want int) []byte {
 		t.Helper()
 		code, _, data := browser(http.MethodPost, catalogPath+"/export", fmt.Sprintf(`{"paths":[%q]}`, path))
@@ -326,6 +339,10 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 	jar = original
 
 	require.NoError(t, roles.SetRolePermissions(t.Context(), products.Name+"-reader", nil))
+	status, _, body = browser(http.MethodGet, templatesPath, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), `"unavailable":1`)
+	require.NotContains(t, string(body), "read.agent.products")
 	status, _, body = browser(http.MethodGet, catalogPath, "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	require.NotContains(t, string(body), "search_products")

@@ -172,6 +172,9 @@ func (s actionStore) create(
 	if err != nil {
 		return actionRequest{}, err
 	}
+	if err := s.guardOtherPolicy(ctx, tx, actor, id, PolicyConfirmed); err != nil {
+		return actionRequest{}, err
+	}
 	if actionRecordMissing(inspectErr) {
 		return actionRequest{}, errActionNotFound
 	}
@@ -238,6 +241,11 @@ func (s actionStore) status(ctx context.Context, actor host.Actor, requestID str
 			return actionRequest{}, errActionUnknown
 		}
 		if err != nil {
+			if errors.Is(err, errActionNotFound) {
+				if previous := s.guardOtherPolicy(ctx, tx, actor, id, PolicyConfirmed); previous != nil {
+					return actionRequest{}, previous
+				}
+			}
 			return actionRequest{}, err
 		}
 		if req.Key != s.action.Key {

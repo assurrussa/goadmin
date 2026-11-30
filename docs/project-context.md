@@ -198,6 +198,20 @@ proof without refreshing it. Browser renewal in that login preserves the origina
 consent deadline. Configuration and an independent host example are in
 [CRUD resources](crud.md#offer-read-access-to-an-mcp-client).
 
+New scoped capabilities can use `mcp.ReadOperation` for a single search or
+detail tool or `mcp.DelegatedModule` for an independently authorized mutation.
+The host declares the operation ID, version, object scope and required rights.
+This registration leaves existing resource paths and tool sets intact.
+PostgreSQL permission templates remember the selected operation and policy.
+Applying a template checks current authorization and fills the consent form.
+The operator explicitly approves the grant.
+
+Delegated commands check admission immediately before dispatch and run the
+domain write and audit through the transaction that stores the receipt. A
+successful revoke prevents new admissions and token refresh. Work already
+admitted can finish. Status recovery uses the original UUID. An absent or
+inaccessible receipt leaves the outcome unknown.
+
 ## Dashboard summaries
 
 The core dashboard renders authorized descriptors immediately and reads values

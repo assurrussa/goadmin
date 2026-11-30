@@ -19,25 +19,26 @@ import (
 )
 
 const (
-	propTitle            = "title"
-	fieldRequestID       = "request_id"
-	fieldStatus          = "status"
-	fieldReviewURL       = "review_url"
-	fieldExpiresAt       = "expires_at"
-	fieldError           = "error"
-	fieldCode            = "code"
-	fieldVerificationURL = "verification_url"
-	fieldDeviceSecret    = "device_secret"
-	fieldExpiresIn       = "expires_in"
-	decisionApprove      = "approve"
-	propGrants           = "grants"
-	propDescription      = "description"
-	propConnectPath      = "connectPath"
-	problemExpired       = "authorization_expired"
-	problemDenied        = "denied"
-	problemNotFound      = "not_found"
-	problemInvalidInput  = "invalid_input"
-	problemUnavailable   = "unavailable"
+	propTitle             = "title"
+	fieldRequestID        = "request_id"
+	fieldStatus           = "status"
+	fieldReviewURL        = "review_url"
+	fieldExpiresAt        = "expires_at"
+	fieldError            = "error"
+	fieldCode             = "code"
+	fieldVerificationURL  = "verification_url"
+	fieldDeviceSecret     = "device_secret"
+	fieldExpiresIn        = "expires_in"
+	decisionApprove       = "approve"
+	propGrants            = "grants"
+	propDescription       = "description"
+	propConnectPath       = "connectPath"
+	problemExpired        = "authorization_expired"
+	problemDenied         = "denied"
+	problemNotFound       = "not_found"
+	problemInvalidInput   = "invalid_input"
+	problemUnavailable    = "unavailable"
+	problemOutcomeUnknown = "outcome_unknown"
 )
 
 type resourceHandler struct {
@@ -88,6 +89,14 @@ func (h *resourceHandler) registerDevice(app *fiber.App) {
 func (h *resourceHandler) describe(c fiber.Ctx) error {
 	if len(c.Body()) != 0 && !readAgentJSON(c, &struct{}{}) {
 		return agentJSON(c, http.StatusBadRequest, "invalid_request")
+	}
+	if h.catalog.isProtected(h.resource.Path) {
+		if len(c.Request().Header.PeekAll("Authorization")) == 0 {
+			return c.JSON(h.catalog.describe(protectedDescription(h.resource.Path)))
+		}
+		if _, _, err := h.actor(c); err != nil {
+			return agentFailure(c, err)
+		}
 	}
 	return c.JSON(h.catalog.describe(h.resource.description()))
 }

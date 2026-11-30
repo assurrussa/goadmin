@@ -13,7 +13,9 @@ defineSlots<AuthShellSlots>()
     <div class="absolute top-4 right-4 z-50 flex gap-2"><slot name="utilities" /></div>
     <div class="w-full relative">
       <div class="flex pt-5 pb-2 justify-center w-full items-center"><slot name="brand" /></div>
-      <h2 class="mt-6 text-center text-3xl font-semibold tracking-tight text-text-primary">
+      <h2
+        class="goadmin-page-title mt-6 text-center text-3xl font-semibold tracking-tight text-text-primary"
+      >
         <slot name="title" />
       </h2>
       <p v-if="$slots.subtitle" class="mt-2 text-center text-sm text-text-secondary">

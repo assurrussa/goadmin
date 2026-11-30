@@ -326,13 +326,12 @@ async function enterShiftCode(page, start) {
 
 async function shiftConsent(page, start, selection, { loseReply = false, scope = 'all' } = {}) {
   const verification = await enterShiftCode(page, start)
-  const reading = page.getByRole('group', { name: /^(Read|Чтение)$/ })
-  const confirmed = page.getByRole('group', { name: /^(Actions with confirmation|Действия с подтверждением)$/ })
-  if (scope === 'action') await expect(reading).toHaveCount(0)
-  else await expect(reading).toBeVisible()
-  if (scope === 'reads') await expect(confirmed).toHaveCount(0)
-  else await expect(confirmed).toBeVisible()
-  const boxes = page.getByRole('checkbox')
+  const resources = verification.resources
+  assert.equal(resources.some(resource => resource.policy === 'read'), scope !== 'action')
+  assert.equal(resources.some(resource => resource.policy === 'confirmed'), scope !== 'reads')
+  const groups = page.locator('fieldset').filter({ has: page.locator('[data-operation-path]') })
+  await expect(groups).toHaveCount(new Set(resources.map(resource => resource.group)).size)
+  const boxes = page.locator('[data-operation-path]').getByRole('checkbox')
   await expect(boxes).toHaveCount({ action: 1, reads: 2, mixed: 2, all: 4 }[scope])
   const allow = page.getByRole('button', { name: /^(Allow selected access|Разрешить выбранные доступы)$/ })
   await expect(allow).toBeDisabled()

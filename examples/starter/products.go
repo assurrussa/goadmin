@@ -380,6 +380,7 @@ func migrateProducts(ctx context.Context, dsn string) error {
 		{3, []string{"ALTER TABLE starter_product_events ADD COLUMN reason text"}},
 		{4, []string{createUnpublishRequests}},
 		{5, nil},
+		{6, []string{"ALTER TABLE starter_products ADD COLUMN image_file_id integer REFERENCES files(id) ON DELETE SET NULL"}},
 	}
 	for _, change := range changes {
 		var installed bool

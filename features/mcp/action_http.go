@@ -16,6 +16,7 @@ import (
 )
 
 type actionHandler struct {
+	delegated   *DelegatedOperation
 	app         *host.App
 	action      Action
 	store       actionStore
@@ -30,8 +31,23 @@ type actionHandler struct {
 func (h *actionHandler) registerDevice(app *fiber.App) {
 	path := h.action.Path
 	app.Post(path+"/describe", h.device.deviceOnly, func(c fiber.Ctx) error {
-		return c.JSON(h.catalog.describe(h.action.describe()))
+		d := h.action.describe()
+		if h.delegated != nil {
+			if len(c.Request().Header.PeekAll("Authorization")) == 0 {
+				return c.JSON(h.catalog.describe(protectedDescription(path)))
+			}
+			if _, err := h.bearer(c); err != nil {
+				return actionFailure(c, err)
+			}
+			d.Version, d.Action.Policy = 3, PolicyDelegated
+		}
+		return c.JSON(h.catalog.describe(d))
 	})
+	if h.delegated != nil {
+		app.Post(path+"/execute", h.device.deviceOnly, h.executeDelegated)
+		app.Post(path+"/status", h.device.deviceOnly, h.lookupDelegated)
+		return
+	}
 	app.Post(path+"/pair", h.device.deviceOnly, h.pair)
 	app.Post(path+"/token", h.device.deviceOnly, h.token)
 	app.Post(path+"/propose", h.device.deviceOnly, h.propose)
@@ -86,6 +102,9 @@ func (h *actionHandler) bound(id string) (actionGrant, bool) {
 }
 
 func (h *actionHandler) checkGrant(ctx context.Context, g actionGrant) error {
+	if !h.acceptsGrant(g.operation) {
+		return host.ErrReadSessionDenied
+	}
 	if _, ok := h.bound(g.id); !ok {
 		return host.ErrReadSessionEnded
 	}
@@ -101,11 +120,21 @@ func (h *actionHandler) checkGrant(ctx context.Context, g actionGrant) error {
 		}
 	}
 	if err == nil {
+		if h.delegated != nil && !h.currentDelegatedBearer(g) {
+			return host.ErrReadSessionEnded
+		}
 		if _, ok := h.bound(g.id); !ok {
 			return host.ErrReadSessionEnded
 		}
 	}
 	return err
+}
+
+func (h *actionHandler) acceptsGrant(granted OperationDescriptor) bool {
+	if h.delegated == nil {
+		return granted.Policy == "" || granted.Policy == PolicyConfirmed
+	}
+	return granted.Policy == PolicyDelegated && granted == h.catalog.entries[h.action.Path].operation
 }
 
 func (h *actionHandler) revoke(ctx context.Context, browser, id string) error {
@@ -373,7 +402,7 @@ func actionFailure(c fiber.Ctx, err error) error {
 	case errors.Is(err, errActionConflict), errors.Is(err, crud.ErrConflict):
 		return agentJSON(c, 409, "conflict")
 	case errors.Is(err, errActionUnknown):
-		return agentJSON(c, 503, "outcome_unknown")
+		return agentJSON(c, 503, problemOutcomeUnknown)
 	default:
 		return agentJSON(c, 503, problemUnavailable)
 	}
