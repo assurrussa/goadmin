@@ -17,7 +17,9 @@ import (
 // The caller selects the entry from the live catalog and admits it before
 // listing tools. The callbacks repeat admission when invoked, including within
 // the shared delegated receipt transaction after acquiring the UUID lock.
-func addRemoteOperationTools(server *sdk.Server, entry *catalogEntry, actor host.Actor, admit admitOperation) error {
+func addRemoteOperationTools(
+	server *sdk.Server, entry *catalogEntry, actor host.Actor, admit admitOperation, grantID string,
+) error {
 	if server == nil || entry == nil || actor.IsZero() || admit == nil {
 		return errors.New("mcp: remote operation requires a server, catalog entry, actor, and admission")
 	}
@@ -33,7 +35,7 @@ func addRemoteOperationTools(server *sdk.Server, entry *catalogEntry, actor host
 		if !ok || h == nil || h.delegated == nil || h.store.tx == nil {
 			return errors.New("mcp: remote delegated operation requires a bound action store")
 		}
-		addRemoteDelegatedTools(server, h, actor, admit)
+		addRemoteDelegatedTools(server, h, actor, admit, remoteOperationAuthority{grantID: grantID, operationID: entry.operation.ID})
 	default:
 		return errors.New("mcp: operation policy is unsupported by remote dispatch")
 	}
@@ -91,7 +93,9 @@ func remoteReadProblem(err error) *toolProblem {
 	}
 }
 
-func addRemoteDelegatedTools(server *sdk.Server, h *actionHandler, actor host.Actor, admit admitOperation) {
+func addRemoteDelegatedTools(
+	server *sdk.Server, h *actionHandler, actor host.Actor, admit admitOperation, authority remoteOperationAuthority,
+) {
 	d := h.action.describe()
 	d.Action.Policy = PolicyDelegated
 	store := delegatedStore{actionStore: h.store, op: h.delegated}
@@ -100,6 +104,9 @@ func addRemoteDelegatedTools(server *sdk.Server, h *actionHandler, actor host.Ac
 		ctx = internalauth.WithCanonicalAuthorization(ctx)
 		if err := admit(ctx); err != nil {
 			return nil, remoteDelegatedProblem(err, lookup)
+		}
+		if authority.grantID != "" {
+			ctx = context.WithValue(ctx, remoteOperationKey{}, authority)
 		}
 		var requestID string
 		if err := json.Unmarshal(in[fieldRequestID], &requestID); err != nil {

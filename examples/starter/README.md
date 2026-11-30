@@ -46,7 +46,7 @@ administrator exists. Enter the setup token from `.env` in that form.
 `jobs`, `uploads`, `queues`, `notifications`, `realtime`, `authmail`, `products`,
 `product-events`, [`requests`](#review-a-request), `products-mcp`, `requests-mcp`,
 `product-events-mcp`, `product-unpublish-mcp`, `product-draft-mcp`,
-`product-image-mcp` and `mcp-connections`. Empty means
+`product-image-mcp`, `product-image-remote-mcp`, `mcp-connections`, and `remote-mcp`. Empty means
 core only. Select `products`
 for [your first CRUD resource](../../docs/first-crud.md). Select `product-events`
 for the [product event journal](#product-event-journal). [Confirmed product
@@ -485,11 +485,37 @@ parameters private. [Codex callback configuration](https://learn.chatgpt.com/doc
 
 Sign in as a native administrator and select the operations on the consent
 page. The Agent connections page displays the owner's Remote grants and can
-revoke them. The current source candidate exposes reads and explicitly
-delegated operations. The confirmed-action review remains available through
-stdio while its durable Remote review binding is tested. Remote client byte
-ingestion and published-consumer acceptance are tracked separately in the
-[release record](../../docs/design-mcp-acceptance.md#deployment-and-publication).
+revoke them. A confirmed proposal carries a browser review URL. The original
+administrator can open it in a fresh native login while the original OAuth
+grant and current permissions still allow the action. Repeat the same request
+UUID to recover the proposal or its result. Stdio keeps its native session
+binding. The [release record](../../docs/design-mcp-acceptance.md#deployment-and-publication)
+tracks hosted client and published-consumer acceptance.
+
+### Transfer a Remote MCP draft image through the starter
+
+Set `ADMIN_MODULES=jobs,uploads,products,mcp-connections,product-draft-mcp,product-image-mcp,remote-mcp,product-image-remote-mcp`
+and apply the starter migrations. The operator approves **Prepare a draft image
+transfer** and **Attach a draft image** separately in Remote MCP consent.
+
+1. The client calls `prepare_draft_product_image_upload` with a new request UUID,
+   the draft ID and revision, the original file's MIME type, exact byte count as
+   a decimal string, and SHA-256 as lowercase hexadecimal. A PNG or JPEG can
+   be up to 5 MiB and 4,194,304 pixels. After an uncertain response, reuse the same inputs and UUID,
+   or query `get_draft_product_image_upload_receipt` with that UUID.
+2. Open the returned `handoff_path` on the starter origin, sign in as the grant
+   owner, and choose the original image. The page resumes an interrupted upload
+   while the intent is valid for up to 15 minutes. The server checks the signed
+   browser proof, the original Remote grant, the current draft revision, and
+   the file's SHA-256 before accepting it for GoUploads processing.
+3. When the page reports **Image ready**, give its file ID to the client. The
+   client invokes `attach_draft_product_image` with a separate request UUID,
+   the current draft revision, and that file ID. Preview and publish the draft
+   in the signed-in admin UI.
+
+The handoff uses the starter's private local storage and a browser file picker.
+The [synthetic probe](../../docs/design-mcp-acceptance.md#remote-mcp-client-compatibility)
+records the separate ChatGPT native attachment test.
 
 ## Confirmed product withdrawal
 

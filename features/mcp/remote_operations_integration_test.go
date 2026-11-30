@@ -5,6 +5,7 @@ package mcp //nolint:testpackage // Verify remote action admission and receipts 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync/atomic"
 	"testing"
 
@@ -19,10 +20,16 @@ func TestRemoteOperationDelegatedAdmissionAndReceipt(t *testing.T) {
 	pool, base := confirmedFixture(t)
 	const edit, status = "edit_remote_fixture", "get_remote_fixture_edit"
 	const resultKey, recordParameter = "event_id", "record"
+	const operationID = "fixture.edit"
+	grantID := uuid.NewString()
 	base.action.ProposeTool, base.action.StatusTool = edit, status
 	base.action.Description = "Edit a test record."
 	op := &DelegatedOperation{
 		Apply: func(ctx context.Context, tx ActionTx, actor host.Actor, input json.RawMessage, id string) (OperationResult, error) {
+			grant, operation, ok := RemoteOperationGrant(ctx)
+			if !ok || grant != grantID || operation != operationID {
+				return OperationResult{}, errors.New("unexpected Remote upload authority")
+			}
 			var args struct {
 				Record string `json:"record"`
 			}
@@ -61,9 +68,9 @@ func TestRemoteOperationDelegatedAdmissionAndReceipt(t *testing.T) {
 	}
 	server := remoteOperationTestServer()
 	require.NoError(t, addRemoteOperationTools(server, &catalogEntry{
-		operation: OperationDescriptor{Policy: PolicyDelegated},
+		operation: OperationDescriptor{ID: operationID, Policy: PolicyDelegated},
 		handler:   &actionHandler{action: base.action, store: base, delegated: op},
-	}, confirmedActor, admit))
+	}, confirmedActor, admit, grantID))
 	client := remoteOperationTestConnect(t, server)
 	id := uuid.NewString()
 	command := map[string]any{fieldRequestID: id, recordParameter: "r1"}

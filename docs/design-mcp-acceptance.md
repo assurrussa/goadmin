@@ -200,8 +200,9 @@ Two native downloads from Denmark East had also matched on probe v5. Both
 checks used the ChatGPT native attachment path. [Probe v6 source](https://github.com/assurrussa/goadmin-mcp-probe/commit/fdd9e65d4220cf4f23eb9cd3cc932ac2274fd156)
 
 These results establish the hosted client behavior on the synthetic probe.
-GoAdmin's opt-in Remote MCP and OAuth integration, durable grants, and the
-starter's remote GoUploads finalize and attach acceptance remain open.
+The source candidate includes the opt-in OAuth module, durable grants and the
+starter's private browser GoUploads transfer. External acceptance covers the
+same combined candidate with real clients through Dokploy.
 [Product architecture](remote-mcp-architecture.md)
 
 ## Deployment and publication

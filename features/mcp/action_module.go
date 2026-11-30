@@ -90,6 +90,7 @@ func ConfirmedModule(cfg Config, action Action) (host.Module, error) {
 }
 
 func newActionModule(cfg Config, action Action, delegated *DelegatedOperation) (host.Module, error) {
+	remoteOnly := delegated != nil && delegated.RemoteOnly
 	origin, err := adminOrigin(cfg.Origin)
 	if err != nil {
 		return host.Module{}, err
@@ -142,6 +143,9 @@ func newActionModule(cfg Config, action Action, delegated *DelegatedOperation) (
 	}
 	f := actionFeature{cfg: cfg, action: action, key: key, delegated: delegated}
 	descriptor := host.ModuleDescriptor{Key: key, Requires: slices.Clone(action.Requires), RouteNamespaces: []string{action.Path}}
+	if remoteOnly {
+		descriptor.RouteNamespaces = nil
+	}
 	return host.DefinedFeatureModule(descriptor, f), nil
 }
 
@@ -163,6 +167,9 @@ func (f actionFeature) Build(_ host.Menu) host.ExtensionBuilder {
 		}
 		if err := f.cfg.Catalog.bind(app, f.action.Path, f.key, h); err != nil {
 			return nil, err
+		}
+		if f.delegated != nil && f.delegated.RemoteOnly {
+			return host.NewExtension(), nil
 		}
 		ext := host.NewExtension().WithMiddlewares(h.nativeTransitions).WithPublicRegister(h.registerDevice)
 		if f.delegated == nil {

@@ -70,6 +70,8 @@ embedded UI and requires no sibling checkouts. For a local release candidate, us
 an administrator exists. No administrator password is bundled.
 
 The [confirmed action guide](docs/confirmed-actions.md) covers operator consent, proposal replay and host-owned transactions.
+The [Remote MCP starter guide](examples/starter/README.md#remote-mcp-source-candidate)
+covers the optional HTTPS OAuth connection and private draft image workflow.
 
 For source candidates, run `bash ../../scripts/starter-local.sh up --build` from
 `examples/starter` to build this checkout and its embedded UI together.

@@ -48,6 +48,9 @@ type DelegatedOperation struct {
 	ResultFields             []Field
 	PreviousResultFields     map[string][]Field
 	Requires                 []string
+	// RemoteOnly exposes this operation through Remote MCP consent and tools.
+	// The host must supply a catalog. No native device endpoints are mounted.
+	RemoteOnly bool
 
 	// Normalize returns deterministic JSON including the target and expected
 	// revision. Earlier versions must remain available for receipt replay.

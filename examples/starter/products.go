@@ -400,6 +400,7 @@ func migrateProducts(ctx context.Context, dsn string) error {
 		{6, []string{"ALTER TABLE starter_products ADD COLUMN image_file_id integer REFERENCES files(id) ON DELETE SET NULL"}},
 		{7, protectProductImageAttachment},
 		{8, []string{createProductImageProvenance}},
+		{9, []string{createRemoteProductImageIntents, indexRemoteProductImageIntents}},
 	}
 	for _, change := range changes {
 		var installed bool

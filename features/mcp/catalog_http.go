@@ -196,6 +196,9 @@ func (h catalogHandler) page(c fiber.Ctx) error {
 	cards := []catalogCard{}
 	for _, path := range slices.Sorted(maps.Keys(h.catalog.entries)) {
 		entry := h.catalog.entries[path]
+		if entry.remoteOnly {
+			continue
+		}
 		allowed, authErr := entry.handler.available(session)
 		if authErr != nil && !catalogDenied(authErr) {
 			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
@@ -246,7 +249,7 @@ func (h catalogHandler) exportConfig(c fiber.Ctx) error {
 		}
 		seen[path] = true
 		e := h.catalog.entries[path]
-		if e == nil {
+		if e == nil || e.remoteOnly {
 			return agentJSON(c, 403, problemDenied)
 		}
 		allowed, authErr := e.handler.available(session)

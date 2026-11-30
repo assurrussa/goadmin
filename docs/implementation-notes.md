@@ -76,10 +76,11 @@ file delivery. The agreed S3 check for this candidate uses the isolated
 private-bucket results above. See the
 [deployment record](design-mcp-acceptance.md#deployment-and-publication).
 
-The hosted client observations inform the [Remote MCP decision](remote-mcp-architecture.md).
-GoAdmin still needs the opt-in Remote MCP and OAuth integration, durable grants
-and the starter's remote upload lifecycle. The combined candidate, exact Dokploy
-deployment and published module each have their own
+The hosted client observations informed the [Remote MCP decision](remote-mcp-architecture.md).
+The combined source candidate uses an opt-in Fosite issuer backed by
+PostgreSQL, binds confirmed reviews to the original grant and administrator,
+and implements the starter's private browser TUS transfer. The combined
+candidate, exact Dokploy deployment and published module each have their own
 [release gate](design-mcp-acceptance.md#deployment-and-publication).
 
 Geometry research found two useful ownership boundaries. Density remains an
