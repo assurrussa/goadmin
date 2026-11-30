@@ -1,4 +1,5 @@
 {
+  "Allow this client to read your product events and their unpublish reasons.": "Разрешить этому клиенту читать события ваших товаров и причины снятия с публикации.",
   "Expires": "Истекает",
   "Agent connections": "Подключения агентов",
   "Connect MCP for a shift": "Подключить MCP на смену",
@@ -14,7 +15,10 @@
   "Actions with confirmation": "Действия с подтверждением",
   "Tools and data": "Инструменты и данные",
   "Access summary": "Выбранные доступы",
-  "This client will keep access in memory. Closing it requires a new code.": "Клиент сохранит доступ в памяти. После закрытия клиента понадобится новый код.",
+  "No resources selected.": "Ресурсы ещё не выбраны.",
+  "Estimated access expiry": "Ориентировочное окончание доступа",
+  "Code expires at": "Код действует до",
+  "The client has not confirmed that it saved access. Closing it may require a new code.": "Клиент не подтвердил сохранение доступа. После закрытия может понадобиться новый код.",
   "There is no available access for this request.": "Для этого запроса нет доступных ресурсов.",
   "Allow selected access": "Разрешить выбранные доступы",
   "Deny request": "Отклонить запрос",

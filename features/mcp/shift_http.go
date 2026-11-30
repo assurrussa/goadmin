@@ -38,10 +38,11 @@ type shiftConsentResource struct {
 }
 
 type shiftVerifyOutput struct {
-	ConsentID      string                 `json:"consent_id"`      //nolint:tagliatelle // Browser consent protocol.
-	RememberClient bool                   `json:"remember_client"` //nolint:tagliatelle // Browser consent protocol.
-	Resources      []shiftConsentResource `json:"resources"`
-	ExpiresAt      time.Time              `json:"expires_at"` //nolint:tagliatelle // Browser consent protocol.
+	ConsentID               string                 `json:"consent_id"`      //nolint:tagliatelle // Browser consent protocol.
+	RememberClient          bool                   `json:"remember_client"` //nolint:tagliatelle // Browser consent protocol.
+	Resources               []shiftConsentResource `json:"resources"`
+	ExpiresAt               time.Time              `json:"expires_at"`                 //nolint:tagliatelle // Consent wire.
+	ExpectedAccessExpiresAt time.Time              `json:"expected_access_expires_at"` //nolint:tagliatelle // Consent wire.
 }
 
 func shiftRoutes() []string {
@@ -52,6 +53,7 @@ func shiftRoutes() []string {
 		"POST " + shiftConsentPath + shiftDenySuffix,
 		"GET " + shiftConsentPath + shiftStatusSuffix,
 		"POST " + shiftDevicePath + "/pair",
+		"POST " + shiftDevicePath + "/remember",
 		"POST " + shiftDevicePath + "/token",
 		"POST " + shiftDevicePath + "/challenge",
 		"POST " + shiftDevicePath + "/renew",
@@ -69,6 +71,7 @@ func (h shiftHandler) registerBrowser(app *fiber.App) {
 
 func (h shiftHandler) registerDevice(app *fiber.App) {
 	app.Post(shiftDevicePath+"/pair", h.device.deviceBodyLimit(shiftMaxRequest), h.pair)
+	app.Post(shiftDevicePath+"/remember", h.device.deviceOnly, h.remember)
 	app.Post(shiftDevicePath+"/token", h.device.deviceOnly, h.token)
 	app.Post(shiftDevicePath+"/challenge", h.device.deviceOnly, h.challenge)
 	app.Post(shiftDevicePath+"/renew", h.device.deviceOnly, h.renew)
@@ -123,9 +126,11 @@ func (s *catalogSession) shiftOwner() (shiftOwner, bool) {
 
 func (h shiftHandler) verify(c fiber.Ctx) error {
 	var in struct {
-		Code string `json:"code"`
+		Code      string `json:"code"`
+		ConsentID string `json:"consent_id"` //nolint:tagliatelle // Browser consent protocol.
 	}
-	if !readAgentJSON(c, &in) || !codePattern.MatchString(normalizedShiftCode(in.Code)) {
+	if !readAgentJSON(c, &in) || !codePattern.MatchString(normalizedShiftCode(in.Code)) ||
+		(in.ConsentID != "" && !validShiftID(in.ConsentID)) {
 		return agentJSON(c, http.StatusUnprocessableEntity, "invalid_request")
 	}
 	session, err := h.session(c)
@@ -140,8 +145,9 @@ func (h shiftHandler) verify(c fiber.Ctx) error {
 		return shiftBrowserAuthFailure(c, login.err)
 	}
 	code := normalizedShiftCode(in.Code)
-	consent, ok := h.catalog.shift.requested(code, owner)
-	if !ok {
+	store := h.catalog.shift
+	consent, ok := store.requested(code, owner)
+	if !ok || (in.ConsentID != "" && in.ConsentID != consent.id) {
 		return agentJSON(c, http.StatusNotFound, problemNotFound)
 	}
 	resources := make([]shiftConsentResource, 0, len(consent.paths))
@@ -160,15 +166,16 @@ func (h shiftHandler) verify(c fiber.Ctx) error {
 			Path: path, Title: entry.title, Description: entry.description, Confirmed: entry.confirmed, Tools: entry.tools,
 		})
 	}
-	if len(eligible) == 0 {
+	if len(eligible) == 0 && in.ConsentID == "" {
 		return agentJSON(c, http.StatusConflict, problemDenied)
 	}
-	consent, ok = h.catalog.shift.verify(consent.id, owner, eligible)
+	consent, ok = store.verify(consent.id, owner, eligible)
 	if !ok {
 		return agentJSON(c, http.StatusNotFound, problemNotFound)
 	}
 	return c.JSON(shiftVerifyOutput{
 		ConsentID: consent.id, RememberClient: consent.remember, Resources: resources, ExpiresAt: consent.expires,
+		ExpectedAccessExpiresAt: store.now().Add(shiftLifetime),
 	})
 }
 
@@ -348,7 +355,7 @@ func (h shiftHandler) pair(c fiber.Ctx) error {
 	if !keyOK || !sourceOK {
 		return agentJSON(c, http.StatusUnprocessableEntity, "invalid_request")
 	}
-	code, secret, ok := h.catalog.shift.start(source, in.Paths, key, in.RememberClient)
+	code, secret, ok := h.catalog.shift.start(source, in.Paths, key, false)
 	if !ok {
 		return agentJSON(c, http.StatusTooManyRequests, "too_many_requests")
 	}
@@ -356,6 +363,17 @@ func (h shiftHandler) pair(c fiber.Ctx) error {
 		Code: code, DeviceSecret: secret, VerificationURL: h.catalog.origin.String() + shiftConsentPath,
 		ExpiresIn: int(pairLifetime.Seconds()),
 	})
+}
+
+func (h shiftHandler) remember(c fiber.Ctx) error {
+	var in shiftExchangeInput
+	if !readAgentJSON(c, &in) || !validShiftID(in.DeviceSecret) {
+		return agentJSON(c, http.StatusUnprocessableEntity, "invalid_request")
+	}
+	if !h.catalog.shift.markRemembered(in.DeviceSecret) {
+		return shiftDeviceFailure(c, http.StatusGone)
+	}
+	return c.Status(http.StatusNoContent).Send(nil)
 }
 
 func (h shiftHandler) token(c fiber.Ctx) error {
@@ -377,7 +395,7 @@ func (h shiftHandler) challenge(c fiber.Ctx) error {
 	}
 	challenge, status := h.catalog.shift.challenge(in)
 	if status == http.StatusGone {
-		status = h.endedDeviceShift(c.Context(), in.ShiftID, in.Path)
+		status = h.catalog.endedDeviceShift(c.Context(), in.ShiftID, in.Path)
 	}
 	if status != http.StatusOK {
 		return shiftDeviceFailure(c, status)
@@ -397,7 +415,7 @@ func (h shiftHandler) renew(c fiber.Ctx) error {
 	store := h.catalog.shift
 	authorization, status := store.authorizeRenewal(in, signature)
 	if status == http.StatusGone {
-		status = h.endedDeviceShift(c.Context(), in.ShiftID, in.Path)
+		status = h.catalog.endedDeviceShift(c.Context(), in.ShiftID, in.Path)
 	}
 	if status != http.StatusOK {
 		return shiftDeviceFailure(c, status)
@@ -410,7 +428,7 @@ func (h shiftHandler) renew(c fiber.Ctx) error {
 	case errors.Is(err, host.ErrReadSessionEnded):
 		status := store.endRenewal(in, authorization)
 		if status == http.StatusGone {
-			status = h.endedDeviceShift(c.Context(), in.ShiftID, in.Path)
+			status = h.catalog.endedDeviceShift(c.Context(), in.ShiftID, in.Path)
 		}
 		return shiftDeviceFailure(c, status)
 	case errors.Is(err, host.ErrReadSessionDenied):
@@ -425,9 +443,9 @@ func (h shiftHandler) renew(c fiber.Ctx) error {
 	return c.JSON(out)
 }
 
-func (h shiftHandler) endedDeviceShift(ctx context.Context, shiftID, path string) int {
-	return completeEndedDeviceShift(ctx, h.catalog.shift, shiftID, path, func(ctx context.Context, retired shiftRetirement) error {
-		entry := h.catalog.entries[retired.path]
+func (c *Catalog) endedDeviceShift(ctx context.Context, shiftID, path string) int {
+	return completeEndedDeviceShift(ctx, c.shift, shiftID, path, func(ctx context.Context, retired shiftRetirement) error {
+		entry := c.entries[retired.path]
 		if entry == nil {
 			return errors.New("MCP shift action cleanup entry is unavailable")
 		}
@@ -437,6 +455,13 @@ func (h shiftHandler) endedDeviceShift(ctx context.Context, shiftID, path string
 		}
 		return expireEndedShiftAction(ctx, &action.fences, retired.grant, action.clearRetired)
 	})
+}
+
+func (c *Catalog) clearObservedShift(ctx context.Context, shiftID, path string) error {
+	if c.endedDeviceShift(ctx, shiftID, path) == http.StatusServiceUnavailable {
+		return errors.New("MCP shift action cleanup remains pending")
+	}
+	return nil
 }
 
 func expireEndedShiftAction(

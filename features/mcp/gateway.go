@@ -155,7 +155,7 @@ func (g *gateway) credential(ctx context.Context) (string, *toolProblem) {
 		return g.token, nil
 	}
 	if g.pending.DeviceSecret == "" {
-		return "", g.startPairing(ctx, "authorization_required")
+		return "", g.startPairing(ctx, problemAuthorizationRequired)
 	}
 
 	var grant struct {

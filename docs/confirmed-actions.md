@@ -77,7 +77,11 @@ the CLI has yet to receive the result. The five-minute limit applies to
 entering the code and deciding on access. An approved shift can be recovered
 while it remains active. A locked or unavailable credential store limits
 resumption to the running CLI. Linux needs an available Secret Service.
-Processes with the same origin and path set share one credential entry.
+Processes with the same OS account and home directory share one credential
+entry per origin and path set. While approval is pending, they show the same code.
+The consent page only treats recovery as confirmed after the bridge writes
+and reads back the pending entry. If the vault stops responding, the bridge
+continues with access held in memory.
 The GoAdmin server keeps shifts in memory and requires consent again after
 its own restart. Tokens and signing keys stay out of the configuration export.
 To request access again after a denial, restart the MCP client once it has

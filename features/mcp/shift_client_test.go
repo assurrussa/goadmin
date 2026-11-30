@@ -2,6 +2,7 @@ package mcp //nolint:testpackage // Exercise the stdio credential provider throu
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -21,6 +22,8 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
+const shiftToolA = "get_a"
+
 func TestShiftStdioSharesOnePairingAndRestoresOnRestart(t *testing.T) {
 	fixture, origin := newShiftClientFixture(t)
 	store := &testShiftKeychain{entries: make(map[string]string)}
@@ -30,16 +33,17 @@ func TestShiftStdioSharesOnePairingAndRestoresOnRestart(t *testing.T) {
 	tools, err := first.ListTools(t.Context(), nil)
 	require.NoError(t, err)
 	require.Len(t, tools.Tools, 2)
-	need := callShiftRead(t, first, "get_a", true)
+	need := callShiftRead(t, first, shiftToolA, true)
 	require.Equal(t, "authorization_required", need[fieldError])
 	require.Equal(t, origin+shiftConsentPath, need[fieldVerificationURL])
 	require.Equal(t, testPairingCode, need[fieldCode])
+	require.True(t, fixture.remember.Load())
 	pending := callShiftRead(t, first, "get_b", true)
 	require.Equal(t, "authorization_pending", pending[fieldError])
 	require.Equal(t, need[fieldCode], pending[fieldCode])
 	fixture.approved.Store(true)
 	require.Equal(t, "1", callShiftRead(t, first, "get_b", false)["id"])
-	require.Equal(t, "1", callShiftRead(t, first, "get_a", false)["id"])
+	require.Equal(t, "1", callShiftRead(t, first, shiftToolA, false)["id"])
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/pair"))
 	require.Equal(t, 2, fixture.count(shiftDevicePath+"/token"))
 	require.Equal(t, 2, fixture.count(shiftDevicePath+"/renew"))
@@ -56,7 +60,7 @@ func TestShiftStdioSharesOnePairingAndRestoresOnRestart(t *testing.T) {
 	}
 	require.NoError(t, first.Close())
 	restarted := connectShiftStdio(t, origin+"/", []string{"/a", "/b"}, &keychain, io.Discard)
-	require.Equal(t, "1", callShiftRead(t, restarted, "get_a", false)["id"])
+	require.Equal(t, "1", callShiftRead(t, restarted, shiftToolA, false)["id"])
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/pair"))
 	require.Equal(t, 2, fixture.count(shiftDevicePath+"/token"))
 	require.Equal(t, 3, fixture.count(shiftDevicePath+"/renew"), "a restarted process obtains its own bearer")
@@ -68,13 +72,13 @@ func TestShiftStdioResumesApprovalBeforeFirstExchange(t *testing.T) {
 	keychain := store.adapter()
 	paths := []string{"/a", "/b"}
 	first := connectShiftStdio(t, origin, paths, &keychain, io.Discard)
-	callShiftRead(t, first, "get_a", true)
+	callShiftRead(t, first, shiftToolA, true)
 	fixture.approved.Store(true)
 	require.NoError(t, first.Close())
 
 	// The first client closed after approval, before any device exchange.
 	restarted := connectShiftStdio(t, origin, paths, &keychain, io.Discard)
-	require.Equal(t, "1", callShiftRead(t, restarted, "get_a", false)["id"])
+	require.Equal(t, "1", callShiftRead(t, restarted, shiftToolA, false)["id"])
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/pair"))
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/token"))
 	require.EqualValues(t, 2, store.writes.Load())
@@ -96,13 +100,12 @@ func TestShiftStdioMemoryFallback(t *testing.T) {
 			}
 			keychain := store.adapter()
 			session := connectShiftStdio(t, origin, []string{"/b", "/a"}, &keychain, &stderr)
-			need := callShiftRead(t, session, "get_a", true)
-			require.Equal(t, !getFails, fixture.remember.Load())
-			if getFails {
-				require.Contains(t, need[routingKey], "credential_storage")
-			}
+			need := callShiftRead(t, session, shiftToolA, true)
+			require.False(t, fixture.remember.Load())
+			require.Zero(t, fixture.count(shiftDevicePath+"/remember"))
+			require.Contains(t, need[routingKey], "credential_storage")
 			fixture.approved.Store(true)
-			for _, tool := range []string{"get_a", "get_b"} {
+			for _, tool := range []string{shiftToolA, "get_b"} {
 				got := callShiftRead(t, session, tool, false)
 				require.Equal(t, map[string]any{
 					"version": float64(1), "next_action": map[string]any{stepKind: stepStop}, "credential_storage": shiftMemoryOnly,
@@ -115,18 +118,118 @@ func TestShiftStdioMemoryFallback(t *testing.T) {
 	}
 }
 
+func TestShiftBlockedProviderFallsBackWithoutAdvertisingRecovery(t *testing.T) {
+	for _, writing := range []bool{false, true} {
+		name := "lookup"
+		if writing {
+			name = "write"
+		}
+		t.Run(name, func(t *testing.T) {
+			fixture, origin := newShiftClientFixture(t)
+			wait, returned := make(chan struct{}), make(chan struct{})
+			defer close(wait)
+			keychain := (&testShiftKeychain{entries: make(map[string]string)}).adapter()
+			if writing {
+				keychain.set = func(_, _, _ string) error {
+					<-wait
+					close(returned)
+					return nil
+				}
+			} else {
+				keychain.get = func(_, _ string) (string, error) {
+					<-wait
+					close(returned)
+					return "", keyring.ErrNotFound
+				}
+			}
+			dir := t.TempDir()
+			keychain.lock = func(ctx context.Context, account string) (func(), error) {
+				return lockShiftRecord(ctx, dir, account)
+			}
+			g, err := newGateway(origin, "/a")
+			require.NoError(t, err)
+			client := newShiftClient(g, []string{"/a", "/b"}, keychain, io.Discard)
+			client.store.timeout = 25 * time.Millisecond
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			_, problem := client.credential(ctx, g)
+			require.NotNil(t, problem)
+			require.Equal(t, "authorization_required", problem.Error)
+			require.True(t, client.store.memoryOnly.Load())
+			require.False(t, fixture.remember.Load())
+			select {
+			case <-returned:
+				t.Fatal("provider completed before the client continued")
+			default:
+			}
+			fixture.approved.Store(true)
+			token, problem := client.credential(ctx, g)
+			require.Nil(t, problem)
+			require.NotEmpty(t, token)
+		})
+	}
+}
+
+func TestShiftCanceledLookupCanStillRecoverStoredPairing(t *testing.T) {
+	fixture, origin := newShiftClientFixture(t)
+	paths := []string{"/a", "/b"}
+	keychain := (&testShiftKeychain{entries: make(map[string]string)}).adapter()
+	g, err := newGateway(origin, paths[0])
+	require.NoError(t, err)
+	first := newShiftClient(g, paths, keychain, io.Discard)
+	_, p := first.credential(t.Context(), g)
+	require.Equal(t, problemAuthorizationRequired, p.Error)
+	fixture.approved.Store(true)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	get := keychain.get
+	var calls atomic.Int32
+	keychain.get = func(service, account string) (string, error) {
+		if calls.Add(1) == 1 {
+			cancel()
+		}
+		return get(service, account)
+	}
+	second := newShiftClient(g, paths, keychain, io.Discard)
+	_, p = second.credential(ctx, g)
+	require.Equal(t, problemUnavailable, p.Error)
+	require.False(t, second.store.memoryOnly.Load())
+	token, p := second.credential(t.Context(), g)
+	require.Nil(t, p)
+	require.NotEmpty(t, token)
+	require.Equal(t, 1, fixture.count(shiftDevicePath+"/pair"))
+}
+
+func TestShiftRememberUnavailableKeepsPairingUsable(t *testing.T) {
+	fixture, origin := newShiftClientFixture(t)
+	fixture.rememberStatus.Store(http.StatusServiceUnavailable)
+	keychain := (&testShiftKeychain{entries: make(map[string]string)}).adapter()
+	session := connectShiftStdio(t, origin, []string{"/a", "/b"}, &keychain, io.Discard)
+	first := callShiftRead(t, session, shiftToolA, true)
+	require.Equal(t, problemAuthorizationRequired, first[fieldError])
+	require.Equal(t, testPairingCode, first[fieldCode])
+	pending := callShiftRead(t, session, shiftToolA, true)
+	require.Equal(t, testPairingCode, pending[fieldCode])
+	require.False(t, fixture.remember.Load())
+	require.Equal(t, 1, fixture.count(shiftDevicePath+"/pair"))
+	require.Equal(t, 2, fixture.count(shiftDevicePath+"/remember"))
+	fixture.approved.Store(true)
+	require.Equal(t, "1", callShiftRead(t, session, shiftToolA, false)["id"])
+}
+
 func TestShiftClientPathDenialAndOutageKeepSavedShift(t *testing.T) {
 	fixture, origin := newShiftClientFixture(t)
 	store := &testShiftKeychain{entries: make(map[string]string)}
 	keychain := store.adapter()
 	session := connectShiftStdio(t, origin, []string{"/a", "/b"}, &keychain, io.Discard)
-	callShiftRead(t, session, "get_a", true)
+	callShiftRead(t, session, shiftToolA, true)
 	fixture.approved.Store(true)
 	fixture.challengeA.Store(http.StatusServiceUnavailable)
-	require.Equal(t, problemUnavailable, callShiftRead(t, session, "get_a", true)[fieldError])
+	require.Equal(t, problemUnavailable, callShiftRead(t, session, shiftToolA, true)[fieldError])
 	require.EqualValues(t, 2, store.writes.Load())
 	fixture.challengeA.Store(http.StatusForbidden)
-	require.Equal(t, problemDenied, callShiftRead(t, session, "get_a", true)[fieldError])
+	require.Equal(t, problemDenied, callShiftRead(t, session, shiftToolA, true)[fieldError])
 	require.Equal(t, "1", callShiftRead(t, session, "get_b", false)["id"])
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/pair"))
 	require.Zero(t, fixture.count("/a/pair"))
@@ -140,18 +243,24 @@ func TestShiftStdioRestoresOnlyApprovedSubset(t *testing.T) {
 	store := &testShiftKeychain{entries: make(map[string]string)}
 	keychain := store.adapter()
 	first := connectShiftStdio(t, origin, []string{"/a", "/b"}, &keychain, io.Discard)
-	require.Equal(t, "authorization_required", callShiftRead(t, first, "get_a", true)[fieldError])
+	require.Equal(t, "authorization_required", callShiftRead(t, first, shiftToolA, true)[fieldError])
 	fixture.approved.Store(true)
-	require.Equal(t, problemDenied, callShiftRead(t, first, "get_a", true)[fieldError])
+	require.Equal(t, problemDenied, callShiftRead(t, first, shiftToolA, true)[fieldError])
 	require.Equal(t, "1", callShiftRead(t, first, "get_b", false)["id"])
 	require.NoError(t, first.Close())
 	restarted := connectShiftStdio(t, origin, []string{"/b", "/a"}, &keychain, io.Discard)
-	require.Equal(t, problemDenied, callShiftRead(t, restarted, "get_a", true)[fieldError])
+	require.Equal(t, problemDenied, callShiftRead(t, restarted, shiftToolA, true)[fieldError])
 	require.Equal(t, "1", callShiftRead(t, restarted, "get_b", false)["id"])
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/pair"))
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/token"))
-	require.Equal(t, 2, fixture.count(shiftDevicePath+"/challenge"))
+	require.Equal(t, 4, fixture.count(shiftDevicePath+"/challenge"))
+	require.Equal(t, 2, fixture.count(shiftDevicePath+"/renew"))
 	require.Zero(t, fixture.count("/a/get"))
+	fixture.challengeA.Store(http.StatusGone)
+	replacement := callShiftRead(t, restarted, shiftToolA, true)
+	require.Equal(t, problemExpired, replacement[fieldError])
+	require.Equal(t, origin+shiftConsentPath, replacement[fieldVerificationURL])
+	require.Equal(t, 2, fixture.count(shiftDevicePath+"/pair"))
 }
 
 func TestShiftClientReopensExpiredSubsetFromUnselectedPath(t *testing.T) {
@@ -160,9 +269,12 @@ func TestShiftClientReopensExpiredSubsetFromUnselectedPath(t *testing.T) {
 	g, err := newGateway(origin, "/a")
 	require.NoError(t, err)
 	client := newShiftClient(g, []string{"/a", "/b"}, store.adapter(), io.Discard)
-	client.store.save(savedShift{
+	record, err := client.store.open(t.Context())
+	require.NoError(t, err)
+	require.True(t, record.save(t.Context(), savedShift{
 		ID: shiftTestOpaque(1), ExpiresAt: time.Now().Add(-time.Minute), Seed: make([]byte, ed25519.SeedSize), Granted: 2,
-	})
+	}))
+	record.close()
 	_, problem := client.credential(t.Context(), g)
 	require.NotNil(t, problem)
 	require.Equal(t, problemExpired, problem.Error)
@@ -200,25 +312,25 @@ func TestShiftStdioRestartsPairingOnlyWhenServerReportsShiftEnded(t *testing.T) 
 	keychain := store.adapter()
 	paths := []string{"/a", "/b"}
 	first := connectShiftStdio(t, origin, paths, &keychain, io.Discard)
-	callShiftRead(t, first, "get_a", true)
+	callShiftRead(t, first, shiftToolA, true)
 	fixture.approved.Store(true)
-	callShiftRead(t, first, "get_a", false)
+	callShiftRead(t, first, shiftToolA, false)
 	require.NoError(t, first.Close())
 	fixture.approved.Store(false)
 	fixture.challengeA.Store(http.StatusServiceUnavailable)
 	restarted := connectShiftStdio(t, origin, paths, &keychain, io.Discard)
-	require.Equal(t, problemUnavailable, callShiftRead(t, restarted, "get_a", true)[fieldError])
+	require.Equal(t, problemUnavailable, callShiftRead(t, restarted, shiftToolA, true)[fieldError])
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/pair"))
 	require.EqualValues(t, 2, store.writes.Load())
 	fixture.challengeA.Store(http.StatusGone)
-	replacement := callShiftRead(t, restarted, "get_a", true)
+	replacement := callShiftRead(t, restarted, shiftToolA, true)
 	require.Equal(t, problemExpired, replacement[fieldError])
 	require.Equal(t, origin+shiftConsentPath, replacement[fieldVerificationURL])
 	require.Equal(t, "authorization_pending", callShiftRead(t, restarted, "get_b", true)[fieldError])
 	require.EqualValues(t, 3, store.writes.Load())
 	fixture.approved.Store(true)
 	fixture.challengeA.Store(0)
-	callShiftRead(t, restarted, "get_a", false)
+	callShiftRead(t, restarted, shiftToolA, false)
 	callShiftRead(t, restarted, "get_b", false)
 	require.Equal(t, 2, fixture.count(shiftDevicePath+"/pair"))
 	require.EqualValues(t, 4, store.writes.Load())
@@ -229,9 +341,9 @@ func TestShiftStdioDenialNeverPairsAnotherPath(t *testing.T) {
 	store := &testShiftKeychain{entries: make(map[string]string)}
 	keychain := store.adapter()
 	session := connectShiftStdio(t, origin, []string{"/a", "/b"}, &keychain, io.Discard)
-	callShiftRead(t, session, "get_a", true)
+	callShiftRead(t, session, shiftToolA, true)
 	fixture.denied.Store(true)
-	require.Equal(t, problemDenied, callShiftRead(t, session, "get_a", true)[fieldError])
+	require.Equal(t, problemDenied, callShiftRead(t, session, shiftToolA, true)[fieldError])
 	require.Equal(t, problemDenied, callShiftRead(t, session, "get_b", true)[fieldError])
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/pair"))
 	require.Equal(t, 1, fixture.count(shiftDevicePath+"/token"))
@@ -239,7 +351,7 @@ func TestShiftStdioDenialNeverPairsAnotherPath(t *testing.T) {
 	require.NoError(t, session.Close())
 	fixture.denied.Store(false)
 	restarted := connectShiftStdio(t, origin, []string{"/a", "/b"}, &keychain, io.Discard)
-	require.Equal(t, "authorization_required", callShiftRead(t, restarted, "get_a", true)[fieldError])
+	require.Equal(t, "authorization_required", callShiftRead(t, restarted, shiftToolA, true)[fieldError])
 	require.Equal(t, 2, fixture.count(shiftDevicePath+"/pair"))
 }
 
@@ -357,16 +469,17 @@ func (s *testShiftKeychain) adapter() shiftKeychain {
 }
 
 type shiftClientFixture struct {
-	t           *testing.T
-	approved    atomic.Bool
-	denied      atomic.Bool
-	remember    atomic.Bool
-	subset      atomic.Bool
-	challengeA  atomic.Int32
-	beforeRenew func()
-	mu          sync.Mutex
-	calls       map[string]int
-	public      ed25519.PublicKey
+	t              *testing.T
+	approved       atomic.Bool
+	denied         atomic.Bool
+	remember       atomic.Bool
+	rememberStatus atomic.Int32
+	subset         atomic.Bool
+	challengeA     atomic.Int32
+	beforeRenew    func()
+	mu             sync.Mutex
+	calls          map[string]int
+	public         ed25519.PublicKey
 }
 
 func newShiftClientFixture(t *testing.T) (*shiftClientFixture, string) {
@@ -428,27 +541,16 @@ func (f *shiftClientFixture) device(w http.ResponseWriter, r *http.Request, rout
 	paths := []string{"/a", "/b"}
 	switch route {
 	case routePair:
-		var input shiftPairInput
+		f.pair(w, r, origin, paths)
+	case "remember":
+		f.rememberPairing(w, r)
+	case routeToken:
+		var input shiftExchangeInput
 		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 			f.t.Error(err)
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		assert.Equal(f.t, paths, input.Paths)
-		f.remember.Store(input.RememberClient)
-		public, err := base64.RawURLEncoding.DecodeString(input.PublicKey)
-		if err != nil || len(public) != ed25519.PublicKeySize {
-			f.t.Error("invalid public key in fixture request")
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		f.public = public
-		assert.NoError(f.t, json.NewEncoder(w).Encode(gatewayPairing{
-			Code: testPairingCode, DeviceSecret: shiftTestOpaque(2), VerificationURL: origin + shiftConsentPath, ExpiresIn: 60,
-		}))
-	case routeToken:
-		var input shiftExchangeInput
-		assert.NoError(f.t, json.NewDecoder(r.Body).Decode(&input))
 		assert.Equal(f.t, shiftTestOpaque(2), input.DeviceSecret)
 		if f.denied.Load() {
 			w.WriteHeader(http.StatusForbidden)
@@ -471,6 +573,10 @@ func (f *shiftClientFixture) device(w http.ResponseWriter, r *http.Request, rout
 		assert.Contains(f.t, paths, input.Path)
 		if mode := f.challengeA.Load(); input.Path == "/a" && mode != 0 {
 			w.WriteHeader(int(mode))
+			return
+		}
+		if input.Path == "/a" && f.subset.Load() {
+			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		assert.NoError(f.t, json.NewEncoder(w).Encode(shiftChallengeOutput{Challenge: shiftTestOpaque(3)}))
@@ -499,6 +605,46 @@ func (f *shiftClientFixture) device(w http.ResponseWriter, r *http.Request, rout
 		f.t.Errorf("unexpected device route %s", r.URL.Path)
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+func (f *shiftClientFixture) pair(w http.ResponseWriter, r *http.Request, origin string, paths []string) {
+	var input shiftPairInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		f.t.Error(err)
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	assert.Equal(f.t, paths, input.Paths)
+	assert.False(f.t, input.RememberClient)
+	f.remember.Store(false)
+	public, err := base64.RawURLEncoding.DecodeString(input.PublicKey)
+	if err != nil || len(public) != ed25519.PublicKeySize {
+		f.t.Error("invalid public key in fixture request")
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	f.public = public
+	if err := json.NewEncoder(w).Encode(gatewayPairing{
+		Code: testPairingCode, DeviceSecret: shiftTestOpaque(2), VerificationURL: origin + shiftConsentPath, ExpiresIn: 60,
+	}); err != nil {
+		f.t.Error(err)
+	}
+}
+
+func (f *shiftClientFixture) rememberPairing(w http.ResponseWriter, r *http.Request) {
+	var input shiftExchangeInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		f.t.Error(err)
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	assert.Equal(f.t, shiftTestOpaque(2), input.DeviceSecret)
+	if status := f.rememberStatus.Load(); status != 0 {
+		w.WriteHeader(int(status))
+		return
+	}
+	f.remember.Store(true)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func shiftTestOpaque(marker byte) string {

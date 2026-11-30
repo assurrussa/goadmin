@@ -9,9 +9,15 @@ vi.mock('@/components/layout/AppHead.vue', () => ({ default: () => null }))
 
 const endpoint = '/agent-connections/shift'
 const connectionCode = 'ABCDE-FGHIJ'
+const codeExpiresAt = '2026-12-01T03:35:00Z'
+const expectedAccessExpiresAt = '2026-12-01T11:31:00Z'
 const expiresAt = '2026-12-01T11:30:00Z'
 const resources = [
-  { path: '/agent/products', title: 'Products' },
+  {
+    path: '/agent/products',
+    title: 'Products',
+    description: 'Allow this client to read your product catalog.',
+  },
   { path: '/agent/requests', title: 'Requests' },
   { path: '/agent/unpublish', title: 'Unpublish', confirmed: true },
 ]
@@ -61,7 +67,8 @@ function verification(available = resources, remember = true, consentID = 'brows
   return Response.json({
     consent_id: consentID,
     remember_client: remember,
-    expires_at: '2026-12-01T03:35:00Z',
+    expires_at: codeExpiresAt,
+    expected_access_expires_at: expectedAccessExpiresAt,
     resources: available,
   })
 }
@@ -84,14 +91,29 @@ it('checks one code then submits only the explicitly selected read and action ac
   expect(page.root.textContent).toContain(
     'Each proposal requires your confirmation in this browser.',
   )
-  expect(page.root.textContent).toContain('This client will keep access in memory.')
-  expect(page.root.querySelector('time')?.dateTime).toBe('2026-12-01T03:35:00Z')
+  expect(page.root.textContent).toContain('The client has not confirmed that it saved access.')
+  const summary = page.root.querySelector('aside')!
+  expect(summary.textContent).toContain('Code expires at')
+  expect(summary.textContent).toContain('No resources selected.')
+  expect(summary.querySelector('time')?.dateTime).toBe(codeExpiresAt)
   for (const resource of resources) {
     expect(page.check(resource.title).getAttribute('aria-checked')).toBe('false')
   }
   page.check('Products').click()
   page.check('Unpublish').click()
   await nextTick()
+  expect(
+    document.getElementById(page.check('Products').getAttribute('aria-describedby')!)?.textContent,
+  ).toContain(resources[0].description)
+  expect(summary.textContent).toContain('Estimated access expiry')
+  expect(Array.from(summary.querySelectorAll('time'), (time) => time.dateTime)).toEqual([
+    expectedAccessExpiresAt,
+    codeExpiresAt,
+  ])
+  expect(Array.from(summary.querySelectorAll('li'), (item) => item.textContent?.trim())).toEqual([
+    'Products',
+    'Unpublish',
+  ])
   http.mockResolvedValueOnce(
     Response.json({
       status: 'approved',
@@ -226,6 +248,67 @@ it.each(['conflict', 'lost response'])(
     )
   },
 )
+
+it('lets the operator deny the same pending consent after losing all permissions', async () => {
+  const page = setup()
+  http.mockResolvedValueOnce(verification())
+  await page.submitCode(connectionCode)
+  await vi.waitFor(() => expect(page.button('Allow selected access')).toBeDefined())
+  page.check('Products').click()
+  await nextTick()
+
+  http
+    .mockResolvedValueOnce(new Response(null, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ status: 'pending' }))
+    .mockResolvedValueOnce(verification([]))
+  page.button('Allow selected access')!.click()
+  await vi.waitFor(() =>
+    expect(page.root.querySelector('[role="alert"]')?.textContent).toContain(
+      'There is no available access for this request.',
+    ),
+  )
+  expect(page.button('Allow selected access')?.disabled).toBe(true)
+  expect(page.button('Deny request')?.disabled).toBe(false)
+  expect(page.root.querySelector('[role="checkbox"]')).toBeNull()
+  expect(http).toHaveBeenLastCalledWith(
+    endpoint + '/verify',
+    expect.objectContaining({
+      body: JSON.stringify({ code: connectionCode, consent_id: 'browser-consent' }),
+    }),
+  )
+
+  http.mockResolvedValueOnce(Response.json({ status: 'denied' }))
+  page.button('Deny request')!.click()
+  await vi.waitFor(() => expect(page.root.textContent).toContain('Shift access denied.'))
+  expect(http).toHaveBeenLastCalledWith(
+    endpoint + '/deny',
+    expect.objectContaining({ body: JSON.stringify({ consent_id: 'browser-consent' }) }),
+  )
+})
+
+it('keeps the original consent lookup if the current code returns a different consent', async () => {
+  const page = setup()
+  http.mockResolvedValueOnce(verification())
+  await page.submitCode(connectionCode)
+  await vi.waitFor(() => expect(page.button('Allow selected access')).toBeDefined())
+  page.check('Products').click()
+  await nextTick()
+  http
+    .mockRejectedValueOnce(new TypeError('Connection reset after POST'))
+    .mockResolvedValueOnce(Response.json({ status: 'pending' }))
+    .mockResolvedValueOnce(verification(resources, true, 'different-consent'))
+    .mockResolvedValueOnce(
+      Response.json({ status: 'approved', paths: ['/agent/products'], expires_at: expiresAt }),
+    )
+  page.button('Allow selected access')!.click()
+  await vi.waitFor(() => expect(page.button('Check result')).toBeDefined())
+  page.button('Check result')!.click()
+  await vi.waitFor(() => expect(page.root.textContent).toContain('Shift access granted.'))
+  expect(http).toHaveBeenLastCalledWith(
+    endpoint + '/status/browser-consent',
+    expect.objectContaining({ method: 'GET' }),
+  )
+})
 
 it.each([404, 429, 503])(
   'can recover a late commit when a scope refresh reports %s',

@@ -24,6 +24,7 @@ require (
 	github.com/gobuffalo/validate v2.0.4+incompatible
 	github.com/goccy/go-json v0.10.6
 	github.com/gofiber/fiber/v3 v3.5.0
+	github.com/gofrs/flock v0.13.1
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0

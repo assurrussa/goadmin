@@ -13,7 +13,7 @@ import (
 func (h *actionHandler) loadBrowserReview(ctx context.Context, b actionBrowser, id string) (actionRequest, error) {
 	release := func() {}
 	defer func() { release() }()
-	var retired []actionGrant
+	var cleanup actionGrantCleanup
 	request, err := h.store.run(ctx, func(ctx context.Context, tx pgx.Tx) (actionRequest, error) {
 		r, err := h.store.lockReviewRequest(ctx, tx, b.actor.AdminID, id)
 		if err != nil {
@@ -46,9 +46,8 @@ func (h *actionHandler) loadBrowserReview(ctx context.Context, b actionBrowser, 
 		if !ready {
 			return actionRequest{}, errActionTransition
 		}
-		deadline, err := h.checkGrantInTx(ctx, g)
+		deadline, err := h.checkGrantInTx(ctx, g, &cleanup)
 		if errors.Is(err, host.ErrReadSessionEnded) || errors.Is(err, host.ErrReadSessionDenied) {
-			retired = h.retireDeniedShiftGrant(g)
 			return h.store.finish(ctx, tx, r, actionExpired)
 		}
 		if err != nil {
@@ -71,7 +70,7 @@ func (h *actionHandler) loadBrowserReview(ctx context.Context, b actionBrowser, 
 	})
 	release()
 	release = func() {}
-	if expireErr := h.clearRetired(ctx, retired); err == nil {
+	if expireErr := h.clearGrantCleanup(ctx, cleanup); err == nil {
 		err = expireErr
 	}
 	return request, err

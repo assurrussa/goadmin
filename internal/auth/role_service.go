@@ -402,12 +402,8 @@ func (s *GuardService) SubjectGuardCheck(
 	if err != nil {
 		return false
 	}
-	for _, role := range roles {
-		for _, bypass := range CreateRoles(options...) {
-			if strings.EqualFold(role.Slug, bypass) {
-				return true
-			}
-		}
+	if hasBypassRole(roles, options...) {
+		return true
 	}
 	if s.cache.Enabled(ctx) {
 		for _, permissions := range s.cache.AllRolePermissions(roles) {
@@ -431,7 +427,27 @@ func (s *GuardService) CheckCanonicalSubjectPermission(ctx context.Context, subj
 	if !RolePreviewAllows(ctx, key) {
 		return false, nil
 	}
-	return s.permissionUseCase.HasPermission(WithCanonicalAuthorization(ctx), subjectID, key)
+	ctx = WithCanonicalAuthorization(ctx)
+	response, err := s.rolesUseCase.Handle(ctx, ListSubjectRolesRequest{SubjectID: subjectID})
+	if err != nil {
+		return false, err
+	}
+	if hasBypassRole(response.Roles) {
+		return true, nil
+	}
+	return s.permissionUseCase.HasPermission(ctx, subjectID, key)
+}
+
+func hasBypassRole(roles []Role, options ...PermissionGuardOption) bool {
+	bypassRoles := CreateRoles(options...)
+	for _, role := range roles {
+		for _, bypass := range bypassRoles {
+			if strings.EqualFold(role.Slug, bypass) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *GuardService) IsSuperSubject(ctx context.Context, subjectID string) bool {

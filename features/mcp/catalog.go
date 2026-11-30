@@ -62,11 +62,14 @@ func (c *Catalog) registerRead(cfg Config, owner string, r Resource) error {
 		return nil
 	}
 	entry := &catalogEntry{
-		owner: owner, title: r.Consent.Title, description: r.Description,
+		owner: owner, title: r.Consent.Title, description: r.Consent.Description,
 		permissions: []string{r.Permission.String()}, proxy: cfg.TrustedProxy,
 	}
 	if entry.title == "" {
 		entry.title = r.Name
+	}
+	if entry.description == "" {
+		entry.description = r.Description
 	}
 	add := func(name, description string, fields []Field) {
 		keys := make([]string, 1, len(fields)+1)

@@ -228,6 +228,18 @@ func (s *shiftStore) start(
 	return code, secret, true
 }
 
+func (s *shiftStore) markRemembered(secret string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prune(s.now())
+	key := secretKey(secret)
+	if pair := s.pairs[key]; pair != nil {
+		pair.remember = true
+		return true
+	}
+	return s.exchanges[key] != nil || s.denials[key].id != ""
+}
+
 func (s *shiftStore) byCode(code string) *shiftPairing {
 	for _, pair := range s.pairs {
 		if pair.code == code {
@@ -273,7 +285,9 @@ func (s *shiftStore) verify(id string, owner shiftOwner, eligible []string) (shi
 	if !pair.canVerify(owner) {
 		return shiftConsent{}, false
 	}
-	if len(eligible) == 0 || len(eligible) > len(pair.paths) {
+	// Keep a verified request available for denial when the browser has lost
+	// all eligible resources. An empty selection cannot start a consent.
+	if (len(eligible) == 0 && pair.owner != owner) || len(eligible) > len(pair.paths) {
 		return shiftConsent{}, false
 	}
 	for _, path := range eligible {
@@ -556,14 +570,24 @@ func (s *shiftStore) authorizeRenewal(input shiftRenewInput, signature []byte) (
 }
 
 func (s *shiftStore) endRenewal(input shiftRenewInput, authorized shiftRenewal) int {
+	return s.endObservedLogin(input.ShiftID, input.Path, authorized.grantID, authorized.owner)
+}
+
+// The caller has checked the canonical login using a verified grant. Validate
+// that exact grant even if a concurrent request has since revoked its path.
+func (s *shiftStore) endObservedLogin(shiftID, path, id string, owner shiftOwner) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	shift, grant, status := s.scope(s.now(), input.ShiftID, input.Path)
-	if status != http.StatusOK {
-		return status
+	shift := s.shifts[shiftID]
+	if shift == nil || !s.now().Before(shift.expires) {
+		return http.StatusGone
 	}
-	if grant.id != authorized.grantID {
+	grant := shift.grants[path]
+	if shift.owner != owner || grant == nil || grant.id != id {
 		return http.StatusForbidden
+	}
+	if shift.ended {
+		return http.StatusGone
 	}
 	// Every grant in the shift pins the same verified browser login.
 	shift.deviceEnded = true
@@ -656,7 +680,7 @@ func (s *shiftStore) readBearer(path, token string) (readGrant, bool) {
 		return readGrant{}, false
 	}
 	return readGrant{
-		code: grant.id, owner: access.shift.owner.actor, browser: access.shift.owner.browser,
+		code: grant.id, shiftID: access.shift.id, owner: access.shift.owner.actor, browser: access.shift.owner.browser,
 		binding: grant.binding, expires: access.expires,
 	}, true
 }
@@ -685,7 +709,9 @@ func (s *shiftStore) actionBound(path, id string) (actionGrant, bool) {
 }
 
 func (s *workShift) actionGrant(grant *shiftGrant) actionGrant {
-	return actionGrant{id: grant.id, actor: s.owner.actor, browser: s.owner.browser, session: grant.binding, deadline: s.expires}
+	return actionGrant{
+		id: grant.id, shiftID: s.id, actor: s.owner.actor, browser: s.owner.browser, session: grant.binding, deadline: s.expires,
+	}
 }
 
 func (s *shiftStore) connections(path string, owner shiftOwner) []catalogConnection {

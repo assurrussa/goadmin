@@ -22,6 +22,7 @@ interface Verification {
   remember_client: boolean
   resources: Resource[]
   expires_at?: string
+  expected_access_expires_at?: string
 }
 
 interface DecisionStatus {
@@ -35,7 +36,8 @@ const props = withDefaults(defineProps<{ connectPath?: string }>(), {
 })
 const title = 'Connect MCP for a shift'
 const shiftLimit = 'Access lasts up to 8 hours and ends when you sign out.'
-const memoryOnly = 'This client will keep access in memory. Closing it requires a new code.'
+const memoryOnly =
+  'The client has not confirmed that it saved access. Closing it may require a new code.'
 
 const code = ref('')
 const codeForm = ref<HTMLFormElement>()
@@ -63,12 +65,9 @@ const groups = computed(() =>
     },
   ].filter((group) => group.resources.length),
 )
-const confirmedCount = computed(
-  () =>
-    verification.value?.resources.filter((r) => r.confirmed && selected.value.includes(r.path))
-      .length ?? 0,
+const selectedResources = computed(
+  () => verification.value?.resources.filter(({ path }) => selected.value.includes(path)) ?? [],
 )
-const readCount = computed(() => selected.value.length - confirmedCount.value)
 
 function select(path: string, checked: boolean) {
   if (checked && !selected.value.includes(path)) selected.value = [...selected.value, path]
@@ -115,8 +114,8 @@ function verificationError(status: number) {
   return 'Could not check the connection code. Try again.'
 }
 
-async function verifyCode(value: string, signal: AbortSignal) {
-  const response = await post('verify', { code: value }, signal)
+async function verifyCode(value: string, signal: AbortSignal, consentID?: string) {
+  const response = await post('verify', { code: value, consent_id: consentID }, signal)
   signal.throwIfAborted()
   if (!response.ok) return verificationError(response.status)
   const data: Verification = await response.json()
@@ -124,6 +123,7 @@ async function verifyCode(value: string, signal: AbortSignal) {
   if (
     typeof data?.consent_id !== 'string' ||
     !data.consent_id ||
+    (consentID !== undefined && data.consent_id !== consentID) ||
     !Array.isArray(data.resources) ||
     !data.resources.every((resource) => typeof resource?.path === 'string')
   ) {
@@ -212,15 +212,16 @@ async function reconcile(consentID: string, signal: AbortSignal) {
         return
       case 'pending': {
         const previous = verification.value?.resources.map(({ path }) => path) ?? []
-        const error = await verifyCode(code.value, signal)
+        const error = await verifyCode(code.value, signal, consentID)
         // The earlier decision may commit while the resource list is
         // refreshed. Keep the result lookup available if verification fails.
         if (error) break
         const current = verification.value?.resources ?? []
-        notice.value =
+        const changed =
           current.length !== previous.length || current.some(({ path }) => !previous.includes(path))
-            ? 'Available access changed. Review your selection before continuing.'
-            : 'This request is still awaiting your decision.'
+        notice.value = changed
+          ? 'Available access changed. Review your selection before continuing.'
+          : 'This request is still awaiting your decision.'
         phase.value = 'scope'
         return
       }
@@ -319,10 +320,10 @@ async function checkResult() {
         <h2 ref="heading" tabindex="-1" class="text-lg font-semibold">
           {{ t('Choose which access to allow') }}
         </h2>
-        <p v-if="notice" role="alert" class="text-sm text-text-secondary">{{ t(notice) }}</p>
-        <p v-if="!groups.length" class="text-sm text-text-secondary">
+        <p v-if="!groups.length" role="alert" class="text-sm text-text-secondary">
           {{ t('There is no available access for this request.') }}
         </p>
+        <p v-else-if="notice" role="alert" class="text-sm text-text-secondary">{{ t(notice) }}</p>
         <fieldset
           v-for="group in groups"
           :key="group.label"
@@ -362,22 +363,34 @@ async function checkResult() {
       <aside class="min-w-0" :aria-label="t('Access summary')">
         <AppCard class="space-y-4 p-5">
           <h2 class="font-semibold">{{ t('Access summary') }}</h2>
-          <dl class="space-y-1 text-sm">
-            <div class="flex justify-between gap-2">
-              <dt>{{ t('Read') }}</dt>
-              <dd>{{ readCount }}</dd>
+          <ul v-if="selectedResources.length" class="list-inside list-disc space-y-1 text-sm">
+            <li v-for="resource in selectedResources" :key="resource.path">
+              {{ t(resource.title || resource.path) }}
+            </li>
+          </ul>
+          <p v-else-if="groups.length" class="text-sm text-text-secondary">
+            {{ t('No resources selected.') }}
+          </p>
+          <dl class="space-y-3 text-sm">
+            <div v-if="selectedResources.length && verification?.expected_access_expires_at">
+              <dt class="text-text-secondary">{{ t('Estimated access expiry') }}</dt>
+              <dd class="mt-1">
+                <time :datetime="verification.expected_access_expires_at">{{
+                  formatDateTime(verification.expected_access_expires_at)
+                }}</time>
+              </dd>
             </div>
-            <div class="flex justify-between gap-2">
-              <dt>{{ t('Actions with confirmation') }}</dt>
-              <dd>{{ confirmedCount }}</dd>
+            <div v-if="verification?.expires_at">
+              <dt class="text-text-secondary">{{ t('Code expires at') }}</dt>
+              <dd class="mt-1">
+                <time :datetime="verification.expires_at">{{
+                  formatDateTime(verification.expires_at)
+                }}</time>
+              </dd>
             </div>
           </dl>
-          <p class="text-sm text-text-secondary">{{ t(shiftLimit) }}</p>
-          <p v-if="verification?.expires_at" class="text-sm text-text-secondary">
-            {{ t('Confirm before') }}
-            <time :datetime="verification.expires_at">{{
-              formatDateTime(verification.expires_at)
-            }}</time>
+          <p v-if="groups.length" class="text-sm text-text-secondary">
+            {{ t(shiftLimit) }}
           </p>
           <p v-if="verification?.remember_client === false" class="text-sm text-text-secondary">
             {{ t(memoryOnly) }}

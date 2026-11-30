@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+const problemAuthorizationRequired = "authorization_required"
+
 type shiftClient struct {
 	paths []string
 	store *shiftClientStore
@@ -20,13 +22,14 @@ type shiftClient struct {
 
 	// Serialize credential changes across every configured gateway. Resource
 	// requests run independently once they receive their path-specific token.
-	mu          sync.Mutex
-	loaded      bool
-	denied      bool
-	pending     gatewayPairing
-	pendingSeed []byte
-	saved       savedShift
-	tokens      map[string]shiftClientToken
+	mu              sync.Mutex
+	denied          bool
+	pending         gatewayPairing
+	pendingSeed     []byte
+	rememberPending bool
+	staleRecord     string
+	saved           savedShift
+	tokens          map[string]shiftClientToken
 }
 
 type shiftClientToken struct {
@@ -37,75 +40,127 @@ type shiftClientToken struct {
 func newShiftClient(g *gateway, paths []string, keychain shiftKeychain, stderr io.Writer) *shiftClient {
 	paths = slices.Clone(paths)
 	slices.Sort(paths)
-	store := &shiftClientStore{keychain: keychain, account: shiftKeychainAccount(g.origin, paths), stderr: stderr}
+	store := &shiftClientStore{
+		keychain: keychain, account: shiftKeychainAccount(g.origin, paths), stderr: stderr, timeout: shiftKeychainTimeout,
+	}
 	return &shiftClient{paths: paths, store: store, now: time.Now, tokens: make(map[string]shiftClientToken)}
 }
 
 func (s *shiftClient) credential(ctx context.Context, g *gateway) (string, *toolProblem) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ctx.Err() != nil {
-		return "", gatewayUnavailable()
-	}
-	if !s.loaded {
-		s.restore(g)
-		s.loaded = true
-	}
-	if s.denied {
-		return "", deniedShiftPairing()
-	}
-	if s.pending.DeviceSecret != "" {
-		if problem := s.exchange(ctx, g); problem != nil {
-			return "", problem
+	for ctx.Err() == nil {
+		switch {
+		case s.denied:
+			return "", deniedShiftPairing()
+		case s.pending.DeviceSecret != "":
+			if problem := s.exchange(ctx, g); problem != nil {
+				return "", problem
+			}
+		case s.saved.ID == "":
+			reason := problemAuthorizationRequired
+			if s.staleRecord != "" {
+				reason = problemExpired
+			}
+			if problem := s.start(ctx, g, reason); problem != nil {
+				return "", problem
+			}
+		case !s.now().Before(s.saved.ExpiresAt):
+			s.replace()
+		default:
+			if token := s.tokens[g.path]; s.now().Before(token.until) {
+				return token.value, nil
+			}
+			token, problem := s.renew(ctx, g)
+			if token != "" || problem != nil {
+				return token, problem
+			}
 		}
 	}
-	if s.saved.ID == "" {
-		return "", s.start(ctx, g, "authorization_required")
-	}
-	if !s.now().Before(s.saved.ExpiresAt) {
-		return "", s.replace(ctx, g)
-	}
-	if s.saved.Granted&s.pathFlag(g.path) == 0 {
-		return "", deniedShiftPath()
-	}
-	if token := s.tokens[g.path]; s.now().Before(token.until) {
-		return token.value, nil
-	}
-	return s.renew(ctx, g)
+	return "", gatewayUnavailable()
 }
 
-func (s *shiftClient) restore(g *gateway) {
-	record := s.store.load()
+func (s *shiftClient) restore(g *gateway, record savedShift) bool {
+	if !s.now().Before(record.ExpiresAt) {
+		return false
+	}
 	if record.Pairing != nil {
-		if s.now().Before(record.ExpiresAt) && validShiftPairing(g.origin, *record.Pairing) {
-			s.pending, s.pendingSeed = *record.Pairing, record.Seed
+		if !validShiftPairing(g.origin, *record.Pairing) {
+			return false
 		}
-		return
+		s.pending, s.pendingSeed = *record.Pairing, record.Seed
+		s.rememberPending = true
+		return true
 	}
-	if uint64(record.Granted) < uint64(1)<<len(s.paths) {
+	if record.ID != "" && uint64(record.Granted) < uint64(1)<<len(s.paths) {
 		s.saved = record
+		return true
 	}
+	return false
 }
 
 func (s *shiftClient) start(ctx context.Context, g *gateway, reason string) *toolProblem {
+	record, err := s.store.open(ctx)
+	if err != nil {
+		return gatewayUnavailable()
+	}
+	defer record.close()
+	current := record.load(ctx)
+	if ctx.Err() != nil {
+		return gatewayUnavailable()
+	}
+	if reason == problemAuthorizationRequired && current.identity() != "" && !s.now().Before(current.ExpiresAt) {
+		reason = problemExpired
+	}
+	if current.identity() != s.staleRecord && s.restore(g, current) {
+		return nil
+	}
+	if problem := s.createPair(ctx, g, record); problem != nil {
+		return problem
+	}
+	record.close()
+	return s.pairInstructions(ctx, g, reason)
+}
+
+func (s *shiftClient) createPair(ctx context.Context, g *gateway, record *shiftRecord) *toolProblem {
 	public, private, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		return gatewayUnavailable()
 	}
 	input := shiftPairInput{
-		Paths: s.paths, PublicKey: base64.RawURLEncoding.EncodeToString(public), RememberClient: !s.store.memoryOnly.Load(),
+		Paths: s.paths, PublicKey: base64.RawURLEncoding.EncodeToString(public),
 	}
 	var p gatewayPairing
 	status, err := postShift(ctx, g, routePair, input, &p, nil)
 	if err != nil || (status != http.StatusOK && status != http.StatusCreated) || !validShiftPairing(g.origin, p) {
 		return gatewayUnavailable()
 	}
-	s.pending, s.pendingSeed = p, private.Seed()
+	s.pending, s.pendingSeed, s.staleRecord = p, private.Seed(), ""
 	// Preserve the proof before consent. The operator may approve and restart
 	// this process before this client has a chance to exchange the device secret.
 	recoverUntil := s.now().Add(pairLifetime + shiftLifetime)
-	s.store.save(savedShift{ExpiresAt: recoverUntil, Seed: s.pendingSeed, Pairing: &p})
-	return p.instructions(reason)
+	value := savedShift{ExpiresAt: recoverUntil, Seed: s.pendingSeed, Pairing: &p}
+	s.rememberPending = record.save(context.WithoutCancel(ctx), value)
+	return nil
+}
+
+func (s *shiftClient) pairInstructions(ctx context.Context, g *gateway, reason string) *toolProblem {
+	if s.rememberPending {
+		input := shiftExchangeInput{DeviceSecret: s.pending.DeviceSecret}
+		status, err := postShift(ctx, g, "remember", input, nil, nil)
+		if err != nil && status != http.StatusNotFound {
+			return s.pending.instructions(reason)
+		}
+		switch status {
+		case http.StatusNoContent, http.StatusNotFound:
+			// Older v1 servers have no acknowledgement route.
+			s.rememberPending = false
+		case http.StatusGone:
+			s.replace()
+			return nil
+		}
+	}
+	return s.pending.instructions(reason)
 }
 
 func (s *shiftClient) exchange(ctx context.Context, g *gateway) *toolProblem {
@@ -116,14 +171,18 @@ func (s *shiftClient) exchange(ctx context.Context, g *gateway) *toolProblem {
 	}
 	switch status {
 	case http.StatusAccepted:
-		return s.pending.instructions("authorization_pending")
+		return s.pairInstructions(ctx, g, "authorization_pending")
 	case http.StatusForbidden:
-		s.store.discardPairing(s.pending.DeviceSecret)
+		// Keep the recorded denial even if the caller stops waiting for the tool.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), shiftKeychainTimeout)
+		s.finishPair(cleanup, savedShift{})
+		cancel()
 		s.clearPending()
 		s.denied = true
 		return deniedShiftPairing()
 	case http.StatusGone:
-		return s.replace(ctx, g)
+		s.replace()
+		return nil
 	case http.StatusOK:
 		now := s.now()
 		granted := s.approvedPaths(out.Paths)
@@ -133,12 +192,30 @@ func (s *shiftClient) exchange(ctx context.Context, g *gateway) *toolProblem {
 		// A server clock slightly ahead of the client must not break pairing.
 		expires := minTime(out.ExpiresAt, now.Add(shiftLifetime))
 		s.saved = savedShift{ID: out.ShiftID, ExpiresAt: expires, Seed: s.pendingSeed, Granted: granted}
+		s.finishPair(ctx, s.saved)
 		s.clearPending()
-		s.store.save(s.saved)
 		return nil
 	default:
 		return gatewayUnavailable()
 	}
+}
+
+func (s *shiftClient) finishPair(ctx context.Context, next savedShift) {
+	record, err := s.store.open(ctx)
+	if err != nil {
+		// The persisted pending entry can still recover the server decision.
+		return
+	}
+	defer record.close()
+	current := record.load(ctx)
+	if current.Pairing == nil || current.Pairing.DeviceSecret != s.pending.DeviceSecret {
+		return
+	}
+	if next.ID == "" {
+		record.discard(ctx, current, s.pending.DeviceSecret)
+		return
+	}
+	record.save(ctx, next)
 }
 
 func (s *shiftClient) renew(ctx context.Context, g *gateway) (string, *toolProblem) {
@@ -150,7 +227,10 @@ func (s *shiftClient) renew(ctx context.Context, g *gateway) (string, *toolProbl
 		return "", gatewayUnavailable()
 	}
 	if status != http.StatusOK {
-		return "", s.renewFailure(ctx, g, status, problem)
+		return "", s.renewFailure(g, status, problem)
+	}
+	if s.saved.Granted&s.pathFlag(g.path) == 0 {
+		return "", deniedShiftPath()
 	}
 	if !validShiftOpaque(challenge.Challenge) {
 		return "", gatewayUnavailable()
@@ -167,11 +247,12 @@ func (s *shiftClient) renew(ctx context.Context, g *gateway) (string, *toolProbl
 		return "", gatewayUnavailable()
 	}
 	if status != http.StatusOK {
-		return "", s.renewFailure(ctx, g, status, problem)
+		return "", s.renewFailure(g, status, problem)
 	}
 	now := s.now()
 	if !now.Before(s.saved.ExpiresAt) {
-		return "", s.replace(ctx, g)
+		s.replace()
+		return "", nil
 	}
 	if !validShiftOpaque(out.Token) || out.ExpiresIn <= 0 || out.ExpiresIn > int(grantLifetime.Seconds()) {
 		return "", gatewayUnavailable()
@@ -204,12 +285,13 @@ func (s *shiftClient) pathFlag(path string) uint32 {
 	return uint32(1) << index
 }
 
-func (s *shiftClient) renewFailure(ctx context.Context, g *gateway, status int, problem string) *toolProblem {
+func (s *shiftClient) renewFailure(g *gateway, status int, problem string) *toolProblem {
 	switch status {
 	case http.StatusForbidden:
 		return deniedShiftPath()
 	case http.StatusGone:
-		return s.replace(ctx, g)
+		s.replace()
+		return nil
 	case http.StatusConflict:
 		if problem == problemBrowserRefreshRequired {
 			return g.browserRefreshRequired()
@@ -218,15 +300,19 @@ func (s *shiftClient) renewFailure(ctx context.Context, g *gateway, status int, 
 	return gatewayUnavailable()
 }
 
-func (s *shiftClient) replace(ctx context.Context, g *gateway) *toolProblem {
+func (s *shiftClient) replace() {
+	s.staleRecord = s.saved.ID
+	if s.pending.DeviceSecret != "" {
+		s.staleRecord = s.pending.DeviceSecret
+	}
 	s.clearPending()
 	s.saved = savedShift{}
 	clear(s.tokens)
-	return s.start(ctx, g, problemExpired)
 }
 
 func (s *shiftClient) clearPending() {
 	s.pending, s.pendingSeed = gatewayPairing{}, nil
+	s.rememberPending = false
 }
 
 func (s *shiftClient) invalidate(path, rejected string) *toolProblem {

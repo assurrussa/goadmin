@@ -16,9 +16,10 @@ const (
 )
 
 type shiftPairInput struct {
-	Paths          []string `json:"paths"`
-	PublicKey      string   `json:"public_key"`      //nolint:tagliatelle // Agent device wire format.
-	RememberClient bool     `json:"remember_client"` //nolint:tagliatelle // Agent device wire format.
+	Paths     []string `json:"paths"`
+	PublicKey string   `json:"public_key"` //nolint:tagliatelle // Agent device wire format.
+	// An older peer can send this claim. Only /remember confirms persistence.
+	RememberClient bool `json:"remember_client"` //nolint:tagliatelle // Existing device wire format.
 }
 
 type shiftExchangeInput struct {

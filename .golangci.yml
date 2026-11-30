@@ -123,6 +123,7 @@ linters:
             - github.com/getkin/kin-openapi/openapi3
             - github.com/golang-jwt/jwt/v5
             - github.com/zalando/go-keyring
+            - github.com/gofrs/flock
           deny:
             - pkg: github.com/assurrussa/gofiber
               desc: Use goadmin-owned HTTP runtime and Fiber v3 directly

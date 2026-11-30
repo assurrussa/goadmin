@@ -478,6 +478,46 @@ func TestShiftObservedLoginEndFencesActionPersistence(t *testing.T) {
 	}
 }
 
+func TestShiftLiveGrantDenialAndLoginEndHaveDifferentScope(t *testing.T) {
+	store, owner, key, privateKey, _ := shiftTestStore(t)
+	shift := approveShiftForTest(t, store, owner, key, []string{testShiftAction, testShiftRead},
+		map[string]*shiftGrant{testShiftRead: {}, testShiftAction: {confirmed: true}})
+	action := shiftBearerForTest(t, store, privateKey, shift.ShiftID, testShiftAction)
+	read := shiftBearerForTest(t, store, privateKey, shift.ShiftID, testShiftRead)
+	grant, ok := store.actionBearer(testShiftAction, action.Token)
+	require.True(t, ok)
+	h := actionHandler{action: Action{Path: testShiftAction}, catalog: &Catalog{shift: store}}
+
+	transient := h.retireUnavailableShiftGrant(grant, errors.New("temporary role store outage"))
+	require.Empty(t, transient)
+	_, ok = store.actionBearer(testShiftAction, action.Token)
+	require.True(t, ok)
+
+	// Check identity even when the same browser has more than one shift.
+	other := approveShiftForTest(t, store, owner, key, []string{testShiftAction},
+		map[string]*shiftGrant{testShiftAction: {confirmed: true}})
+	require.Equal(t, http.StatusForbidden, store.endObservedLogin(other.ShiftID, testShiftAction, grant.id, owner))
+
+	pathOnly := h.retireUnavailableShiftGrant(grant, host.ErrReadSessionDenied)
+	require.Empty(t, pathOnly.endedShift)
+	require.Len(t, pathOnly.retired, 1)
+	_, ok = store.actionBearer(testShiftAction, action.Token)
+	require.False(t, ok)
+	_, ok = store.readBearer(testShiftRead, read.Token)
+	require.True(t, ok)
+
+	// Evidence from an in-flight check identifies this shift even if a
+	// concurrent permission check has already revoked the observing path.
+	all := h.retireUnavailableShiftGrant(grant, host.ErrReadSessionEnded)
+	require.Equal(t, shift.ShiftID, all.endedShift)
+	_, ok = store.readBearer(testShiftRead, read.Token)
+	require.False(t, ok)
+	_, status := store.challenge(shiftChallengeInput{ShiftID: shift.ShiftID, Path: testShiftAction})
+	require.Equal(t, http.StatusGone, status)
+	_, status = store.challenge(shiftChallengeInput{ShiftID: other.ShiftID, Path: testShiftAction})
+	require.Equal(t, http.StatusOK, status)
+}
+
 func TestShiftLogoutEndsAllPathsButPreservesPendingActionCleanup(t *testing.T) {
 	store, owner, key, privateKey, _ := shiftTestStore(t)
 	shift := approveShiftForTest(t, store, owner, key, []string{testShiftRead, testShiftAction}, map[string]*shiftGrant{

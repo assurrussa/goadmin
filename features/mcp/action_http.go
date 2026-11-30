@@ -90,7 +90,12 @@ func (h *actionHandler) checkGrant(ctx context.Context, g actionGrant) error {
 		return host.ErrReadSessionEnded
 	}
 	err := h.checkSession(ctx, g.session)
-	if errors.Is(err, host.ErrReadSessionEnded) || errors.Is(err, host.ErrReadSessionDenied) {
+	if g.shiftID != "" && errors.Is(err, host.ErrReadSessionEnded) {
+		cleanup := h.retireUnavailableShiftGrant(g, err)
+		if expireErr := h.clearGrantCleanup(ctx, cleanup); expireErr != nil {
+			return expireErr
+		}
+	} else if errors.Is(err, host.ErrReadSessionEnded) || errors.Is(err, host.ErrReadSessionDenied) {
 		if expireErr := h.revoke(ctx, g.browser, g.id); expireErr != nil {
 			return expireErr
 		}
@@ -126,13 +131,37 @@ func (h *actionHandler) retireConnections(browser, id string) ([]actionGrant, bo
 	return retired, found
 }
 
-// Only call while holding the login fence. The database cleanup follows the transaction.
-func (h *actionHandler) retireDeniedShiftGrant(grant actionGrant) []actionGrant {
-	if h.catalog == nil || h.catalog.shift == nil {
-		return nil
+type actionGrantCleanup struct {
+	endedShift string
+	retired    []actionGrant
+}
+
+// A path denial can retire only that path and requires its login fence. A
+// canonical login end retires the whole shift and invalidates all new work.
+// Both branches defer database cleanup until after fences and transactions.
+func (h *actionHandler) retireUnavailableShiftGrant(grant actionGrant, err error) actionGrantCleanup {
+	if grant.shiftID == "" {
+		return actionGrantCleanup{}
 	}
-	retired, _ := h.catalog.shift.retireAction(h.action.Path, grant.browser, grant.id)
-	return retired
+	path := h.action.Path
+	switch {
+	case errors.Is(err, host.ErrReadSessionEnded):
+		owner := shiftOwner{actor: grant.actor, browser: grant.browser}
+		if h.catalog.shift.endObservedLogin(grant.shiftID, path, grant.id, owner) == http.StatusGone {
+			return actionGrantCleanup{endedShift: grant.shiftID}
+		}
+	case errors.Is(err, host.ErrReadSessionDenied):
+		retired, _ := h.catalog.shift.retireAction(path, grant.browser, grant.id)
+		return actionGrantCleanup{retired: retired}
+	}
+	return actionGrantCleanup{}
+}
+
+func (h *actionHandler) clearGrantCleanup(ctx context.Context, cleanup actionGrantCleanup) error {
+	if cleanup.endedShift != "" {
+		return h.catalog.clearObservedShift(ctx, cleanup.endedShift, h.action.Path)
+	}
+	return h.clearRetired(ctx, cleanup.retired)
 }
 
 func (h *actionHandler) clearRetired(ctx context.Context, retired []actionGrant) error {
@@ -197,6 +226,7 @@ func (h *actionHandler) propose(c fiber.Ctx) error {
 	delete(in, fieldRequestID)
 	release := func() {}
 	defer func() { release() }()
+	var cleanup actionGrantCleanup
 	proposal := actionProposal{RequestID: id, Input: in, BindingID: g.id, ExpiresAt: g.deadline}
 	r, err := h.store.propose(c.Context(), g.actor, proposal, func(ctx context.Context, _ ActionTx) (time.Time, error) {
 		var ready bool
@@ -204,12 +234,15 @@ func (h *actionHandler) propose(c fiber.Ctx) error {
 		if !ready {
 			return time.Time{}, errActionTransition
 		}
-		return h.checkGrantInTx(ctx, g)
+		return h.checkGrantInTx(ctx, g, &cleanup)
 	})
 	release()
 	release = func() {}
+	if expireErr := h.clearGrantCleanup(c.Context(), cleanup); expireErr != nil {
+		return actionFailure(c, expireErr)
+	}
 	if err != nil {
-		if errors.Is(err, host.ErrReadSessionEnded) || errors.Is(err, host.ErrReadSessionDenied) {
+		if g.shiftID == "" && (errors.Is(err, host.ErrReadSessionEnded) || errors.Is(err, host.ErrReadSessionDenied)) {
 			if expireErr := h.revoke(c.Context(), g.browser, g.id); expireErr != nil {
 				return actionFailure(c, expireErr)
 			}
@@ -219,12 +252,13 @@ func (h *actionHandler) propose(c fiber.Ctx) error {
 	return h.sendResult(c, g, r)
 }
 
-func (h *actionHandler) checkGrantInTx(ctx context.Context, g actionGrant) (time.Time, error) {
+func (h *actionHandler) checkGrantInTx(ctx context.Context, g actionGrant, cleanup *actionGrantCleanup) (time.Time, error) {
 	if _, ok := h.bound(g.id); !ok {
 		return time.Time{}, host.ErrReadSessionEnded
 	}
 	deadline, err := h.sessionDeadline(ctx, g.session)
 	if err != nil {
+		*cleanup = h.retireUnavailableShiftGrant(g, err)
 		return time.Time{}, err
 	}
 	if !h.grants.now().Before(g.deadline) {
@@ -329,7 +363,7 @@ func (h *actionHandler) resultFields(r actionRequest) (map[string]string, error)
 func actionFailure(c fiber.Ctx, err error) error {
 	switch {
 	case errors.Is(err, errActionExpired), errors.Is(err, host.ErrReadSessionEnded):
-		return agentJSON(c, 401, "authorization_required")
+		return agentJSON(c, 401, problemAuthorizationRequired)
 	case errors.Is(err, errActionUnauthorized), errors.Is(err, host.ErrReadSessionDenied), errors.Is(err, crud.ErrDenied):
 		return agentJSON(c, 403, problemDenied)
 	case errors.Is(err, errActionInvalid), errors.Is(err, crud.ErrInvalidQuery):

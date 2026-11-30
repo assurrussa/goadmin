@@ -213,7 +213,7 @@ async function exportCatalog(page) {
   writeFileSync(process.env.MULTI_RESOURCE_QA_CONFIG, raw)
 }
 
-async function shiftConsent(page, start, selection, { loseReply = false, scope = 'all' } = {}) {
+async function enterShiftCode(page, start) {
   assert.equal(start.$goadmin.next_action.kind, 'open_connection')
   assert.equal(start.verification_url, origin + shiftPath)
   await page.goto(start.verification_url)
@@ -225,7 +225,16 @@ async function shiftConsent(page, start, selection, { loseReply = false, scope =
   const verifyResponse = page.waitForResponse(r =>
     new URL(r.url()).pathname === shiftPath + '/verify' && r.request().method() === 'POST')
   await code.press('Enter')
-  assert.equal((await verifyResponse).status(), 200)
+  const verification = await verifyResponse
+  assert.equal(verification.status(), 200)
+  await expect(page.getByRole('heading', {
+    name: /^(Choose which access to allow|Выберите, какие доступы разрешить)$/,
+  })).toBeFocused()
+  return verification.json()
+}
+
+async function shiftConsent(page, start, selection, { loseReply = false, scope = 'all' } = {}) {
+  const verification = await enterShiftCode(page, start)
   const reading = page.getByRole('group', { name: /^(Read|Чтение)$/ })
   const confirmed = page.getByRole('group', { name: /^(Actions with confirmation|Действия с подтверждением)$/ })
   if (scope === 'action') await expect(reading).toHaveCount(0)
@@ -233,7 +242,7 @@ async function shiftConsent(page, start, selection, { loseReply = false, scope =
   if (scope === 'reads') await expect(confirmed).toHaveCount(0)
   else await expect(confirmed).toBeVisible()
   const boxes = page.getByRole('checkbox')
-  await expect(boxes).toHaveCount({ action: 1, reads: 2, all: 4 }[scope])
+  await expect(boxes).toHaveCount({ action: 1, reads: 2, mixed: 2, all: 4 }[scope])
   const allow = page.getByRole('button', { name: /^(Allow selected access|Разрешить выбранные доступы)$/ })
   await expect(allow).toBeDisabled()
   for (const box of await boxes.all()) await expect(box).not.toBeChecked()
@@ -243,25 +252,7 @@ async function shiftConsent(page, start, selection, { loseReply = false, scope =
   await page.keyboard.press('Space')
   await expect(firstBox).toBeChecked()
   for (const name of selection) await page.getByRole('checkbox', { name }).check()
-  const viewport = page.viewportSize()
-  for (const [width, colorScheme] of [[390, 'dark'], [768, 'light'], [1440, 'dark']]) {
-    await page.setViewportSize({ width, height: 900 })
-    await page.emulateMedia({ colorScheme })
-    await expect(page.locator('html')).toHaveAttribute('data-theme-mode', colorScheme)
-    const overflow = await page.evaluate(() => {
-      if (document.documentElement.scrollWidth <= window.innerWidth + 1) return []
-      return [...document.querySelectorAll('#app *')]
-        .map(node => ({ tag: node.tagName, rect: node.getBoundingClientRect(), classes: node.getAttribute('class') }))
-        .filter(({ rect }) => rect.width && rect.right > window.innerWidth + 1)
-        .slice(0, 8)
-        .map(({ tag, rect, classes }) => `${tag} +${Math.round(rect.right - window.innerWidth)}px ${classes ?? ''}`)
-    })
-    assert.deepEqual(overflow, [], `shift consent at ${width}px in ${colorScheme} theme`)
-    await expect(allow).toBeVisible()
-    if (scope === 'all') await capture(page, `shift-consent-${await page.locator('html').getAttribute('lang')}-${width}-${colorScheme}`)
-  }
-  if (viewport) await page.setViewportSize(viewport)
-  await page.emulateMedia({ colorScheme: null })
+  if (scope === 'all') await checkShiftConsentAppearance(page, firstBox, selection, verification)
   if (loseReply) {
     let approvals = 0
     let statusReads = 0
@@ -295,6 +286,53 @@ async function shiftConsent(page, start, selection, { loseReply = false, scope =
   await expect(page.getByText(/^(Shift access granted\.|Доступ на смену разрешён\.)$/)).toBeVisible()
 }
 
+async function checkShiftConsentAppearance(page, firstBox, selection, verification) {
+  const viewport = page.viewportSize()
+  const originalLocale = await page.locator('html').getAttribute('lang')
+  const summary = page.getByRole('complementary', { name: /^(Access summary|Выбранные доступы)$/ })
+  for (const locale of ['ru', 'en']) {
+    await language(page, locale)
+    await expect(page.getByText(locale === 'ru'
+      ? 'Разрешить этому клиенту читать ваш каталог товаров.'
+      : 'Allow this client to read your product catalog.', { exact: true })).toBeVisible()
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme })
+        await expect(page.locator('html')).toHaveAttribute('data-theme-mode', colorScheme)
+        await firstBox.focus()
+        await expect(firstBox).toBeFocused()
+        await page.keyboard.press('Space')
+        await expect(firstBox).not.toBeChecked()
+        await expect(summary.getByRole('listitem').filter({ hasText: selection[0] })).toHaveCount(0)
+        await page.keyboard.press('Space')
+        await expect(firstBox).toBeChecked()
+        for (const name of selection) {
+          await expect(summary.getByRole('listitem').filter({ hasText: name })).toBeVisible()
+        }
+        await expect(summary.getByText(/^(Code expires at|Код действует до)$/)).toBeVisible()
+        await expect(summary.getByText(/^(Estimated access expiry|Ориентировочное окончание доступа)$/)).toBeVisible()
+        const times = await summary.locator('time').evaluateAll(nodes => nodes.map(node => node.dateTime))
+        assert.deepEqual(times, [verification.expected_access_expires_at, verification.expires_at])
+        const overflow = await page.evaluate(() => {
+          if (document.documentElement.scrollWidth <= window.innerWidth + 1) return []
+          return [...document.querySelectorAll('#app *')]
+            .map(node => ({ tag: node.tagName, rect: node.getBoundingClientRect(), classes: node.getAttribute('class') }))
+            .filter(({ rect }) => rect.width && rect.right > window.innerWidth + 1)
+            .slice(0, 8)
+            .map(({ tag, rect, classes }) => `${tag} +${Math.round(rect.right - window.innerWidth)}px ${classes ?? ''}`)
+        })
+        assert.deepEqual(overflow, [], `shift consent at ${width}px in ${colorScheme} theme and ${locale}`)
+        await capture(page, `shift-consent-${locale}-${width}-${colorScheme}`)
+      }
+    }
+  }
+  if (viewport) await page.setViewportSize(viewport)
+  await page.emulateMedia({ colorScheme: null })
+  await language(page, originalLocale)
+  console.log('PASS keyboard, selection summary, and expiry labels at 390/768/1440 in RU/EN and light/dark')
+}
+
 const shiftActionLabel = /^(Unpublish product|Снятие товара с публикации)$/
 const productLabel = /^(Product connections|Подключения к товарам)$/
 const requestLabel = /^(Request connections|Подключения к заявкам)$/
@@ -315,6 +353,44 @@ async function reconnectShiftAction(page, cli, args) {
   assert.equal(result.$goadmin.resume.request_id, args.request_id)
   await shiftConsent(page, result, [shiftActionLabel], { scope: 'action' })
   return status(cli, args)
+}
+
+async function rejectLiveShiftAfterCanonicalLoginEnd(page, owner) {
+  const activeLogins = () => sql(`SELECT l.id FROM auth_sessions l
+    JOIN administrations a ON a.subject_id=l.subject_id
+    WHERE a.id=${owner} AND l.realm='admin' AND l.scope='authenticated' AND l.revoked_at IS NULL`)
+    .split('\n').filter(Boolean)
+  const existing = new Set(activeLogins())
+  const isolated = await newPage()
+  await login(isolated)
+  const fresh = activeLogins().filter(id => !existing.has(id))
+  assert.equal(fresh.length, 1, 'the disposable fixture must identify exactly one new native login')
+  assert.match(fresh[0], /^[0-9a-f-]{36}$/)
+
+  const cli = await clientForPaths(['/agent/products', '/agent/product-unpublish'])
+  const args = input(seed(owner))
+  await shiftConsent(isolated, await status(cli, args, 'authorization_required'),
+    [productLabel, shiftActionLabel], { scope: 'mixed' })
+  assert.equal((await propose(cli, args)).status, 'pending')
+  const read = { product_id: args.product_id }
+  assert.equal((await tool(cli, 'get_product', read)).id, args.product_id)
+
+  // Model revocation from outside this process, without the browser logout
+  // hook. The first action status still uses the bearer issued above.
+  assert.equal(sql(`UPDATE auth_sessions SET revoked_at=clock_timestamp()
+    WHERE id='${fresh[0]}' AND revoked_at IS NULL RETURNING id`), fresh[0])
+  const ended = await status(cli, args, 'authorization_expired')
+  assert.equal(ended.$goadmin.resume.request_id, args.request_id)
+  assert.equal(sql(`SELECT state FROM admin_confirmed_actions WHERE request_id='${args.request_id}'
+    AND binding_id IS NULL AND normalized_input IS NULL AND review_fields IS NULL`), 'expired')
+  await tool(cli, 'get_product', read, 'authorization_expired')
+  const replacement = await status(cli, args, 'authorization_expired')
+  assert.equal(replacement.$goadmin.resume.request_id, args.request_id)
+  await shiftConsent(page, replacement, [productLabel, shiftActionLabel], { scope: 'mixed' })
+  assert.equal((await status(cli, args)).status, 'expired')
+  assert.equal(sql(`SELECT status FROM starter_products WHERE id=${args.product_id}`), 'published')
+  assert.equal(sql(`SELECT count(*) FROM starter_product_events WHERE product_id='${args.product_id}'`), '0')
+  console.log('PASS a live bearer detects original login revocation, closes sibling access and expires the original UUID')
 }
 
 async function multiResourceAcceptance(page, cli, owner) {
@@ -500,7 +576,24 @@ async function rejectShiftReadAfterRoleRemoval(owner, restricted, product) {
     await permissionCheckbox(owner, 'products:read').click()
     await submit(owner, restricted.role, owner.locator('form button[type="submit"]').first(), 'PUT')
   }
+  const pendingClient = await clientForPaths(['/agent/products'])
+  const pending = await tool(pendingClient, 'get_product', query, 'authorization_required')
+  const consentPage = await restricted.page.context().newPage()
+  await enterShiftCode(consentPage, pending)
+  await consentPage.getByRole('checkbox', { name: productLabel }).check()
   await toggleProductRead()
+  const allow = consentPage.getByRole('button', { name: /^(Allow selected access|Разрешить выбранные доступы)$/ })
+  await allow.click()
+  await expect(consentPage.getByRole('alert')).toHaveText(
+    /^(There is no available access for this request\.|Для этого запроса нет доступных ресурсов\.)$/,
+  )
+  await expect(allow).toBeDisabled()
+  await consentPage.getByRole('button', { name: /^(Deny request|Отклонить запрос)$/ }).click()
+  await expect(consentPage.getByRole('heading', {
+    name: /^(Shift access denied\.|В доступе на смену отказано\.)$/,
+  })).toBeVisible()
+  await tool(pendingClient, 'get_product', query, 'denied')
+  await consentPage.close()
   await tool(client, 'get_product', query, 'denied')
   await tool(client, 'search_requests', {})
   await toggleProductRead()
@@ -509,6 +602,7 @@ async function rejectShiftReadAfterRoleRemoval(owner, restricted, product) {
   await tool(client, 'get_product', query, 'denied')
   await tool(client, 'search_requests', {})
   console.log('PASS loss and restoration of Products permission leaves revoked scope closed and Requests active')
+  console.log('PASS losing every eligible permission leaves pending consent available for denial')
 }
 
 try {
@@ -669,6 +763,10 @@ try {
     'PASS decline, concurrent edit, owner scope and removal of products:unpublish before confirmation',
   )
   if (grouped) await rejectShiftReadAfterRoleRemoval(page, restricted, scoped.product_id)
+  if (grouped) {
+    stage = 'canonical login end with live shift bearers'
+    await rejectLiveShiftAfterCanonicalLoginEnd(page, owner)
+  }
 
   stage = 'closed connections and deadline'
   const ended = input(id2)

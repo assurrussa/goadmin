@@ -240,13 +240,12 @@ func (h *actionHandler) decide(c fiber.Ctx) error {
 		return actionFailure(c, err)
 	}
 	var grant actionGrant
-	var retired []actionGrant
+	var cleanup actionGrantCleanup
 	release := func() {}
 	defer func() { release() }()
 	recheck := func(ctx context.Context) (time.Time, error) {
-		deadline, err := h.checkGrantInTx(ctx, grant)
+		deadline, err := h.checkGrantInTx(ctx, grant, &cleanup)
 		if errors.Is(err, host.ErrReadSessionEnded) || errors.Is(err, host.ErrReadSessionDenied) {
-			retired = append(retired, h.retireDeniedShiftGrant(grant)...)
 			return time.Time{}, errActionExpired
 		}
 		return deadline, err
@@ -271,7 +270,7 @@ func (h *actionHandler) decide(c fiber.Ctx) error {
 	r, err := h.store.decide(c.Context(), b.actor, id, in.Decision == decisionApprove, authorize, recheck)
 	release()
 	release = func() {}
-	if expireErr := h.clearRetired(c.Context(), retired); err == nil {
+	if expireErr := h.clearGrantCleanup(c.Context(), cleanup); err == nil {
 		err = expireErr
 	}
 	if err != nil {

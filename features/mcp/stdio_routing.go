@@ -68,7 +68,7 @@ func (r toolRecovery) steps(in map[string]json.RawMessage, value any, problem *t
 		resume = routingStep{Kind: stepStatus, Tool: r.statusTool, RequestID: id}
 	}
 	switch problem.Error {
-	case "authorization_required":
+	case problemAuthorizationRequired:
 		meta.NextAction = routingStep{Kind: stepConnect, URL: problem.VerificationURL}
 		if r.shift != nil && r.statusTool != "" {
 			meta.Resume = &resume

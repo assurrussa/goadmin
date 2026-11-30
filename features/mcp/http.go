@@ -187,6 +187,14 @@ func (h *resourceHandler) actor(c fiber.Ctx) (context.Context, host.Actor, error
 	}
 	ctx, actor, err := h.authorizeShiftRead(c.Context(), grant)
 	if err != nil {
+		owner := shiftOwner{actor: grant.owner, browser: grant.browser}
+		path := h.resource.Path
+		if errors.Is(err, host.ErrReadSessionEnded) &&
+			store.endObservedLogin(grant.shiftID, path, grant.code, owner) == http.StatusGone {
+			if cleanupErr := h.catalog.clearObservedShift(c.Context(), grant.shiftID, path); cleanupErr != nil {
+				return nil, host.Actor{}, cleanupErr
+			}
+		}
 		return nil, host.Actor{}, err
 	}
 	if _, ok := store.readBearer(h.resource.Path, token); !ok {
@@ -262,7 +270,7 @@ func agentFailure(c fiber.Ctx, err error) error {
 	case errors.Is(err, host.ErrExternalRecoveryRequired):
 		return agentJSON(c, http.StatusConflict, "browser_refresh_required")
 	case errors.Is(err, host.ErrReadSessionEnded):
-		return agentJSON(c, 401, "authorization_required")
+		return agentJSON(c, 401, problemAuthorizationRequired)
 	case errors.Is(err, host.ErrReadSessionDenied), errors.Is(err, crud.ErrDenied):
 		return agentJSON(c, 403, problemDenied)
 	case errors.Is(err, crud.ErrNotFound):
