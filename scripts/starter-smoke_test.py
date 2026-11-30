@@ -118,29 +118,21 @@ class IsolationTests(unittest.TestCase):
             self.assertIsNone(report['cases']['default']['scenarios'])
             self.assertEqual(len(report['diagnosticErrors']), 4)
 
-    def test_assets_stage_copies_server_sources_read_by_resource_tests(self):
+    def test_starter_image_build_and_frontend_checks_run_separately(self):
         repo = Path(__file__).resolve().parent.parent
         asset_stage = (repo / 'examples/starter/Dockerfile').read_text().split(
             'FROM golang:', 1)[0]
-        copies = re.findall(r'^COPY ([^ ]+) ([^ ]+)$', asset_stage, re.MULTILINE)
-        sources = set()
-        for test in (repo / 'resources/scripts').glob('*.test.cjs'):
-            sources.update(re.findall(r"['\"]\.\./\.\./([^'\"]+\.(?:go|js))['\"]", test.read_text()))
-        # The DOM contract composes these paths from a middleware directory;
-        # the literal relative-path scan above cannot discover that form.
-        sources.update({
-            'infrastructure/core/middlewares/browser-recovery.go',
-            'infrastructure/core/middlewares/browser-recovery.css',
-        })
-        self.assertGreaterEqual(len(sources), 3, 'resource recovery contract inputs disappeared')
-        for source in sources:
-            with self.subTest(source=source):
-                self.assertTrue((repo / source).is_file())
-                expected = '/src/' + source
-                self.assertTrue(any(
-                    source == origin and (destination + Path(source).name if destination.endswith('/') else destination) == expected
-                    for origin, destination in copies
-                ), f'assets stage does not copy server contract input {source}')
+        self.assertRegex(asset_stage, r'\bnpm run build-only\b')
+        self.assertNotRegex(asset_stage, r'\bnpm run build(?=\s|$)')
+
+        makefile = (repo / 'Makefile').read_text()
+        self.assertRegex(makefile, r'(?m)^check:[^\n]*\bresources\b')
+        resources = re.search(r'(?m)^resources:[^\n]*\n((?:\t[^\n]*\n)+)', makefile)
+        self.assertIsNotNone(resources)
+        for check in ('test:manifest', 'test:unit', 'type-check'):
+            with self.subTest(check=check):
+                self.assertNotIn(f'npm run {check}', asset_stage)
+                self.assertIn(f'npm run {check}', resources[1])
 
     def test_only_selected_services_and_isolated_storage(self):
         config = smoke.spec('goadmin-smoke-test', '18768', '')
