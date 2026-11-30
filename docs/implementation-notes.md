@@ -21,6 +21,10 @@ Confirmed and delegated operations reserve the same namespace and command
 UUID. A policy change preserves that reservation. Status under another policy
 reports an unknown outcome and the UUID cannot execute again.
 
+The explicitly confirmed development reset removes the delegated receipt table
+with the other admin projections. PostgreSQL tests reapply migrations after
+reset and verify that GoUploads records, audit entries and host-owned data survive.
+
 Remote acceptance targets ChatGPT Web and Codex CLI. The planned Remote MCP
 grant defaults to eight hours and survives ordinary logout and restart. The
 planned browser review can resume from a new login of the original

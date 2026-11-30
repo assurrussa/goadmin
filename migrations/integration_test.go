@@ -25,7 +25,9 @@ func TestMigrateFreshResetAndLegacyRefusal(t *testing.T) {
 
 	require.NoError(t, execSQL(t, ctx, db, `CREATE TABLE host_reset_sentinel (id integer PRIMARY KEY);
 INSERT INTO host_reset_sentinel VALUES (1);
-INSERT INTO files (original_filename, filename, slug) VALUES ('sentinel.png', 'sentinel.png', 'reset-sentinel');`))
+INSERT INTO files (original_filename, filename, slug) VALUES ('sentinel.png', 'sentinel.png', 'reset-sentinel');
+INSERT INTO admin_action_audit (actor_admin_id, action, target_type, target_id, request_id)
+VALUES (1, 'fixture', 'file', '1', 'reset-sentinel');`))
 
 	require.NoError(t, goadminmigrations.Reset(
 		ctx,
@@ -35,6 +37,7 @@ INSERT INTO files (original_filename, filename, slug) VALUES ('sentinel.png', 's
 	))
 	requireTableMissing(t, ctx, db, "goadmin_admin_preferences")
 	requireTableMissing(t, ctx, db, "admin_confirmed_actions")
+	requireTableMissing(t, ctx, db, "admin_delegated_receipts")
 	requireTableMissing(t, ctx, db, "goadmin_branding")
 	requireTableMissing(t, ctx, db, "admin_profile_presentations")
 	requireTableMissing(t, ctx, db, "admin_admission_events")
@@ -49,6 +52,9 @@ INSERT INTO files (original_filename, filename, slug) VALUES ('sentinel.png', 's
 	require.Equal(t, 1, preserved)
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM files WHERE slug = 'reset-sentinel'").Scan(&preserved))
 	require.Equal(t, 1, preserved)
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM admin_action_audit
+WHERE request_id = 'reset-sentinel'`).Scan(&preserved))
+	require.Equal(t, 1, preserved)
 	requireTable(t, ctx, db, "jobs")
 
 	require.NoError(t, goadminmigrations.Migrate(ctx, goadminmigrations.DatabaseConfig{}, db))
@@ -56,7 +62,7 @@ INSERT INTO files (original_filename, filename, slug) VALUES ('sentinel.png', 's
 		"goauth_schema_version", "auth_subjects", "auth_identifiers", "auth_sessions",
 		"auth_roles", "administrations", "users", "goadmin_first_admin_setup_tokens",
 		"goadmin_browser_auth_state", "goadmin_browser_sessions",
-		"admin_confirmed_actions",
+		"admin_confirmed_actions", "admin_delegated_receipts",
 		"admin_admissions", "admin_admission_invitations", "admin_admission_events", "admin_profile_presentations", "goadmin_admin_preferences", "goadmin_branding",
 	} {
 		requireTable(t, ctx, db, table)
@@ -98,6 +104,7 @@ WHERE constraint_schema = 'public'
 		postgres.ResetConfirmation("wrong"),
 	)
 	require.ErrorIs(t, err, postgres.ErrResetConfirmationRequired)
+	requireTable(t, ctx, db, "admin_delegated_receipts")
 	requireTable(t, ctx, db, "admin_profile_presentations")
 	requireTable(t, ctx, db, "admin_admissions")
 	requireTable(t, ctx, db, "admin_admission_invitations")
