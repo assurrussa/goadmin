@@ -250,8 +250,10 @@ func run() error {
 			if storeErr != nil {
 				return fmt.Errorf("initialize private remote image staging: %w", storeErr)
 			}
-			transfer = &remoteImageTransfer{catalog: agentConfig.Catalog, origin: parsedURL, db: db, tx: tx,
-				store: store, uploads: uploadConfig.Uploads.Service, files: uploadConfig.Repository}
+			transfer = &remoteImageTransfer{
+				catalog: agentConfig.Catalog, origin: parsedURL, db: db, tx: tx,
+				store: store, uploads: uploadConfig.Uploads.Service, files: uploadConfig.Repository,
+			}
 			prepare, moduleErr := remoteProductImageModule(agentConfig)
 			if moduleErr != nil {
 				return moduleErr
