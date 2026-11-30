@@ -124,8 +124,10 @@ func newRemoteImageTestHTTP(t *testing.T) (imageTestHTTP, *sql.DB, host.Actor, h
 	if err != nil {
 		t.Fatal(err)
 	}
-	remote, err := mcp.RemoteModule(mcp.RemoteConfig{Catalog: catalog, HMACKey: []byte(strings.Repeat("i", 32)),
-		Clients: []mcp.RemoteClient{{ID: imageTestClient, RedirectURI: imageTestCallback}}})
+	remote, err := mcp.RemoteModule(mcp.RemoteConfig{
+		Catalog: catalog, HMACKey: []byte(strings.Repeat("i", 32)),
+		Clients: []mcp.RemoteClient{{ID: imageTestClient, RedirectURI: imageTestCallback}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,9 +140,11 @@ func newRemoteImageTestHTTP(t *testing.T) (imageTestHTTP, *sql.DB, host.Actor, h
 		t.Fatal(err)
 	}
 	transfer := remoteImageTransfer{catalog: catalog, origin: origin, db: pg, tx: tx, store: store, uploads: uploads.Uploads.Service, files: uploads.Repositories.FileRepo}
-	admin := starterAdminConfig(origin, host.AdminConfigInput{Domain: origin.Hostname(), DomainURL: imageTestOrigin,
+	admin := starterAdminConfig(origin, host.AdminConfigInput{
+		Domain: origin.Hostname(), DomainURL: imageTestOrigin,
 		BaseDomain: origin.Hostname(), BaseDomainURL: imageTestOrigin, Addr: ":8080", StaticDataRoot: dataRoot,
-		CSRFTokenName: "csrf_token", CSRFTokenTTL: time.Hour, SessionTTL: time.Hour, SessionInactiveTTL: time.Hour})
+		CSRFTokenName: "csrf_token", CSRFTokenTTL: time.Hour, SessionTTL: time.Hour, SessionInactiveTTL: time.Hour,
+	})
 	admin.CanonicalSessionBackend = "pgsql"
 	hostCfg := host.Config{
 		Admin: admin, Server: host.ServerConfig{Addr: ":8080", AllowOrigins: []string{imageTestOrigin}},
@@ -308,8 +312,10 @@ func TestRemoteProductImageResumedUploadAndAttach(t *testing.T) {
 	data := imageBytes.Bytes()
 	digest := fmt.Sprintf("%x", sha256.Sum256(data))
 	requestID := uuid.NewString()
-	prepare := map[string]string{"request_id": requestID, "product_id": draft.ID, "revision": draft.Revision,
-		"byte_count": strconv.Itoa(len(data)), "mime_type": "image/png", "sha256": digest}
+	prepare := map[string]string{
+		"request_id": requestID, "product_id": draft.ID, "revision": draft.Revision,
+		"byte_count": strconv.Itoa(len(data)), "mime_type": "image/png", "sha256": digest,
+	}
 	prepared := s.call(bearer, "prepare_draft_product_image_upload", prepare)
 	handoff := prepared["handoff_path"]
 	if !strings.HasPrefix(handoff, remoteImageTransferPath+"/") || prepared["request_id"] != requestID || prepared["handoff_deadline"] == "" || prepared["handoff_state"] != "awaiting_upload" {
