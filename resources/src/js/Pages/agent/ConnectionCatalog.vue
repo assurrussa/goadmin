@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import AppHead from '@/components/layout/AppHead.vue'
+import AppBadge from '@/components/ui/AppBadge.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import FormCheckbox from '@/components/form/FormCheckbox.vue'
 import { adminFetch } from '@/http'
@@ -15,10 +16,10 @@ interface Resource {
   confirmed?: boolean
   permissions?: string[]
   tools?: { name: string; description: string; fields?: string[] }[]
-  connections: { id: string; kind: 'read' | 'confirmed'; expiresAt: string }[]
+  connections: { id: string; kind: 'read' | 'confirmed'; expiresAt: string; shift?: boolean }[]
 }
 
-const props = defineProps<{ resources: Resource[] }>()
+const props = defineProps<{ resources: Resource[]; shiftAvailable?: boolean }>()
 const cards = ref<Resource[]>([])
 const paths = ref<string[]>([])
 watch(
@@ -30,7 +31,10 @@ watch(
   { immediate: true },
 )
 const visible = computed(() => cards.value.filter((r) => r.available || r.connections.length))
-const busy = ref(false)
+const exporting = ref(false)
+const revoking = ref(new Set<string>())
+const failedRevocations = ref(new Set<string>())
+const title = ref<HTMLElement>()
 const error = ref('')
 const message = ref('')
 
@@ -50,8 +54,8 @@ async function post(path: string, body: object) {
 }
 
 async function exportConfig() {
-  if (busy.value || !paths.value.length || paths.value.length > 32) return
-  busy.value = true
+  if (exporting.value || !paths.value.length || paths.value.length > 32) return
+  exporting.value = true
   error.value = message.value = ''
   try {
     const response = await post('/agent-connections/export', { paths: paths.value })
@@ -69,34 +73,71 @@ async function exportConfig() {
   } catch {
     error.value = 'Could not export the selected connections. Reload to check your access.'
   } finally {
-    busy.value = false
+    exporting.value = false
   }
 }
 
-async function revoke(card: Resource, id: string) {
-  if (busy.value) return
-  busy.value = true
+function connectionKey(path: string, id: string) {
+  return `agent-connection-${encodeURIComponent(path)}-${encodeURIComponent(id)}`
+}
+
+async function revoke(path: string, id: string, event: MouseEvent) {
+  const key = connectionKey(path, id)
+  if (revoking.value.has(key)) return
+  const button = event.currentTarget as HTMLButtonElement | null
+  const restoreFocus = button === document.activeElement
+  const row = button?.closest('li')
+  const neighbours = [row?.nextElementSibling, row?.previousElementSibling]
+
+  revoking.value.add(key)
+  failedRevocations.value.delete(key)
   error.value = message.value = ''
   try {
-    await post('/agent-connections/revoke', { path: card.path, connectionId: id })
-    card.connections = card.connections.filter((connection) => connection.id !== id)
+    await post('/agent-connections/revoke', { path, connectionId: id })
+    const current = cards.value.find((card) => card.path === path)
+    if (current)
+      current.connections = current.connections.filter((connection) => connection.id !== id)
     message.value = 'Access closed.'
   } catch {
-    error.value = 'Reload this page to check connection status.'
+    failedRevocations.value.add(key)
   } finally {
-    busy.value = false
+    revoking.value.delete(key)
+  }
+
+  await nextTick()
+  if (
+    restoreFocus &&
+    (document.activeElement === button || document.activeElement === document.body)
+  ) {
+    const next = neighbours
+      .map((item) => item?.querySelector<HTMLButtonElement>('button:not(:disabled)'))
+      .find((item) => item?.isConnected)
+    const focusTarget = button?.isConnected ? button : (next ?? title.value)
+    focusTarget?.focus()
   }
 }
 </script>
 
 <template>
   <AppHead :title="t('Agent connections')" />
-  <main class="space-y-5">
+  <div class="space-y-5">
     <header class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-xl font-semibold text-text-primary">{{ t('Agent connections') }}</h1>
-      <AppButton :disabled="busy || !paths.length" @click="exportConfig">
-        {{ t('Export client configuration') }}
-      </AppButton>
+      <h1 ref="title" tabindex="-1" class="text-xl font-semibold text-text-primary">
+        {{ t('Agent connections') }}
+      </h1>
+      <div class="flex flex-wrap gap-2">
+        <AppButton v-if="shiftAvailable" as-child>
+          <Link href="/agent-connections/shift">{{ t('Connect MCP for a shift') }}</Link>
+        </AppButton>
+        <AppButton
+          :variant="shiftAvailable ? 'secondary' : 'primary'"
+          :loading="exporting"
+          :disabled="!paths.length"
+          @click="exportConfig"
+        >
+          {{ t('Export client configuration') }}
+        </AppButton>
+      </div>
     </header>
     <p v-if="message" role="status">{{ t(message) }}</p>
     <p v-if="error" role="alert" class="text-error">{{ t(error) }}</p>
@@ -114,7 +155,13 @@ async function revoke(card: Resource, id: string) {
         </p>
         <p class="text-sm text-text-secondary">
           {{ t(card.confirmed ? 'Operator-confirmed action' : 'Read access') }} ·
-          {{ t('Access lasts up to 15 minutes and ends when you sign out.') }}
+          {{
+            t(
+              shiftAvailable
+                ? 'Individual connections last up to 15 minutes and end when you sign out.'
+                : 'Access lasts up to 15 minutes and ends when you sign out.',
+            )
+          }}
         </p>
         <ul class="space-y-2">
           <li v-for="tool in card.tools" :key="tool.name">
@@ -129,7 +176,7 @@ async function revoke(card: Resource, id: string) {
           <FormCheckbox
             :label="t('Include in client configuration')"
             :model-value="paths.includes(card.path)"
-            :disabled="busy || (paths.length >= 32 && !paths.includes(card.path))"
+            :disabled="exporting || (paths.length >= 32 && !paths.includes(card.path))"
             @update:model-value="select(card.path, $event)"
           />
           <Link :href="card.path + '/connect'" class="goadmin-link">{{
@@ -141,27 +188,45 @@ async function revoke(card: Resource, id: string) {
         <li
           v-for="connection in card.connections"
           :key="connection.id"
-          class="flex flex-wrap items-center gap-3"
+          class="rounded-lg border border-border-primary px-3 py-2"
         >
-          <code class="break-all">{{ connection.id }}</code>
-          <span>{{
-            t(connection.kind === 'confirmed' ? 'Operator-confirmed action' : 'Read access')
-          }}</span>
-          <span
-            >{{ t('Expires') }}
-            <time :datetime="connection.expiresAt">{{
-              formatDateTime(connection.expiresAt)
-            }}</time></span
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div :id="connectionKey(card.path, connection.id)" class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <AppBadge v-if="connection.shift" variant="outline">
+                  {{ t('Shift access') }}
+                </AppBadge>
+                <AppBadge :variant="connection.kind === 'confirmed' ? 'warning' : 'secondary'">
+                  {{
+                    t(connection.kind === 'confirmed' ? 'Operator-confirmed action' : 'Read access')
+                  }}
+                </AppBadge>
+                <span class="text-sm text-text-secondary">
+                  {{ t('Expires') }}
+                  <time :datetime="connection.expiresAt">{{
+                    formatDateTime(connection.expiresAt)
+                  }}</time>
+                </span>
+              </div>
+              <code class="break-all text-xs text-text-secondary">{{ connection.id }}</code>
+            </div>
+            <AppButton
+              variant="secondary"
+              :aria-describedby="connectionKey(card.path, connection.id)"
+              :loading="revoking.has(connectionKey(card.path, connection.id))"
+              @click="revoke(card.path, connection.id, $event)"
+              >{{ t('Revoke') }}</AppButton
+            >
+          </div>
+          <p
+            v-if="failedRevocations.has(connectionKey(card.path, connection.id))"
+            role="alert"
+            class="mt-2 text-sm text-error"
           >
-          <AppButton
-            variant="secondary"
-            size="sm"
-            :disabled="busy"
-            @click="revoke(card, connection.id)"
-            >{{ t('Revoke') }}</AppButton
-          >
+            {{ t('Reload this page to check connection status.') }}
+          </p>
         </li>
       </ul>
     </section>
-  </main>
+  </div>
 </template>

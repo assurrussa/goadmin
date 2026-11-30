@@ -3,6 +3,7 @@ package mcp
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"slices"
 	"sync"
@@ -27,6 +28,7 @@ type Catalog struct {
 	frozen  bool
 	app     *host.App
 	built   bool
+	shift   *shiftStore
 }
 
 type catalogEntry struct {
@@ -37,6 +39,7 @@ type catalogEntry struct {
 	permissions []string
 	tools       []catalogTool
 	handler     catalogAccess
+	proxy       netip.Addr
 }
 
 type catalogTool struct {
@@ -60,7 +63,7 @@ func (c *Catalog) registerRead(cfg Config, owner string, r Resource) error {
 	}
 	entry := &catalogEntry{
 		owner: owner, title: r.Consent.Title, description: r.Description,
-		permissions: []string{r.Permission.String()},
+		permissions: []string{r.Permission.String()}, proxy: cfg.TrustedProxy,
 	}
 	if entry.title == "" {
 		entry.title = r.Name
@@ -99,8 +102,8 @@ func (c *Catalog) registerAction(cfg Config, owner string, a Action) error {
 	}
 	return c.register(cfg.Origin, a.Path, &catalogEntry{
 		owner: owner, title: a.Title, description: a.Description, confirmed: true,
-		permissions: permissions,
-		tools:       []catalogTool{{Name: a.ProposeTool, Description: a.ConfirmLabel}, {Name: a.StatusTool, Fields: fields}},
+		permissions: permissions, proxy: cfg.TrustedProxy,
+		tools: []catalogTool{{Name: a.ProposeTool, Description: a.ConfirmLabel}, {Name: a.StatusTool, Fields: fields}},
 	})
 }
 
@@ -161,10 +164,35 @@ func (c *Catalog) Module() (host.Module, error) {
 		owners = append(owners, e.owner)
 	}
 	slices.Sort(owners)
+	routes := []string{"GET " + catalogPath, "POST " + catalogExport, "POST " + catalogRevoke}
+	if _, ok := c.shiftProxy(); ok {
+		routes = append(routes, shiftRoutes()...)
+	}
 	return host.DefinedFeatureModule(host.ModuleDescriptor{
-		Key: catalogKey, Requires: slices.Compact(owners),
-		Routes: []string{"GET " + catalogPath, "POST " + catalogExport, "POST " + catalogRevoke},
+		Key: catalogKey, Requires: slices.Compact(owners), Routes: routes,
 	}, catalogFeature{catalog: c}), nil
+}
+
+// A common device endpoint must use one trusted socket-peer policy.
+// Heterogeneous entries retain their individual routes.
+func (c *Catalog) shiftProxy() (netip.Addr, bool) {
+	var proxy netip.Addr
+	first := true
+	for _, entry := range c.entries {
+		if first {
+			proxy, first = entry.proxy, false
+		} else if proxy != entry.proxy {
+			return netip.Addr{}, false
+		}
+	}
+	return proxy, !first
+}
+
+func (c *Catalog) describe(d description) description {
+	if c != nil && c.shift != nil {
+		d.ShiftVersion = shiftVersion
+	}
+	return d
 }
 
 type catalogFeature struct{ catalog *Catalog }
@@ -190,6 +218,12 @@ func (f catalogFeature) Build(host.Menu) host.ExtensionBuilder {
 		}
 		c.app, c.built = app, true
 		h := catalogHandler{app: app, catalog: c}
-		return host.NewExtension().WithRegister(h.register), nil
+		ext := host.NewExtension().WithRegister(h.register)
+		if proxy, ok := c.shiftProxy(); ok {
+			c.shift = newShiftStore(c.origin.String())
+			shift := shiftHandler{catalogHandler: h, device: resourceHandler{originHost: c.origin.Host, trustedProxy: proxy}}
+			ext.WithMiddlewares(shift.nativeLogout).WithPublicRegister(shift.registerDevice).WithRegister(shift.registerBrowser)
+		}
+		return ext, nil
 	}
 }

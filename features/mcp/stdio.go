@@ -11,10 +11,12 @@ import (
 )
 
 // RunStdio serves the configured resource over the process's stdin/stdout.
-// The admin origin supplies tool metadata. Device secrets and grants remain
-// in local process memory, and credentials are never included in MCP results.
+// It uses resource-local pairing. The admin origin supplies tool metadata.
+// Bearer tokens remain in memory and credentials are never included in MCP results.
 func RunStdio(ctx context.Context, origin, resourcePath string) error {
-	return RunStdioWithConfig(ctx, StdioConfig{Origin: origin, ResourcePaths: []string{resourcePath}})
+	cfg := StdioConfig{Origin: origin, ResourcePaths: []string{resourcePath}}
+	server, err := stdioServerWithKeychain(ctx, cfg, nil, nil)
+	return runStdio(ctx, server, err)
 }
 
 func addResourceTools(server *sdk.Server, gateway *gateway, d description) {
@@ -22,7 +24,7 @@ func addResourceTools(server *sdk.Server, gateway *gateway, d description) {
 		addActionTools(server, gateway, d)
 	}
 	if s := d.Search; s != nil {
-		addReadTool(server, s.ToolName, s.Description, searchInput(*s),
+		addReadTool(server, gateway, s.ToolName, s.Description, searchInput(*s),
 			searchSchema(d.ID, s.Fields),
 			func(in map[string]json.RawMessage) bool {
 				_, ok := s.filters(in)
@@ -34,7 +36,7 @@ func addResourceTools(server *sdk.Server, gateway *gateway, d description) {
 	if detail := d.Detail; detail != nil {
 		in := objectSchema()
 		addParameter(in, detail.ID)
-		addReadTool(server, detail.ToolName, detail.Description, in, recordSchema(d.ID, detail.Fields),
+		addReadTool(server, gateway, detail.ToolName, detail.Description, in, recordSchema(d.ID, detail.Fields),
 			func(in map[string]json.RawMessage) bool {
 				_, ok := detail.recordID(in)
 				return ok
@@ -53,11 +55,11 @@ type toolProblem struct {
 }
 
 func addReadTool(
-	server *sdk.Server, name, description string,
+	server *sdk.Server, gateway *gateway, name, description string,
 	input, output *jsonschema.Schema, valid func(map[string]json.RawMessage) bool,
 	read func(context.Context, map[string]json.RawMessage) (any, *toolProblem),
 ) {
-	addAdminTool(server, name, description, input, output, toolRecovery{readTool: name}, valid, read)
+	addAdminTool(server, name, description, input, output, toolRecovery{readTool: name, shift: gateway.shift}, valid, read)
 }
 
 func addAdminTool(

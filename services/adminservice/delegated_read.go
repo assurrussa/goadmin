@@ -36,12 +36,14 @@ type ReadSessionBinding struct {
 }
 
 type delegatedReadPolicy struct {
-	seal         func() (cipher.AEAD, error)
-	isSuperAdmin func(context.Context, int64) bool
-	roles        integrationroles.RolePreviewReader
+	seal           func() (cipher.AEAD, error)
+	checkSuperRole func(context.Context, goauth.SubjectID) (bool, error)
+	roles          integrationroles.RolePreviewReader
 }
 
-func WithDelegatedReadPolicy(owner func(context.Context, int64) bool, roles integrationroles.RolePreviewReader) Option {
+func WithDelegatedReadPolicy(
+	owner func(context.Context, goauth.SubjectID) (bool, error), roles integrationroles.RolePreviewReader,
+) Option {
 	return func(s *Service) error {
 		if owner == nil || roles == nil {
 			return errors.New("delegated reads require role preview authority")
@@ -134,10 +136,14 @@ func (s *Service) ResolveDelegatedRead(ctx context.Context, b ReadSessionBinding
 	}
 	if rawPreview := sess.Get(integrationroles.RolePreviewSessionKey); rawPreview != nil {
 		id, ok := rawPreview.(int64)
-		if !ok {
+		if !ok || id <= 0 {
 			return ctx, models.Admin{}, ErrReadSessionDenied
 		}
-		ctx, _, err = integrationroles.ResolveRolePreview(ctx, s.delegatedReads.isSuperAdmin(ctx, admin.ID), s.delegatedReads.roles, id)
+		owner, ownerErr := s.delegatedReads.checkSuperRole(ctx, b.subject)
+		if ownerErr != nil {
+			return ctx, models.Admin{}, ownerErr
+		}
+		ctx, _, err = integrationroles.ResolveCanonicalRolePreview(ctx, owner, s.delegatedReads.roles, id)
 		if errors.Is(err, integrationroles.ErrInvalidRolePreview) {
 			return ctx, models.Admin{}, ErrReadSessionDenied
 		}

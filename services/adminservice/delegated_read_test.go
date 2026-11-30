@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/assurrussa/goauth"
+	"github.com/assurrussa/goauth/rbac"
 	"github.com/assurrussa/goauth/testkit"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/session"
@@ -24,7 +25,11 @@ import (
 	"github.com/assurrussa/goadmin/models"
 )
 
-type delegatedPreview struct{ permitted bool }
+type delegatedPreview struct {
+	permitted     bool
+	roleErr       error
+	permissionErr error
+}
 
 type delegatedReadMember struct {
 	admin models.Admin
@@ -38,11 +43,17 @@ func (m *delegatedReadMember) GetBySubjectID(_ context.Context, subjectID goauth
 	return m.admin, nil
 }
 
-func (*delegatedPreview) GetRole(context.Context, int64) (*auth.Role, error) {
+func (p *delegatedPreview) GetRole(context.Context, int64) (*auth.Role, error) {
+	if p.roleErr != nil {
+		return nil, p.roleErr
+	}
 	return &auth.Role{ID: 2, Name: "Viewer"}, nil
 }
 
 func (p *delegatedPreview) ListRolePermissions(context.Context, int64) ([]auth.Permission, error) {
+	if p.permissionErr != nil {
+		return nil, p.permissionErr
+	}
 	if p.permitted {
 		return []auth.Permission{{Domain: "product_events", Action: auth.PermissionActionRead}}, nil
 	}
@@ -64,11 +75,15 @@ func TestDelegatedReadSessionLifecycle(t *testing.T) {
 	member := &delegatedReadMember{admin: admin}
 	roles := &delegatedPreview{}
 	isOwner := true
+	var ownerErr error
 	store := session.NewStore()
 	journal := browserstate.NewMemory()
 	service := NewService(store, roleServiceStub{}, WithRuntime(fixture.Runtime, member),
 		WithBrowserState(journal),
-		WithDelegatedReadPolicy(func(context.Context, int64) bool { return isOwner }, roles))
+		WithDelegatedReadPolicy(func(_ context.Context, subject goauth.SubjectID) (bool, error) {
+			require.Equal(t, admin.SubjectID, subject)
+			return isOwner, ownerErr
+		}, roles))
 	service.identityLinkSessions = fixture.Store
 
 	app := fiber.New()
@@ -153,6 +168,23 @@ func TestDelegatedReadSessionLifecycle(t *testing.T) {
 		ctx, _, resolveErr = service.ResolveDelegatedRead(t.Context(), pin)
 		require.NoError(t, resolveErr)
 		require.True(t, auth.RolePreviewAllows(ctx, key))
+		outage := errors.New("RBAC store unavailable")
+		for _, failure := range []*error{&ownerErr, &roles.roleErr, &roles.permissionErr} {
+			*failure = outage
+			_, _, resolveErr = service.ResolveDelegatedRead(t.Context(), pin)
+			require.ErrorIs(t, resolveErr, outage)
+			require.NotErrorIs(t, resolveErr, ErrReadSessionDenied)
+			*failure = nil
+		}
+		ctx, _, resolveErr = service.ResolveDelegatedRead(t.Context(), pin)
+		require.NoError(t, resolveErr)
+		require.True(t, auth.RolePreviewAllows(ctx, key))
+		for _, lookup := range []*error{&roles.roleErr, &roles.permissionErr} {
+			*lookup = rbac.ErrRoleNotFound
+			_, _, resolveErr = service.ResolveDelegatedRead(t.Context(), pin)
+			require.ErrorIs(t, resolveErr, ErrReadSessionDenied)
+			*lookup = nil
+		}
 		isOwner = false
 		_, _, resolveErr = service.ResolveDelegatedRead(t.Context(), pin)
 		require.ErrorIs(t, resolveErr, ErrReadSessionDenied)
@@ -240,7 +272,9 @@ func TestDelegatedReadSessionLifecycle(t *testing.T) {
 
 func TestDelegatedExternalReadFollowsOnlyTheApprovingLogin(t *testing.T) {
 	f := newExternalFixture(t)
-	require.NoError(t, WithDelegatedReadPolicy(func(context.Context, int64) bool { return true }, &delegatedPreview{})(f.service))
+	require.NoError(t, WithDelegatedReadPolicy(
+		func(context.Context, goauth.SubjectID) (bool, error) { return true, nil }, &delegatedPreview{},
+	)(f.service))
 	f.service.identityLinkSessions = f.runtime.Store
 	var pin ReadSessionBinding
 	f.app.Post("/consent", func(c fiber.Ctx) error {

@@ -495,7 +495,7 @@
     ]
   },
   "src/js/Pages/agent/ConnectionCatalog.vue": {
-    "file": "js/ConnectionCatalog-CxGerg6p.js",
+    "file": "js/ConnectionCatalog-Ddf40le6.js",
     "name": "ConnectionCatalog",
     "src": "src/js/Pages/agent/ConnectionCatalog.vue",
     "isDynamicEntry": true,
@@ -536,6 +536,24 @@
       "src/js/app.ts",
       "_PageActionBar.vue_vue_type_script_setup_true_lang-DQC_P7Lj.js",
       "_FormInput.vue_vue_type_script_setup_true_lang-Dm7nH_ut.js",
+      "_AppInput.vue_vue_type_script_setup_true_lang-BkHzobws.js"
+    ]
+  },
+  "src/js/Pages/agent/ShiftConsent.vue": {
+    "file": "js/ShiftConsent-ow7v9ieF.js",
+    "name": "ShiftConsent",
+    "src": "src/js/Pages/agent/ShiftConsent.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_editor-dOti_1EL.js",
+      "src/js/app.ts",
+      "_FormCheckbox.vue_vue_type_script_setup_true_lang-C-C1W_UQ.js",
+      "_FormInput.vue_vue_type_script_setup_true_lang-Dm7nH_ut.js",
+      "_AppHead.vue_vue_type_script_setup_true_lang-BJiuMIxO.js",
+      "_Card.vue_vue_type_script_setup_true_lang-h7me6DCN.js",
+      "_Checkbox.vue_vue_type_script_setup_true_lang-BYnw4B_t.js",
+      "_check-cQ6SJYC-.js",
+      "_VisuallyHidden-BTMtOWP3.js",
       "_AppInput.vue_vue_type_script_setup_true_lang-BkHzobws.js"
     ]
   },
@@ -1200,6 +1218,7 @@
       "src/js/Pages/agent/ConnectionCatalog.vue",
       "src/js/Pages/agent/ProductEventsAccess.vue",
       "src/js/Pages/agent/ReadAccess.vue",
+      "src/js/Pages/agent/ShiftConsent.vue",
       "src/js/Pages/auth/AdmissionWaitingPage.vue",
       "src/js/Pages/auth/ForgotPasswordPage.vue",
       "src/js/Pages/auth/LoginPage.vue",

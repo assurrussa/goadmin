@@ -19,7 +19,12 @@ func main() {
 		return
 	}
 	if err == nil {
-		err = mcp.RunStdioWithConfig(context.Background(), cfg)
+		ctx := context.Background()
+		if cfg.fromFile {
+			err = mcp.RunStdioWithConfig(ctx, cfg.StdioConfig)
+		} else {
+			err = mcp.RunStdio(ctx, cfg.Origin, cfg.ResourcePaths[0])
+		}
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
@@ -27,8 +32,13 @@ func main() {
 	}
 }
 
-func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (mcp.StdioConfig, error) {
-	var cfg mcp.StdioConfig
+type commandConfig struct {
+	mcp.StdioConfig
+	fromFile bool
+}
+
+func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (commandConfig, error) {
+	var cfg commandConfig
 	flags := flag.NewFlagSet("goadmin-mcp", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	file := flags.String("config", "", "version 1 JSON file; excludes the legacy flags and ignores their environment variables")
@@ -51,7 +61,9 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (m
 			return cfg, errors.New("mcp: could not open config file")
 		}
 		defer f.Close()
-		return decodeConfig(f)
+		cfg.StdioConfig, err = decodeConfig(f)
+		cfg.fromFile = true
+		return cfg, err
 	}
 	if !explicit["admin-url"] {
 		*origin = getenv("GOADMIN_URL")
@@ -59,7 +71,8 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (m
 	if !explicit["resource-path"] {
 		*path = getenv("GOADMIN_MCP_RESOURCE_PATH")
 	}
-	return mcp.StdioConfig{Origin: *origin, ResourcePaths: []string{*path}}, nil
+	cfg.StdioConfig = mcp.StdioConfig{Origin: *origin, ResourcePaths: []string{*path}}
+	return cfg, nil
 }
 
 func decodeConfig(r io.Reader) (mcp.StdioConfig, error) {

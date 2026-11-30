@@ -166,6 +166,21 @@ func (s *RoleService) ListSubjectRoles(ctx context.Context, subjectID string) ([
 	return roles, nil
 }
 
+// CheckCanonicalSuperSubject reads current role membership for an already
+// verified subject and preserves authority lookup errors.
+func (s *RoleService) CheckCanonicalSuperSubject(ctx context.Context, subject goauth.SubjectID) (bool, error) {
+	roles, err := s.service.SubjectRoles(ctx, subject)
+	if err != nil {
+		return false, err
+	}
+	for _, role := range roles {
+		if role.Slug == SuperAdminRole {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (s *RoleService) ListPermissions(ctx context.Context, filter PermissionFilter) ([]Permission, error) {
 	keys, err := rbacPermissionKeys(filter.Keys)
 	if err != nil {
@@ -238,7 +253,7 @@ func (s *RoleService) HasPermission(ctx context.Context, subjectID string, key P
 		return false, ErrInvalidPermission
 	}
 
-	return s.service.Can(ctx, parsed, permission), nil
+	return s.service.Check(ctx, parsed, permission)
 }
 
 func (s *RoleService) ListAllPermissions(ctx context.Context) ([]Permission, error) {
@@ -408,6 +423,15 @@ func (s *GuardService) SubjectGuardCheck(
 	allowed, err := s.permissionUseCase.HasPermission(ctx, subjectID, key)
 
 	return err == nil && allowed
+}
+
+// CheckCanonicalSubjectPermission preserves failures while authorizing a
+// previously verified subject from the current RBAC source and role preview.
+func (s *GuardService) CheckCanonicalSubjectPermission(ctx context.Context, subjectID string, key PermissionKey) (bool, error) {
+	if !RolePreviewAllows(ctx, key) {
+		return false, nil
+	}
+	return s.permissionUseCase.HasPermission(WithCanonicalAuthorization(ctx), subjectID, key)
 }
 
 func (s *GuardService) IsSuperSubject(ctx context.Context, subjectID string) bool {

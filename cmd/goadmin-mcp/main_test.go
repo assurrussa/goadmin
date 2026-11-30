@@ -43,11 +43,13 @@ func TestLegacyFlagsAndFileAreExclusive(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "https://flag.test", cfg.Origin)
 	require.Equal(t, []string{"/env"}, cfg.ResourcePaths)
+	require.False(t, cfg.fromFile)
 	unexpectedEnv := func(string) string { t.Fatal("read legacy env with -config"); return "" }
 	cfg, err = parseConfig([]string{"-config", file}, unexpectedEnv, io.Discard)
 	require.NoError(t, err)
 	require.Equal(t, "https://file.test", cfg.Origin)
 	require.Equal(t, []string{"/file"}, cfg.ResourcePaths)
+	require.True(t, cfg.fromFile)
 	for _, flag := range []string{"-resource-path=", "-admin-url=https://flag.test"} {
 		_, err = parseConfig([]string{flag, "-config", file}, getenv, io.Discard)
 		require.Error(t, err)

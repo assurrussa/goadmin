@@ -97,6 +97,12 @@ func (s *Service) AdminCan(
 	return s.AdminGuardCheck(ctx, adminID, integrationroles.NewPermissionKey(domain, action))
 }
 
+func (s *Service) CheckCanonicalSubjectPermission(
+	ctx context.Context, subjectID string, key integrationroles.PermissionKey,
+) (bool, error) {
+	return s.subjectGuard.CheckCanonicalSubjectPermission(ctx, subjectID, key)
+}
+
 func (s *Service) GetRolesAdmin(ctx context.Context, adminID int64) ([]integrationroles.Role, error) {
 	subjectID := s.subjectIDForAdmin(ctx, adminID)
 	if subjectID == "" {

@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
+
+	"github.com/assurrussa/goauth/rbac"
 )
 
 // RolePreviewSessionKey belongs to the authenticated browser session.
@@ -18,15 +20,38 @@ type RolePreviewReader interface {
 // ResolveRolePreview builds the current read policy for a session-owned role.
 // Callers still check the operator's actual authority for each resource.
 func ResolveRolePreview(ctx context.Context, owner bool, reader RolePreviewReader, id int64) (context.Context, *Role, error) {
+	return resolveRolePreview(ctx, owner, reader, id, false)
+}
+
+// ResolveCanonicalRolePreview distinguishes unavailable policy from a
+// definitive denial when rechecking an existing delegated binding.
+func ResolveCanonicalRolePreview(
+	ctx context.Context, owner bool, reader RolePreviewReader, id int64,
+) (context.Context, *Role, error) {
+	return resolveRolePreview(ctx, owner, reader, id, true)
+}
+
+func resolveRolePreview(
+	ctx context.Context, owner bool, reader RolePreviewReader, id int64, preserveLookupError bool,
+) (context.Context, *Role, error) {
 	if id <= 0 || !owner || reader == nil {
 		return ctx, nil, ErrInvalidRolePreview
 	}
 	role, err := reader.GetRole(ctx, id)
-	if err != nil || role == nil {
+	if err != nil {
+		if preserveLookupError && !previewRoleMissing(err) {
+			return ctx, nil, err
+		}
+		return ctx, nil, ErrInvalidRolePreview
+	}
+	if role == nil {
 		return ctx, nil, ErrInvalidRolePreview
 	}
 	permissions, err := reader.ListRolePermissions(ctx, id)
 	if err != nil {
+		if preserveLookupError && previewRoleMissing(err) {
+			return ctx, nil, ErrInvalidRolePreview
+		}
 		return ctx, nil, err
 	}
 	if role.Slug == SuperAdminRole {
@@ -37,6 +62,10 @@ func ResolveRolePreview(ctx context.Context, owner bool, reader RolePreviewReade
 		keys[NewPermissionKey(permission.Domain, permission.Action)] = true
 	}
 	return WithRolePreview(ctx, keys), role, nil
+}
+
+func previewRoleMissing(err error) bool {
+	return errors.Is(err, rbac.ErrRoleNotFound) || errors.Is(err, ErrRoleNotFound)
 }
 
 // PreviewPermissions is request-local presentation policy, never an identity or grant.

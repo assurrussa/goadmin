@@ -23,6 +23,7 @@ it('exports only selected paths and retains a connection when revocation fails',
   })
   app.mount(root)
   try {
+    expect(root.querySelector('a[href="/agent-connections/shift"]')).toBeNull()
     const submit = root.querySelector('header button') as HTMLButtonElement
     expect(submit.disabled).toBe(true)
     expect(root.querySelector('time')?.dateTime).toBe('2026-11-29T14:22:00Z')
@@ -57,5 +58,61 @@ it('exports only selected paths and retains a connection when revocation fails',
   } finally {
     app.unmount()
     root.remove()
+  }
+})
+
+it('opens shift consent when enabled and revokes only the selected connection row', async () => {
+  applyLocale('en')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp(Connections, {
+    shiftAvailable: true,
+    resources: [
+      {
+        path: '/agent/products',
+        title: 'Products',
+        available: true,
+        connections: [
+          {
+            id: 'shift-connection',
+            kind: 'read',
+            expiresAt: '2026-11-30T14:22:00Z',
+            shift: true,
+          },
+          { id: 'legacy-connection', kind: 'read', expiresAt: '2026-11-30T08:30:00Z' },
+        ],
+      },
+    ],
+  })
+  app.mount(root)
+  try {
+    expect(root.querySelector('a[href="/agent-connections/shift"]')?.textContent).toContain(
+      'Connect MCP for a shift',
+    )
+    const rows = root.querySelectorAll<HTMLLIElement>('li')
+    expect(rows[0].textContent).toContain('Shift access')
+    const first = rows[0].querySelector('button')!
+    const second = rows[1].querySelector('button')!
+    let resolve!: (response: Response) => void
+    vi.mocked(adminFetch).mockReturnValueOnce(new Promise((finish) => (resolve = finish)))
+    first.focus()
+    first.click()
+    await nextTick()
+    expect(first.disabled).toBe(true)
+    expect(second.disabled).toBe(false)
+    resolve(new Response(null, { status: 204 }))
+    await vi.waitFor(() => expect(document.activeElement).toBe(second))
+    expect(root.textContent).not.toContain('shift-connection')
+    expect(root.textContent).toContain('legacy-connection')
+    expect(adminFetch).toHaveBeenLastCalledWith(
+      '/agent-connections/revoke',
+      expect.objectContaining({
+        body: JSON.stringify({ path: '/agent/products', connectionId: 'shift-connection' }),
+      }),
+    )
+  } finally {
+    app.unmount()
+    root.remove()
+    vi.mocked(adminFetch).mockReset()
   }
 })

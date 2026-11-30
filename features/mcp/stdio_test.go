@@ -43,7 +43,9 @@ func TestStdioResource(t *testing.T) { //nolint:gocognit,gocyclo // One subproce
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case testResourcePath + "/describe":
-			_ = json.NewEncoder(w).Encode(testResource().description())
+			d := testResource().description()
+			d.ShiftVersion = shiftVersion
+			_ = json.NewEncoder(w).Encode(d)
 		case testResourcePath + "/pair":
 			pairCalls.Add(1)
 			_ = json.NewEncoder(w).Encode(gatewayPairing{

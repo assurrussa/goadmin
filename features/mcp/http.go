@@ -32,6 +32,7 @@ const (
 	decisionApprove      = "approve"
 	propGrants           = "grants"
 	propDescription      = "description"
+	propConnectPath      = "connectPath"
 	problemExpired       = "authorization_expired"
 	problemDenied        = "denied"
 	problemNotFound      = "not_found"
@@ -48,13 +49,14 @@ type resourceHandler struct {
 	origin       string
 	originHost   string
 	trustedProxy netip.Addr
+	catalog      *Catalog
 }
 
 func newHandler(app *host.App, cfg Config, resource Resource, reader Reader) *resourceHandler {
 	origin, _ := adminOrigin(cfg.Origin)
 	return &resourceHandler{
 		app: app, resource: resource, reader: reader, resolveRead: app.ResolveDelegatedRead, grants: newGrantStore(),
-		origin: cfg.Origin, originHost: origin.Host, trustedProxy: cfg.TrustedProxy,
+		origin: cfg.Origin, originHost: origin.Host, trustedProxy: cfg.TrustedProxy, catalog: cfg.Catalog,
 	}
 }
 
@@ -87,16 +89,24 @@ func (h *resourceHandler) describe(c fiber.Ctx) error {
 	if len(c.Body()) != 0 && !readAgentJSON(c, &struct{}{}) {
 		return agentJSON(c, http.StatusBadRequest, "invalid_request")
 	}
-	return c.JSON(h.resource.description())
+	return c.JSON(h.catalog.describe(h.resource.description()))
 }
 
 func (h *resourceHandler) deviceOnly(c fiber.Ctx) error {
+	return h.checkDeviceBodyLimit(c, maxRequestSize)
+}
+
+func (h *resourceHandler) deviceBodyLimit(maxBytes int) fiber.Handler {
+	return func(c fiber.Ctx) error { return h.checkDeviceBodyLimit(c, maxBytes) }
+}
+
+func (h *resourceHandler) checkDeviceBodyLimit(c fiber.Ctx, maxBytes int) error {
 	c.Set("Cache-Control", "no-store")
 	if !strings.EqualFold(c.Get("Host"), h.originHost) ||
 		c.Get("Origin") != "" || c.Get("Cookie") != "" || c.Get("Sec-Fetch-Site") != "" {
 		return agentJSON(c, 403, problemDenied)
 	}
-	if len(c.Body()) > maxRequestSize {
+	if len(c.Body()) > maxBytes {
 		return agentJSON(c, 413, "invalid_request")
 	}
 	return c.Next()
@@ -164,20 +174,80 @@ func (h *resourceHandler) actor(c fiber.Ctx) (context.Context, host.Actor, error
 		return nil, host.Actor{}, host.ErrReadSessionEnded
 	}
 	grant, ok := h.grants.lookup(token)
+	if ok {
+		return h.authorizeReadGrant(c.Context(), grant)
+	}
+	if h.catalog == nil || h.catalog.shift == nil {
+		return nil, host.Actor{}, host.ErrReadSessionEnded
+	}
+	store := h.catalog.shift
+	grant, ok = store.readBearer(h.resource.Path, token)
 	if !ok {
 		return nil, host.Actor{}, host.ErrReadSessionEnded
 	}
-	ctx, actor, err := h.resolveRead(integrationroles.WithCanonicalAuthorization(c.Context()), grant.binding)
+	ctx, actor, err := h.authorizeShiftRead(c.Context(), grant)
+	if err != nil {
+		return nil, host.Actor{}, err
+	}
+	if _, ok := store.readBearer(h.resource.Path, token); !ok {
+		return nil, host.Actor{}, host.ErrReadSessionEnded
+	}
+	return ctx, actor, nil
+}
+
+func (h *resourceHandler) authorizeShiftRead(ctx context.Context, grant readGrant) (context.Context, host.Actor, error) {
+	policy, actor, err := h.resolveReadGrant(ctx, grant)
+	if err == nil {
+		var allowed bool
+		allowed, err = h.checkShiftReadPermission(policy, actor)
+		if err == nil && !allowed {
+			err = host.ErrReadSessionDenied
+		}
+	}
+	if errors.Is(err, host.ErrReadSessionDenied) {
+		owner := shiftOwner{actor: grant.owner, browser: grant.browser}
+		h.catalog.shift.revokeRead(h.resource.Path, grant.code, owner)
+	}
+	return policy, actor, err
+}
+
+func (h *resourceHandler) authorizeReadGrant(ctx context.Context, grant readGrant) (context.Context, host.Actor, error) {
+	ctx, actor, err := h.resolveReadGrant(ctx, grant)
+	if err != nil {
+		return nil, host.Actor{}, err
+	}
+	if !h.canRead(ctx, actor) {
+		return nil, host.Actor{}, host.ErrReadSessionDenied
+	}
+	return ctx, actor, nil
+}
+
+func (h *resourceHandler) resolveReadGrant(ctx context.Context, grant readGrant) (context.Context, host.Actor, error) {
+	ctx, actor, err := h.resolveRead(integrationroles.WithCanonicalAuthorization(ctx), grant.binding)
 	if err != nil {
 		return nil, host.Actor{}, err
 	}
 	if actor != grant.owner {
 		return nil, host.Actor{}, host.ErrReadSessionEnded
 	}
-	if !h.canRead(ctx, actor) {
-		return nil, host.Actor{}, host.ErrReadSessionDenied
-	}
 	return ctx, actor, nil
+}
+
+type shiftReadPermissionChecker interface {
+	CheckCanonicalSubjectPermission(ctx context.Context, subjectID string, key host.PermissionKey) (bool, error)
+}
+
+func (h *resourceHandler) checkShiftReadPermission(ctx context.Context, actor host.Actor) (bool, error) {
+	roles := h.app.Unwrap().RolesService()
+	if checker, ok := roles.(shiftReadPermissionChecker); ok {
+		return checker.CheckCanonicalSubjectPermission(ctx, actor.SubjectID, h.resource.Permission)
+	}
+	// A custom boolean guard can authorize a read, but cannot establish that a
+	// denial is definitive enough to retire the resource for the whole shift.
+	if h.canRead(ctx, actor) {
+		return true, nil
+	}
+	return false, errors.New("MCP work-shift permission check unavailable")
 }
 
 func (h *resourceHandler) canRead(ctx context.Context, actor host.Actor) bool {
@@ -325,7 +395,7 @@ func (h *resourceHandler) renderConnect(c fiber.Ctx, grants []string) error {
 	c.Set("Cache-Control", "no-store")
 	c.Set("Referrer-Policy", "same-origin")
 	return h.app.Render(c, approvalPage, map[string]any{
-		propGrants: grants, "connectPath": h.connectPath(), propTitle: consent.Title,
+		propGrants: grants, propConnectPath: h.connectPath(), propTitle: consent.Title,
 		propDescription: consent.Description, "backHref": consent.BackHref, "backText": consent.BackText,
 	})
 }
