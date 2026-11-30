@@ -28,7 +28,7 @@ func remoteOperationScope(policy OperationPolicy) string {
 	switch policy {
 	case PolicyRead:
 		return remoteScopeRead
-	case PolicyDelegated:
+	case PolicyDelegated, PolicyConfirmed:
 		return remoteScopeWrite
 	default:
 		return ""
@@ -219,7 +219,13 @@ func (h *remoteHandler) serveAuthenticatedMCP(w http.ResponseWriter, r *http.Req
 	}
 	server := sdk.NewServer(&sdk.Implementation{Name: "goadmin", Version: "0.35.0"}, nil)
 	for _, group := range groups {
-		if err := addRemoteOperationTools(server, group.entry, grant.Actor, group.admit); err != nil {
+		var err error
+		if group.entry.operation.Policy == PolicyConfirmed {
+			err = addRemoteConfirmedTools(server, group.entry, grant, group.admit)
+		} else {
+			err = addRemoteOperationTools(server, group.entry, grant.Actor, group.admit)
+		}
+		if err != nil {
 			http.Error(w, "Remote MCP operations unavailable", http.StatusServiceUnavailable)
 			return
 		}
