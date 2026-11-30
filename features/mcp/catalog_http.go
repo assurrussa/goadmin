@@ -182,6 +182,7 @@ type catalogCard struct {
 	Description string              `json:"description,omitempty"`
 	Available   bool                `json:"available"`
 	Confirmed   bool                `json:"confirmed,omitempty"`
+	Remote      bool                `json:"remote,omitempty"`
 	Permissions []string            `json:"permissions,omitempty"`
 	Tools       []catalogTool       `json:"tools,omitempty"`
 	Connections []catalogConnection `json:"connections"`
@@ -213,6 +214,15 @@ func (h catalogHandler) page(c fiber.Ctx) error {
 			card.Permissions = entry.permissions
 		}
 		cards = append(cards, card)
+	}
+	if h.catalog.remote != nil {
+		connections, err := h.catalog.remote.catalogConnections(c.Context(), session.actor)
+		if err != nil && !errors.Is(err, errRemoteGrantUnavailable) {
+			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+		}
+		if len(connections) > 0 {
+			cards = append(cards, catalogCard{Path: remoteResourcePath, Title: "Remote MCP", Remote: true, Connections: connections})
+		}
 	}
 	return h.app.Render(c, "agent/ConnectionCatalog", map[string]any{"resources": cards, "shiftAvailable": h.catalog.shift != nil})
 }
@@ -262,11 +272,20 @@ func (h catalogHandler) revoke(c fiber.Ctx) error {
 	if !readAgentJSON(c, &input) || input.ConnectionID == "" {
 		return agentJSON(c, 422, "invalid_request")
 	}
-	entry := h.catalog.entries[input.Path]
-	if entry == nil {
-		return agentJSON(c, 404, problemNotFound)
+	var found bool
+	if h.catalog.remote != nil && input.Path == remoteResourcePath {
+		err = h.catalog.remote.revokeCatalogConnection(c.Context(), session.actor, input.ConnectionID)
+		if errors.Is(err, errRemoteGrantUnavailable) {
+			return agentJSON(c, 404, problemNotFound)
+		}
+		found = err == nil
+	} else {
+		entry := h.catalog.entries[input.Path]
+		if entry == nil {
+			return agentJSON(c, 404, problemNotFound)
+		}
+		found, err = entry.handler.revokeOwn(session, input.ConnectionID)
 	}
-	found, err := entry.handler.revokeOwn(session, input.ConnectionID)
 	if err != nil && !catalogDenied(err) {
 		return agentJSON(c, 503, problemUnavailable)
 	}

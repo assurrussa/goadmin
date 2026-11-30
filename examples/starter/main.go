@@ -45,7 +45,7 @@ func run() error {
 			continue
 		}
 		switch key {
-		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", "products-mcp", "requests-mcp", "mcp-connections", unpublishModuleKey, productDraftModuleKey, productImageModuleKey:
+		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", "products-mcp", "requests-mcp", "mcp-connections", remoteMCPModuleKey, unpublishModuleKey, productDraftModuleKey, productImageModuleKey:
 			selected[key] = true
 		default:
 			return fmt.Errorf("unknown admin module %q", key)
@@ -60,6 +60,7 @@ func run() error {
 		{productImageModuleKey, "uploads"},
 		{"products-mcp", "products"},
 		{"requests-mcp", "requests"},
+		{remoteMCPModuleKey, "mcp-connections"},
 	} {
 		if selected[dependency[0]] && !selected[dependency[1]] {
 			return fmt.Errorf("%s requires explicit %s module", dependency[0], dependency[1])
@@ -320,6 +321,13 @@ func run() error {
 			return moduleErr
 		}
 		modules = append(modules, catalogModule)
+	}
+	if selected[remoteMCPModuleKey] {
+		remoteModule, moduleErr := starterRemoteModule(agentConfig.Catalog)
+		if moduleErr != nil {
+			return moduleErr
+		}
+		modules = append(modules, remoteModule)
 	}
 	modules = append(modules, starterDashboardModules()...)
 	var runtime *host.Runtime

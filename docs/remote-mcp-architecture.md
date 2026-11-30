@@ -2,8 +2,9 @@
 
 This decision covers the product implementation of MCP-04 and MCP-05. The
 [client acceptance record](design-mcp-acceptance.md#remote-mcp-client-compatibility)
-documents the HTTPS probe. The production implementation and its release gates
-are still open.
+documents the HTTPS probe. The current source branch implements the opt-in
+issuer and shared read and delegated operations. The confirmed Remote review,
+remote file lifecycle and external release gates remain open.
 
 ## Transport and authorization server
 
@@ -39,6 +40,9 @@ profile uses dynamic public-client registration with a per-connection callback.
 Enable it explicitly for the documented ChatGPT HTTPS callback pattern. The
 verified Codex profile uses a pre-registered public client and its allowed
 loopback callback. This profile has no CIMD or arbitrary redirect discovery.
+Dynamic registration is bounded by issuer and resource. Repeating a request
+for the exact callback returns its existing public client. An unclaimed
+registration with no live credentials or grant can be collected after 24 hours.
 Use the authorization server's token verifier for bearer authentication and
 enforce exact issuer and resource audience at GoAdmin's MCP boundary.
 [Resource indicators](https://www.rfc-editor.org/rfc/rfc8707) ·
@@ -100,6 +104,12 @@ the digest after GoUploads finalization and after attachment.
 [ChatGPT file inputs](https://developers.openai.com/plugins/reference#define-file-inputs)
 
 ## Acceptance
+
+The PostgreSQL integration suite exercises the native browser session and CSRF,
+consent, PKCE exchange, Remote read, logout, refresh rotation and revocation
+through the assembled GoAdmin routes. It rejects a different issuer Host, an
+unknown client, an unregistered callback and stale consent. This check uses a
+synthetic local host.
 
 Test exact client, redirect, issuer and audience, expiry, refresh rotation,
 revocation, changed roles, restart and disabled routes. Include repeat and

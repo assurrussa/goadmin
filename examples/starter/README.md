@@ -455,6 +455,35 @@ in both shells. To rerun the draft scenario on a retained starter, execute
 `node scripts/starter-smoke/draft-product-mcp.mjs <run-directory> default`
 from the repository root or pass `topbar` for that shell.
 
+## Remote MCP source candidate
+
+Select `mcp-connections,remote-mcp` alongside the resource modules you want to
+offer, for example `products,product-draft-mcp`. Set `ADMIN_URL` to the public
+HTTPS origin, apply the PostgreSQL migrations and use one web process. Connect
+the client to `<ADMIN_URL>/mcp`. GoAdmin serves its issuer under `/mcp/oauth`
+and publishes the protected-resource and issuer metadata at the standard
+well-known URLs.
+
+Set `MCP_REMOTE_HMAC_KEY` to a dedicated random 32-byte key encoded as 64 hex
+characters. Supply it through the host's secret environment and keep it stable
+across restarts. Select at least one registration method:
+
+- Set `MCP_REMOTE_CHATGPT_DCR=1` to accept public ChatGPT dynamic client
+  registration with its supported HTTPS callbacks. Repeating a registration
+  for the same callback returns the existing client. Unclaimed registrations
+  are eligible for cleanup after 24 hours.
+- Set `MCP_REMOTE_CLIENT_ID` and `MCP_REMOTE_CLIENT_CALLBACK` to the exact
+  pre-registered public client and callback your client uses. A loopback HTTP
+  callback requires its explicit address, port and path.
+
+Sign in as a native administrator and select the operations on the consent
+page. The Agent connections page displays the owner's Remote grants and can
+revoke them. The current source candidate exposes reads and explicitly
+delegated operations. The confirmed-action review remains available through
+stdio while its durable Remote review binding is tested. Remote client byte
+ingestion and published-consumer acceptance are tracked separately in the
+[release record](../../docs/design-mcp-acceptance.md#deployment-and-publication).
+
 ## Confirmed product withdrawal
 
 Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. After v0.35.0 is published, install the matching client using `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.35.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.

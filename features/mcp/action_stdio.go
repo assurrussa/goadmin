@@ -12,6 +12,16 @@ import (
 )
 
 func addActionTools(server *sdk.Server, g *gateway, d description) {
+	call := func(ctx context.Context, route string, in map[string]json.RawMessage) (any, *toolProblem) {
+		return g.actionCall(ctx, route, in, d.Action)
+	}
+	registerActionTools(server, d, g.shift, call)
+}
+
+func registerActionTools(
+	server *sdk.Server, d description, shift *shiftClient,
+	call func(context.Context, string, map[string]json.RawMessage) (any, *toolProblem),
+) {
 	a := d.Action
 	id := Parameter{
 		Name: fieldRequestID, Kind: Text, Required: true,
@@ -51,7 +61,7 @@ func addActionTools(server *sdk.Server, g *gateway, d description) {
 		for _, p := range fields {
 			addParameter(input, p)
 		}
-		addAdminTool(server, name, help, input, output, toolRecovery{statusTool: a.Status, shift: g.shift},
+		addAdminTool(server, name, help, input, output, toolRecovery{statusTool: a.Status, shift: shift},
 			func(in map[string]json.RawMessage) bool {
 				var rawID string
 				if json.Unmarshal(in[fieldRequestID], &rawID) != nil || !canonicalActionID(rawID) {
@@ -59,7 +69,7 @@ func addActionTools(server *sdk.Server, g *gateway, d description) {
 				}
 				return validActionParameters(fields, in, 1)
 			}, func(ctx context.Context, in map[string]json.RawMessage) (any, *toolProblem) {
-				return g.actionCall(ctx, route, in, a)
+				return call(ctx, route, in)
 			})
 	}
 	if a.Policy == PolicyDelegated {

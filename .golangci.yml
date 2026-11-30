@@ -111,6 +111,8 @@ linters:
             - github.com/google/uuid
             - github.com/google/jsonschema-go/jsonschema
             - github.com/modelcontextprotocol/go-sdk/mcp
+            - github.com/modelcontextprotocol/go-sdk/auth
+            - github.com/ory/fosite
             - github.com/pressly/goose/v3
             - github.com/gobuffalo/validate
             - github.com/go-playground/validator/v10

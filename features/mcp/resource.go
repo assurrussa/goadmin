@@ -19,6 +19,11 @@ import (
 
 const approvalPage = "agent/ReadAccess"
 
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
 // Config fixes the admin origin and the optional pairing proxy. The proxy must
 // be the direct socket peer and must overwrite X-Real-IP with one address.
 type Config struct {
@@ -223,7 +228,7 @@ func adminOrigin(raw string) (*url.URL, error) {
 		return nil, errors.New("mcp: provide an absolute admin origin")
 	}
 	loopback := u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
-	if u.Scheme != "https" && (u.Scheme != "http" || !loopback) {
+	if u.Scheme != schemeHTTPS && (u.Scheme != schemeHTTP || !loopback) {
 		return nil, errors.New("mcp: use HTTPS or a loopback HTTP origin")
 	}
 	u.Path = ""

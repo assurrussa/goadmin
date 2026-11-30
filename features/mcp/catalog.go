@@ -34,6 +34,7 @@ type Catalog struct {
 	app     *host.App
 	built   bool
 	shift   *shiftStore
+	remote  *remoteHandler
 }
 
 type catalogEntry struct {
@@ -220,6 +221,21 @@ func (c *Catalog) bind(app *host.App, path, owner string, h catalogAccess) error
 		return errors.New("mcp: catalog cannot span host runtimes")
 	}
 	c.app, entry.handler = app, h
+	return nil
+}
+
+// The Remote feature depends on the catalog, so it binds after the catalog's
+// own extension is built but before either route can serve requests.
+func (c *Catalog) bindRemote(app *host.App, remote *remoteHandler) error {
+	if c == nil || app == nil || remote == nil {
+		return errors.New("mcp: remote connections require a catalog runtime")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.built || c.app == nil || c.app.Unwrap() != app.Unwrap() || c.remote != nil {
+		return errors.New("mcp: unexpected or duplicate remote catalog binding")
+	}
+	c.remote = remote
 	return nil
 }
 

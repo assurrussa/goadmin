@@ -22,6 +22,7 @@ interface Resource {
   description?: string
   available: boolean
   confirmed?: boolean
+  remote?: boolean
   operationId?: string
   group?: string
   version?: string
@@ -31,7 +32,7 @@ interface Resource {
   tools?: { name: string; description: string; fields?: string[] }[]
   connections: {
     id: string
-    kind: 'read' | 'confirmed' | 'delegated'
+    kind: 'read' | 'confirmed' | 'delegated' | 'oauth'
     expiresAt: string
     shift?: boolean
   }[]
@@ -94,6 +95,11 @@ function focusDetailsBody(event: Event) {
 function accessType(confirmed?: boolean, policy?: Resource['policy']) {
   if (policy === 'delegated') return t('Changes without per-action confirmation')
   return t(confirmed ? 'Operator-confirmed action' : 'Read access')
+}
+
+function connectionType(connection: Resource['connections'][number]) {
+  if (connection.kind === 'oauth') return 'OAuth'
+  return t(connection.shift ? 'Shift access' : 'Individual access')
 }
 
 function resourceHeading(path: string) {
@@ -252,7 +258,9 @@ async function revoke(path: string, id: string, event: MouseEvent) {
             >
               {{ accessType(card.confirmed, card.policy) }}
             </AppBadge>
-            <span v-else class="text-sm text-text-secondary">{{ t('Access unavailable') }}</span>
+            <span v-else-if="!card.remote" class="text-sm text-text-secondary">{{
+              t('Access unavailable')
+            }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <FormCheckbox
@@ -292,9 +300,12 @@ async function revoke(path: string, id: string, event: MouseEvent) {
                 class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 break-words text-sm"
               >
                 <span class="font-medium">
-                  {{ t(connection.shift ? 'Shift access' : 'Individual access') }}
+                  {{ connectionType(connection) }}
                 </span>
-                <span v-if="!card.available" class="text-text-secondary">
+                <span
+                  v-if="!card.available && connection.kind !== 'oauth'"
+                  class="text-text-secondary"
+                >
                   {{ accessType(connection.kind === 'confirmed', connection.kind) }}
                 </span>
                 <span class="text-text-secondary">
@@ -352,9 +363,11 @@ async function revoke(path: string, id: string, event: MouseEvent) {
           </DialogHeader>
           <DialogDescription class="break-words">
             {{
-              details.available
-                ? t(details.description || '') || accessType(details.confirmed, details.policy)
-                : t('Access unavailable')
+              details.remote
+                ? t('Revoke this OAuth grant to end access before it expires.')
+                : details.available
+                  ? t(details.description || '') || accessType(details.confirmed, details.policy)
+                  : t('Access unavailable')
             }}
           </DialogDescription>
           <section v-if="details.permissions?.length" class="space-y-2">
@@ -389,7 +402,7 @@ async function revoke(path: string, id: string, event: MouseEvent) {
                 :key="connection.id"
                 class="flex flex-wrap gap-x-2"
               >
-                <span>{{ t(connection.shift ? 'Shift access' : 'Individual access') }}</span>
+                <span>{{ connectionType(connection) }}</span>
                 <code class="break-all">{{ connection.id }}</code>
               </li>
             </ul>

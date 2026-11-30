@@ -125,6 +125,47 @@ it('opens shift consent when enabled and revokes only the selected connection ro
   }
 })
 
+it('shows and revokes a durable OAuth connection without offering stdio export', async () => {
+  applyLocale('en')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp(Connections, {
+    resources: [
+      {
+        path: '/mcp',
+        title: 'Remote MCP',
+        remote: true,
+        available: false,
+        connections: [{ id: 'remote-grant', kind: 'oauth', expiresAt: '2026-12-01T12:00:00Z' }],
+      },
+    ],
+  })
+  app.mount(root)
+  try {
+    expect(root.textContent).toContain('Remote MCP')
+    expect(root.textContent).toContain('OAuth')
+    expect(root.textContent).not.toContain('Access unavailable')
+    expect(root.querySelector('[role="checkbox"]')).toBeNull()
+    expect(root.querySelector('time')?.dateTime).toBe('2026-12-01T12:00:00Z')
+    const revoke = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Revoke',
+    )!
+    vi.mocked(adminFetch).mockResolvedValueOnce(new Response(null, { status: 204 }))
+    revoke.click()
+    await vi.waitFor(() => expect(root.querySelector('time')).toBeNull())
+    expect(adminFetch).toHaveBeenLastCalledWith(
+      '/agent-connections/revoke',
+      expect.objectContaining({
+        body: JSON.stringify({ path: '/mcp', connectionId: 'remote-grant' }),
+      }),
+    )
+  } finally {
+    app.unmount()
+    root.remove()
+    vi.mocked(adminFetch).mockReset()
+  }
+})
+
 it('keeps resource permissions and the individual connection in its own Details dialog', async () => {
   applyLocale('en')
   const root = document.createElement('div')
