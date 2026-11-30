@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"slices"
 	"sync"
@@ -59,6 +58,7 @@ func (r *protectedRegistry) remove(set *protectedToolSet) {
 func (r *protectedRegistry) add(g *gateway, bootstrap description) {
 	set := &protectedToolSet{gateway: g}
 	r.protected = append(r.protected, set)
+	g.connectTool = bootstrap.Name
 	g.hideProtected = func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -77,16 +77,10 @@ func (r *protectedRegistry) add(g *gateway, bootstrap description) {
 				g.hideProtected()
 				return nil, problem
 			}
-			d, status, err := g.describeProtected(ctx, token)
-			if err != nil {
+			d, problem := g.describeProtected(ctx, token)
+			if problem != nil {
 				g.hideProtected()
-				switch status {
-				case http.StatusUnauthorized:
-					return nil, g.expiredCredential(ctx, token)
-				case http.StatusForbidden:
-					return nil, &toolProblem{Error: problemDenied, Message: "Access to this operation was denied."}
-				}
-				return nil, gatewayUnavailable()
+				return nil, problem
 			}
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -176,11 +170,8 @@ func (c *protectedCheck) verify(ctx context.Context) {
 	if token == "" {
 		return
 	}
-	d, status, err := g.describeProtected(ctx, token)
-	if status == http.StatusUnauthorized {
-		g.shift.invalidate(g.path, token)
-	}
-	if err == nil && slices.Equal(c.names, d.toolNames()) {
+	d, problem := g.describeProtected(ctx, token)
+	if problem == nil && slices.Equal(c.names, d.toolNames()) {
 		c.validUntil = until
 	}
 }
@@ -197,12 +188,26 @@ func (s *shiftClient) cachedProtectedToken(path string) (string, time.Time) {
 	return token.value, until
 }
 
-func (g *gateway) describeProtected(ctx context.Context, token string) (description, int, error) {
+func (g *gateway) describeProtected(ctx context.Context, token string) (description, *toolProblem) {
 	var d description
-	status, err := g.post(ctx, "describe", token, struct{}{}, &d)
-	if err == nil && (status != http.StatusOK || d.validate() != nil ||
-		d.Protected || d.Action != nil && d.Action.Policy != PolicyDelegated) {
-		err = errors.New("mcp: private description is unavailable")
+	var serverError string
+	status, err := g.postPath(ctx, g.path+"/describe", token, struct{}{}, &d, &serverError)
+	if err != nil {
+		return description{}, gatewayUnavailable()
 	}
-	return d, status, err
+	switch status {
+	case http.StatusUnauthorized:
+		return description{}, g.expiredCredential(ctx, token)
+	case http.StatusForbidden:
+		return description{}, &toolProblem{Error: problemDenied, Message: "Access to this operation was denied."}
+	case http.StatusConflict:
+		if serverError == problemBrowserRefreshRequired {
+			return description{}, g.browserRefreshRequired()
+		}
+	case http.StatusOK:
+		if d.validate() == nil && !d.Protected && (d.Action == nil || d.Action.Policy == PolicyDelegated) {
+			return d, nil
+		}
+	}
+	return description{}, gatewayUnavailable()
 }

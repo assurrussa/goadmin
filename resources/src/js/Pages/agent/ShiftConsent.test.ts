@@ -29,8 +29,8 @@ afterEach(() => {
   http.mockReset()
 })
 
-function setup() {
-  applyLocale('en')
+function setup(locale: 'en' | 'ru' = 'en') {
+  applyLocale(locale)
   const root = document.createElement('div')
   document.body.appendChild(root)
   const app = createApp(ShiftConsent)
@@ -106,6 +106,7 @@ it('checks one code then submits only the explicitly selected read and action ac
     document.getElementById(page.check('Products').getAttribute('aria-describedby')!)?.textContent,
   ).toContain(resources[0].description)
   expect(summary.textContent).toContain('Estimated access expiry')
+  expect(summary.querySelector('[role="status"]')?.textContent).toContain('Permissions selected: 2')
   expect(Array.from(summary.querySelectorAll('time'), (time) => time.dateTime)).toEqual([
     expectedAccessExpiresAt,
     codeExpiresAt,
@@ -179,6 +180,41 @@ it('shows the delegated write in the summary and submits its explicit operation 
       }),
     ),
   )
+})
+
+it('shows Russian draft permission details and updates the count for group selection', async () => {
+  const page = setup('ru')
+  const drafts = [
+    {
+      path: '/agent/draft-products',
+      title: 'Read draft product text',
+      description: 'Read the name, description and revision of your own draft products.',
+      group: 'Products',
+    },
+    {
+      path: '/agent/products-edit-draft',
+      title: 'Edit draft product text',
+      group: 'Products',
+      scope: 'Own draft products. Name and description only.',
+      operationId: 'starter.products-edit-draft',
+      version: '1',
+      policy: 'delegated',
+    },
+  ]
+  http.mockResolvedValueOnce(verification(drafts))
+  await page.submitCode(connectionCode)
+  await vi.waitFor(() => expect(page.root.querySelector('legend')?.textContent).toBe('Товары'))
+  expect(page.root.textContent).toContain('номер версии своих черновиков товаров')
+  expect(page.root.textContent).toContain('Свои черновики товаров. Только название и описание.')
+
+  const group = page.check('Выбрать все операции в группе')
+  const status = page.root.querySelector('aside [role="status"]')!
+  group.click()
+  await nextTick()
+  expect(status.textContent).toContain('Выбрано разрешений: 2')
+  group.click()
+  await nextTick()
+  expect(status.textContent).toContain('Ресурсы ещё не выбраны.')
 })
 
 it('starts a new consent with every resource unchecked after the previous consent becomes unavailable', async () => {

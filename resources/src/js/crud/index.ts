@@ -5,7 +5,7 @@ export interface CrudField {
   description?: string
   key: string
   label: string
-  type: 'text' | 'textarea' | 'number' | 'boolean' | 'date' | 'select' | 'custom'
+  type: 'text' | 'textarea' | 'number' | 'boolean' | 'date' | 'select' | 'custom' | 'image'
   read: boolean
   create: boolean
   update: boolean

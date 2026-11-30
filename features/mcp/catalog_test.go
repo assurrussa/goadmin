@@ -15,6 +15,8 @@ import (
 	"github.com/assurrussa/goadmin/hosttest"
 )
 
+const testReadingsOwner = "crud.readings"
+
 func TestCatalogRegistrationAndRuntimeBinding(t *testing.T) {
 	const origin = "https://admin.example.test"
 	_, err := NewCatalog(origin + "/other")
@@ -25,7 +27,7 @@ func TestCatalogRegistrationAndRuntimeBinding(t *testing.T) {
 	resource := testResource()
 	_, err = Adapter(cfg, resource)
 	require.Error(t, err)
-	cfg.CatalogOwnerModule = "crud.readings"
+	cfg.CatalogOwnerModule = testReadingsOwner
 	otherOrigin := cfg
 	otherOrigin.Origin = "https://other.example.test"
 	_, err = Adapter(otherOrigin, resource)

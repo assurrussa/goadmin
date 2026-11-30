@@ -5,21 +5,21 @@ This is an independent host module using only supported goadmin imports.
 ## Start with the published library
 
 This mode needs Git, Docker Engine with Docker Compose, and OpenSSL to generate
-local secrets. After **GoAdmin v0.34.0** is published, use the starter from that
+local secrets. After **GoAdmin v0.35.0** is published, use the starter from that
 tag with the published library and embedded UI. Until then, use the
 [current source](#run-the-current-source).
 
 ```sh
-git clone --branch v0.34.0 --depth 1 https://github.com/assurrussa/goadmin.git
+git clone --branch v0.35.0 --depth 1 https://github.com/assurrussa/goadmin.git
 cd goadmin/examples/starter
 cp .env.example .env
 # Fill the required values below before starting.
-GOADMIN_VERSION=v0.34.0 docker compose up --build
+GOADMIN_VERSION=v0.35.0 docker compose up --build
 ```
 
 Keep the Git tag and `GOADMIN_VERSION` in your private `.env` in sync when
 upgrading. Read the release notes and run
-`make externalconsumer-published VERSION=v0.34.0` from the repository root
+`make externalconsumer-published VERSION=v0.35.0` from the repository root
 with its Go toolchain. Then verify the selected starter modules in a browser.
 
 For either mode, copy `.env.example` to `.env` in the checkout you will run.
@@ -279,8 +279,8 @@ Set `ADMIN_MODULES=requests` in `examples/starter/.env`, then run the command fo
 your checkout from `examples/starter`.
 
 - Current source: `bash ../../scripts/starter-local.sh up --build`.
-- After v0.34.0 is published: check out the v0.34.0 tag and run
-  `GOADMIN_VERSION=v0.34.0 docker compose up --build`.
+- After v0.35.0 is published: check out the v0.35.0 tag and run
+  `GOADMIN_VERSION=v0.35.0 docker compose up --build`.
 
 The normal starter migration installs a shared PostgreSQL queue and six demo
 requests. The explicit `migrate` command also applies it with `requests` selected.
@@ -425,7 +425,7 @@ configuration.
 
 ## Draft product editing
 
-In source mode, select `products,mcp-connections,product-draft-mcp` and apply
+Select `products,mcp-connections,product-draft-mcp` in current source mode or in the v0.35.0 starter after publication, then apply
 the starter migrations. Add `/agent/draft-products` and
 `/agent/products-edit-draft` as separate resource paths in the standard
 `goadmin-mcp` configuration. In the browser, select draft reading and
@@ -444,8 +444,11 @@ enable the separate image attachment permission. The attachment tool accepts
 an image ID from the `starter_product` GoUploads context for the target
 product ID. It checks that the operator owns the draft and the finalized
 PNG or JPEG image, limits it to 5 MiB, and asks for the current draft revision.
-The starter serves the image through the existing owner-authorized uploads
-route. The operator publishes the draft from the product page.
+The product detail page shows the attachment through the owner-authorized
+uploads route. Check the preview before publishing. Previously linked files
+remain visible. Unlinked uploads from before the provenance migration require
+retrying completion of the original dedicated TUS session while it is still
+active, or uploading again after it expires.
 
 Run `SMOKE_DELEGATED_MCP=1 make starter-smoke KEEP=1` for browser acceptance
 in both shells. To rerun the draft scenario on a retained starter, execute
@@ -454,7 +457,7 @@ from the repository root or pass `topbar` for that shell.
 
 ## Confirmed product withdrawal
 
-Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. After v0.34.0 is published, install the matching client using `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.34.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
+Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. After v0.35.0 is published, install the matching client using `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.35.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
 
 1. Before the first call, generate and save a lowercase UUID for this proposal. Call `propose_unpublish` with `request_id`, a decimal `product_id` string and a required `reason` of up to 500 Unicode characters. The first call returns a verification URL and a code.
 2. In your native admin login, enter the code and select **Подключить**. You need the `products:unpublish` permission. The connection lasts up to 15 minutes. Repeat the same call to get the proposal's review URL.
@@ -477,8 +480,8 @@ and removes them on exit.
 ```sh
 python3 scripts/starter-smoke/confirmed-https.py --candidate
 python3 scripts/starter-smoke/confirmed-https.py --candidate --sessions redis
-# Run after v0.34.0 is published.
-python3 scripts/starter-smoke/confirmed-https.py --published v0.34.0
+# Run after v0.35.0 is published.
+python3 scripts/starter-smoke/confirmed-https.py --published v0.35.0 --draft-mcp
 ```
 
 Published mode downloads dependencies from the public Go proxy into a fresh

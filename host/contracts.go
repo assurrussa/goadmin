@@ -85,6 +85,9 @@ type (
 // UploadResourceAuthorizer is GoUploads' object-level route authorization hook.
 type UploadResourceAuthorizer = uploadhost.UploadResourceAuthorizer
 
+// UploadBatchError identifies the first failed upload after the accepted prefix.
+type UploadBatchError = uploadhost.BatchError
+
 // WithUploadTransport mounts a narrow permission-guarded TUS surface on the
 // embedded admin server. The transport may use its own resumable-upload store.
 func WithUploadTransport(transport UploadTransport) Option {

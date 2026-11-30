@@ -4,7 +4,9 @@ This record covers the Ocean and topbar presentations, persisted branding, and a
 operator connecting one local stdio client to four resources in the GoAdmin
 starter. The comparison baseline is v0.33.0 (`cba6955`). Candidate checks,
 acceptance on the real Dokploy route, and consumption of a published tag each
-use their own build identity. The proposed release version is `v0.34.0`. [Original specification](https://github.com/assurrussa/goadmin/blob/d3a8e64c6138149ad8ba9491b05025ff680f4f1b/docs/goadmin-design-mcp-plan-spec.md)
+use their own build identity. This records the work originally prepared for
+`v0.34.0`. Its release target is now the combined `v0.35.0` candidate.
+[Original specification](https://github.com/assurrussa/goadmin/blob/d3a8e64c6138149ad8ba9491b05025ff680f4f1b/docs/goadmin-design-mcp-plan-spec.md)
 
 ## Review the visual evidence
 
@@ -183,8 +185,8 @@ independent consent and revoke, review and original-UUID recovery. Run the main
 flow in the default pack and check the topbar pack. [Operator workflow][actions]
 
 **Published consumption remains open.** When the tag is publicly available,
-run `make release-readiness VERSION=v0.34.0` and
-`python3 scripts/starter-smoke/confirmed-https.py --published v0.34.0`.
+run `make release-readiness VERSION=v0.35.0` and
+`python3 scripts/starter-smoke/confirmed-https.py --published v0.35.0 --draft-mcp`.
 Record the tag's commit and the multi-resource result with the published
 client, library and embedded UI. [Release gates][release]
 

@@ -9,14 +9,14 @@ import (
 	"github.com/assurrussa/goadmin/host"
 )
 
-func (h *actionHandler) delegatedAdmission(g actionGrant) admitOperation {
+func (h *actionHandler) delegatedAdmission(g actionGrant, cleanup *actionGrantCleanup) admitOperation {
 	return func(ctx context.Context) error {
 		ready, release := h.fences.acquire(g.browser)
 		defer release()
 		if !ready {
 			return errActionTransition
 		}
-		deadline, err := h.sessionDeadline(ctx, g.session)
+		deadline, err := h.checkGrantInTx(ctx, g, cleanup)
 		if err != nil {
 			return err
 		}
@@ -44,7 +44,11 @@ func (h *actionHandler) executeDelegated(c fiber.Ctx) error {
 	}
 	delete(input, fieldRequestID)
 	s := delegatedStore{actionStore: h.store, op: h.delegated}
-	r, err := s.execute(c.Context(), g.actor, id, input, h.delegatedAdmission(g))
+	var cleanup actionGrantCleanup
+	r, err := s.execute(c.Context(), g.actor, id, input, h.delegatedAdmission(g, &cleanup))
+	if expireErr := h.clearGrantCleanup(c.Context(), cleanup); expireErr != nil {
+		return actionFailure(c, expireErr)
+	}
 	if err != nil {
 		return actionFailure(c, err)
 	}
@@ -63,7 +67,11 @@ func (h *actionHandler) lookupDelegated(c fiber.Ctx) error {
 		return actionFailure(c, errActionInvalid)
 	}
 	s := delegatedStore{actionStore: h.store, op: h.delegated}
-	r, err := s.lookup(c.Context(), g.actor, input.ID, h.delegatedAdmission(g))
+	var cleanup actionGrantCleanup
+	r, err := s.lookup(c.Context(), g.actor, input.ID, h.delegatedAdmission(g, &cleanup))
+	if expireErr := h.clearGrantCleanup(c.Context(), cleanup); expireErr != nil {
+		return actionFailure(c, expireErr)
+	}
 	if err != nil {
 		return actionFailure(c, err)
 	}

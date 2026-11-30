@@ -25,6 +25,7 @@ type productData struct {
 	Available   string `json:"available"`
 	Category    string `json:"category"`
 	Status      string `json:"status"`
+	Image       string `json:"image"`
 }
 
 // Status is intentionally absent from writable DTOs: only explicit commands change it.
@@ -64,9 +65,13 @@ const (
 	unpublishProductUpdate = "UPDATE starter_products SET status='draft',revision=revision+1 WHERE owner_admin_id=$1 AND id::text=$2 AND revision::text=$3 AND status='published'"
 )
 
-func productScan(scanner interface{ Scan(...any) error }) (crud.Record[productData], error) {
+func productScan(scanner interface{ Scan(...any) error }, withImage bool) (crud.Record[productData], error) {
 	var r crud.Record[productData]
-	err := scanner.Scan(&r.ID, &r.Revision, &r.Data.Name, &r.Data.Description, &r.Data.Stock, &r.Data.Active, &r.Data.Available, &r.Data.Category, &r.Data.Status)
+	fields := []any{&r.ID, &r.Revision, &r.Data.Name, &r.Data.Description, &r.Data.Stock, &r.Data.Active, &r.Data.Available, &r.Data.Category, &r.Data.Status}
+	if withImage {
+		fields = append(fields, &r.Data.Image)
+	}
+	err := scanner.Scan(fields...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, crud.ErrNotFound
 	}
@@ -74,7 +79,16 @@ func productScan(scanner interface{ Scan(...any) error }) (crud.Record[productDa
 }
 
 func (r productRepo) get(ctx context.Context, actor host.Actor, id string) (crud.Record[productData], error) {
-	return productScan(r.db.QueryRowContext(ctx, "SELECT "+productColumns+" FROM starter_products WHERE owner_admin_id=$1 AND id::text=$2", actor.AdminID, id))
+	const query = "SELECT " + productColumns + `, COALESCE((
+		SELECT '/uploads/' || f.folder_path || '/' || f.filename
+		FROM files f
+		WHERE f.id=starter_products.image_file_id
+		  AND f.manager_id=starter_products.owner_admin_id
+		  AND f.object_id=starter_products.id AND f.object_type='starter_product'
+		  AND f.deleted_at IS NULL AND f.folder_path LIKE 'media/v1/%'
+		  AND f.mime_type IN ('image/png','image/jpeg')
+	), '') FROM starter_products WHERE owner_admin_id=$1 AND id::text=$2`
+	return productScan(r.db.QueryRowContext(ctx, query, actor.AdminID, id), true)
 }
 
 func (r productRepo) list(ctx context.Context, actor host.Actor, f datagrid.Filtered) ([]crud.Record[productData], int, error) {
@@ -120,7 +134,7 @@ func (r productRepo) list(ctx context.Context, actor host.Actor, f datagrid.Filt
 	defer rows.Close()
 	records := []crud.Record[productData]{}
 	for rows.Next() {
-		record, e := productScan(rows)
+		record, e := productScan(rows, false)
 		if e != nil {
 			return nil, 0, e
 		}
@@ -184,7 +198,7 @@ func (r productRepo) create(ctx context.Context, a host.Actor, p productInput) (
 		return crud.Record[productData]{}, err
 	}
 	defer tx.Rollback()
-	record, err := productScan(tx.QueryRowContext(ctx, "INSERT INTO starter_products(owner_admin_id,name,description,stock,active,available,category,status) VALUES($1,$2,$3,$4,$5,$6,$7,'draft') RETURNING "+productColumns, a.AdminID, p.Name, p.Description, p.Stock, p.Active, p.Available, p.Category))
+	record, err := productScan(tx.QueryRowContext(ctx, "INSERT INTO starter_products(owner_admin_id,name,description,stock,active,available,category,status) VALUES($1,$2,$3,$4,$5,$6,$7,'draft') RETURNING "+productColumns, a.AdminID, p.Name, p.Description, p.Stock, p.Active, p.Available, p.Category), false)
 	if err == nil {
 		err = productAudit(ctx, tx, a, record.ID, "created", nil)
 	}
@@ -206,7 +220,7 @@ func (r productRepo) update(ctx context.Context, a host.Actor, id, revision stri
 		return crud.Record[productData]{}, err
 	}
 	defer tx.Rollback()
-	record, err := productScan(tx.QueryRowContext(ctx, "UPDATE starter_products SET name=$4,description=$5,stock=$6,active=$7,available=$8,category=$9,revision=revision+1 WHERE owner_admin_id=$1 AND id::text=$2 AND revision::text=$3 RETURNING "+productColumns, a.AdminID, id, revision, p.Name, p.Description, p.Stock, p.Active, p.Available, p.Category))
+	record, err := productScan(tx.QueryRowContext(ctx, "UPDATE starter_products SET name=$4,description=$5,stock=$6,active=$7,available=$8,category=$9,revision=revision+1 WHERE owner_admin_id=$1 AND id::text=$2 AND revision::text=$3 RETURNING "+productColumns, a.AdminID, id, revision, p.Name, p.Description, p.Stock, p.Active, p.Available, p.Category), false)
 	if errors.Is(err, crud.ErrNotFound) {
 		err = crud.ErrConflict
 	}
@@ -283,7 +297,7 @@ func (r productRepo) applyCommand(ctx context.Context, a host.Actor, id, revisio
 	return nil
 }
 
-func productsModule(db *sql.DB) (host.Module, error) {
+func productsModule(db *sql.DB, showImages bool) (host.Module, error) {
 	r := productRepo{db}
 	permission := func(action host.PermissionAction) host.PermissionKey {
 		return host.NewPermissionKey("products", action)
@@ -299,6 +313,9 @@ func productsModule(db *sql.DB) (host.Module, error) {
 			Key: "status", Label: "Status", Type: "select", Read: true,
 			Options: []crud.Option{{Value: "draft", Label: "Draft"}, {Value: "published", Label: "Published"}},
 		},
+	}
+	if showImages {
+		fields = append(fields, crud.Field{Key: "image", Label: "Attached image", Type: "image", Read: true})
 	}
 	return crud.New(crud.Definition[productData, productInput, productInput]{
 		Key: "products", BasePath: "/products", Title: "Products", Description: "Manage your catalog and review publication changes in Product activity.", Fields: fields, PageSize: 20, DefaultSort: "name", DefaultOrder: "asc",
@@ -382,6 +399,7 @@ func migrateProducts(ctx context.Context, dsn string) error {
 		{5, nil},
 		{6, []string{"ALTER TABLE starter_products ADD COLUMN image_file_id integer REFERENCES files(id) ON DELETE SET NULL"}},
 		{7, protectProductImageAttachment},
+		{8, []string{createProductImageProvenance}},
 	}
 	for _, change := range changes {
 		var installed bool

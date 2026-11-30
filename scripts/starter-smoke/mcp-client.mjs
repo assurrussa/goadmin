@@ -4,7 +4,11 @@ import { createInterface } from 'node:readline'
 // Drive the same newline-delimited MCP stdio protocol as a desktop client.
 // Each connection owns exactly one child and its in-memory device grant.
 export async function connectProductEventsMCP(binary, adminURL) {
-  const child = spawn(binary, ['-admin-url', adminURL], { stdio: ['pipe', 'pipe', 'inherit'] })
+  return connectMCP(binary, ['-admin-url', adminURL])
+}
+
+export async function connectMCP(binary, args) {
+  const child = spawn(binary, args, { stdio: ['pipe', 'pipe', 'inherit'] })
   const lines = createInterface({ input: child.stdout })
   const pending = new Map()
   let sequence = 0

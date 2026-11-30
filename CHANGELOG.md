@@ -3,7 +3,13 @@
 This file records changes prepared in the checkout. A release is published only
 after a new tag and its clean-consumer checks complete.
 
-## v0.34.0 candidate
+## v0.35.0 candidate
+
+- Ocean 2.0 is the default for Sidebar and Topbar. The editor offers paired
+  color schemes and previews both themes before Apply.
+- The optional MCP catalog supports personal permission templates and scoped
+  delegated operations. The starter pilots draft text edits and private image
+  attachment with operator-controlled publication.
 
 - Installation branding supports independent light and dark link colors and
   canvas backgrounds. The editor previews both schemes and detects concurrent

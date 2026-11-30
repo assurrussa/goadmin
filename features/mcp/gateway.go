@@ -23,6 +23,7 @@ const (
 
 type gateway struct {
 	hideProtected func()
+	connectTool   string
 	origin        *url.URL
 	path          string
 	client        *http.Client
@@ -115,17 +116,18 @@ func gatewayUnavailable() *toolProblem {
 	return &toolProblem{Error: problemUnavailable, Message: "The admin server could not complete the request."}
 }
 
-func (g *gateway) hideProtectedTools() {
+func (g *gateway) recoverProtectedTools(problem *toolProblem) *toolProblem {
 	if g.hideProtected != nil {
 		g.hideProtected()
+		problem.connectTool = g.connectTool
 	}
+	return problem
 }
 
 func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProblem {
 	token, problem := g.credential(ctx)
 	if problem != nil {
-		g.hideProtectedTools()
-		return problem
+		return g.recoverProtectedTools(problem)
 	}
 	status, err := g.post(ctx, route, token, in, out)
 	if err != nil {
@@ -135,13 +137,11 @@ func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProb
 	case http.StatusOK:
 		return nil
 	case http.StatusUnauthorized:
-		g.hideProtectedTools()
-		return g.expiredCredential(ctx, token)
+		return g.recoverProtectedTools(g.expiredCredential(ctx, token))
 	case http.StatusConflict:
 		return g.browserRefreshRequired()
 	case http.StatusForbidden:
-		g.hideProtectedTools()
-		return &toolProblem{Error: problemDenied, Message: "Access to the resource is denied."}
+		return g.recoverProtectedTools(&toolProblem{Error: problemDenied, Message: "Access to the resource is denied."})
 	case http.StatusNotFound:
 		return &toolProblem{Error: problemNotFound, Message: "The record was not found."}
 	case http.StatusUnprocessableEntity, http.StatusBadRequest:

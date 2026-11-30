@@ -2,45 +2,10 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, expect } from 'playwright/test'
 import { selectTheme } from './appearance-controls.mjs'
-
-const ocean = `
-  :root {
-    --color-background: #edf4fb;
-    --color-surface: #f2f7fc;
-    --color-border-primary: #d1dfed;
-    --color-border-secondary: #e3edf7;
-    --goadmin-default-canvas-image: linear-gradient(151deg, #e3eef9, transparent 57%);
-    --goadmin-default-header-shadow: 0 1px 0 #183c6410;
-    --radius-lg: 14px;
-    --radius-xl: 16px;
-  }
-  :root:is(.dark, [data-theme-mode='dark']) {
-    --color-background: #101925;
-    --color-surface: #152234;
-    --color-card: #18273a;
-    --color-border-primary: #2b4158;
-    --color-border-secondary: #23384f;
-    --goadmin-default-canvas-image: linear-gradient(151deg, #162a42, transparent 57%);
-  }
-  [data-ui='admin-shell'] main h1 {
-    font-size: clamp(1.625rem, 1.33rem + 1.2vw, 2.2rem);
-    font-weight: 690;
-    letter-spacing: -.044em;
-    line-height: 1.12;
-  }
-  [data-ui='admin-shell'] main { padding-block: clamp(1.35rem, 2.1vw, 2rem); }
-  [data-ui='datagrid'][data-part='header'] {
-    border-bottom: 1px solid var(--color-border-primary);
-    padding-bottom: .9rem;
-  }
-  [data-ui='admin-header'], #admin-sidebar {
-    background-color: color-mix(in srgb, var(--color-card) 92%, var(--color-background));
-  }
-`
 
 const professional = `
   :root {
@@ -75,12 +40,21 @@ const professional = `
   }
 `
 
-const [, , runDirectory, outputDirectory] = process.argv
-assert.ok(runDirectory && outputDirectory, 'usage: design-concepts.mjs RUN_DIR OUTPUT_DIR')
+const baselineRevision = '308b7093ff87c2dcb17b4cdbd94712db2147a6e8'
+const [, , runDirectory, outputDirectory, mode] = process.argv
+assert.ok(runDirectory && outputDirectory && ['baseline', 'candidate'].includes(mode),
+  'usage: design-concepts.mjs RUN_DIR OUTPUT_DIR baseline|candidate')
 const run = JSON.parse(await readFile(path.join(runDirectory, 'run.json'), 'utf8'))
 assert.equal(run.owner, 'goadmin-starter-smoke-v1')
-assert.equal(run.dirty, false, 'capture the checked-in baseline')
+assert.equal(run.dirty, false, 'capture a committed build')
+assert.match(run.revision, /^[a-f0-9]{40}$/)
+if (mode === 'baseline') assert.equal(run.revision, baselineRevision)
+else assert.notEqual(run.revision, baselineRevision)
+const concepts = mode === 'baseline' ? [['baseline', ''], ['professional', professional]] : [['ocean', '']]
 await mkdir(outputDirectory, { recursive: true })
+await writeFile(path.join(outputDirectory, mode + '.json'), JSON.stringify({
+  revision: run.revision, runId: run.runId, concepts: concepts.map(([name]) => name),
+}, null, 2) + '\n')
 const browser = await chromium.launch()
 async function deviceRequest(origin, route, data, token) {
   const response = await fetch(origin + route, {
@@ -128,7 +102,7 @@ async function showConsent(page, origin) {
 }
 
 async function captureConcepts(page, shell, width, theme, screen) {
-  for (const [concept, css] of [['current', ''], ['ocean', ocean], ['professional', professional]]) {
+  for (const [concept, css] of concepts) {
     const style = css ? await page.addStyleTag({ content: css }) : null
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       [shell, theme, screen, concept].join('/'))
@@ -147,7 +121,7 @@ try {
     const { url } = config
     assert.ok(['localhost', '127.0.0.1'].includes(new URL(url).hostname))
     assert.equal(config.project, ['goadmin-smoke', run.runId, shell].join('-'))
-    assert.ok(config.modules.includes('product-unpublish-mcp'), 'run with SMOKE_DELEGATED_MCP=1')
+    assert.ok(config.modules.includes('product-unpublish-mcp'), 'the capture fixture must enable product-unpublish-mcp')
     const credentials = JSON.parse(await readFile(path.join(runDirectory, shell + '.credentials.json'), 'utf8'))
     const context = await browser.newContext({ baseURL: url, reducedMotion: 'reduce' })
     try {

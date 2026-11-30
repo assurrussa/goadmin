@@ -111,6 +111,30 @@ it('shows only stored values for optional detail fields named toString and value
   await nextTick()
   expect(labels()).toEqual(['Assigned', '0'])
 })
+it('renders a readable image only from a canonical protected upload path', async () => {
+  const data = reactive({ image: '/uploads/media/v1/starter_product/12/source.png' })
+  const root = mount(Show, {
+    resource: {
+      ...resource,
+      fields: [{ key: 'image', label: 'Attached image', type: 'image', read: true }],
+    },
+    record: { id: '12', revision: '1', data },
+    permissions: {},
+  })
+  expect(root.querySelector('[data-crud-image=image]')?.getAttribute('src')).toBe(data.image)
+  for (const path of [
+    'https://external.example/image.png',
+    '//external.example/uploads/image.png',
+    '/uploads/../unprotected/image.png',
+    '/uploads/media/%2e%2e/image.png',
+    '/uploads/media/document.pdf',
+    '',
+  ]) {
+    data.image = path
+    await nextTick()
+    expect(root.querySelector('[data-crud-image=image]')).toBeNull()
+  }
+})
 it.each([
   ['en', 'Delete', 'Yes', 'No'],
   ['ru', 'Удалить', 'Да', 'Нет'],

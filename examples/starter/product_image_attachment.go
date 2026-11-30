@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -20,6 +19,10 @@ const (
 	productImageObject    = "starter_product"
 	productImageMaxBytes  = 5 << 20
 )
+
+const createProductImageProvenance = `CREATE TABLE starter_product_image_uploads (
+	file_id integer PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE
+)`
 
 var protectProductImageAttachment = []string{
 	`ALTER TABLE starter_products DROP CONSTRAINT starter_products_image_file_id_fkey,
@@ -46,7 +49,10 @@ var protectProductImageAttachment = []string{
 	EXECUTE FUNCTION starter_reject_attached_file_delete()`,
 }
 
-type productImageUpload struct{ db *sql.DB }
+type productImageUpload struct {
+	db      host.StoragePgsqlClient
+	enabled bool
+}
 
 func (s productImageUpload) authorizeObject(ctx context.Context, upload host.UploadContext, action string, file host.File) error {
 	if file.ObjectType != productImageObject {
@@ -54,13 +60,24 @@ func (s productImageUpload) authorizeObject(ctx context.Context, upload host.Upl
 	}
 	switch action {
 	case "upload", "resume":
-		if !strings.EqualFold(strings.TrimSpace(upload.Metadata["context"]), productImageObject) {
+		if !s.enabled || !strings.EqualFold(strings.TrimSpace(upload.Metadata["context"]), productImageObject) {
 			return crud.ErrDenied
 		}
 	case "delete":
+		var installed bool
+		const attachmentColumn = `SELECT EXISTS (
+			SELECT 1 FROM pg_attribute
+			WHERE attrelid=to_regclass('starter_products') AND attname='image_file_id' AND NOT attisdropped
+		)`
+		if err := s.db.DB().QueryRow(ctx, "productImageUploads.installed", attachmentColumn).Scan(&installed); err != nil {
+			return crud.ErrDenied
+		}
+		if !installed {
+			return nil
+		}
 		var linked bool
 		const attached = `SELECT EXISTS(SELECT 1 FROM starter_products WHERE image_file_id=$1)`
-		if err := s.db.QueryRowContext(ctx, attached, file.ID).Scan(&linked); err != nil || linked {
+		if err := s.db.DB().QueryRow(ctx, "productImageUploads.attached", attached, file.ID).Scan(&linked); err != nil || linked {
 			return crud.ErrDenied
 		}
 	}
@@ -75,7 +92,7 @@ func (s productImageUpload) CanUpload(ctx context.Context, upload host.UploadCon
 	}
 	const scoped = `SELECT EXISTS(SELECT 1 FROM starter_products WHERE id=$1::text::bigint AND owner_admin_id=$2 AND status='draft')`
 	var allowed bool
-	if err := s.db.QueryRowContext(ctx, scoped, id, upload.UserID).Scan(&allowed); err != nil {
+	if err := s.db.DB().QueryRow(ctx, "productImageUploads.canUpload", scoped, id, upload.UserID).Scan(&allowed); err != nil {
 		return errors.New("draft image upload authorization is unavailable")
 	}
 	if !allowed {
@@ -98,6 +115,90 @@ func (productImageUpload) GetAfterJobs(context.Context, host.UploadContext) ([]h
 	return nil, nil
 }
 
+// Keep provenance in the same transaction as the file and GoUploads' outbox.
+// The dedicated strategy supplies UploadDir before GoUploads resolves the
+// storage path. An upload's form fields cannot supply this policy value.
+type productImageUploader struct {
+	host.TaskUploader
+	db host.StoragePgsqlClient
+	tx host.StoragePgsqlTxManager
+}
+
+func (s productImageUploader) ValidateUploadConfig(config *host.FileUploadConfig) error {
+	if validator, ok := s.TaskUploader.(interface {
+		ValidateUploadConfig(*host.FileUploadConfig) error
+	}); ok {
+		return validator.ValidateUploadConfig(config)
+	}
+	return nil
+}
+
+func (s productImageUploader) UploadBatch(ctx context.Context, req host.BatchRequest) ([]host.File, error) {
+	if req.ObjectType != productImageObject || len(req.FileHeaders) == 0 {
+		return s.TaskUploader.UploadBatch(ctx, req)
+	}
+	// Keep each accepted file durable before starting the next upload, as the
+	// underlying batch contract does. PostgreSQL may abort the failed file's tx.
+	files := make([]host.File, 0, len(req.FileHeaders))
+	for index, header := range req.FileHeaders {
+		file, err := s.UploadSingle(ctx, host.SingleRequest{
+			UploaderUUID: req.UploaderUUID, ManagerID: req.ManagerID, UserID: req.UserID, FileHeader: header,
+			ObjectType: req.ObjectType, ObjectID: req.ObjectID, DeletedID: req.DeletedID,
+			AfterJobs: req.AfterJobs, Config: req.Config,
+		})
+		if err != nil {
+			if len(files) == 0 {
+				return nil, err
+			}
+			return files, &host.UploadBatchError{FailedIndex: index, Err: err}
+		}
+		files = append(files, file)
+	}
+	return files, nil
+}
+
+func (s productImageUploader) UploadSingle(ctx context.Context, req host.SingleRequest) (host.File, error) {
+	return s.recordOne(ctx, req.ObjectType, req.Config, func(txCtx context.Context) (host.File, error) {
+		return s.TaskUploader.UploadSingle(txCtx, req)
+	})
+}
+
+func (s productImageUploader) UploadReader(ctx context.Context, req host.ReaderRequest, input host.ReaderUploadInput) (host.File, error) {
+	return s.recordOne(ctx, req.ObjectType, req.Config, func(txCtx context.Context) (host.File, error) {
+		return s.TaskUploader.UploadReader(txCtx, req, input)
+	})
+}
+
+func (s productImageUploader) UploadStored(ctx context.Context, req host.ReaderRequest, stored host.UploadedFile) (host.File, error) {
+	return s.recordOne(ctx, req.ObjectType, req.Config, func(txCtx context.Context) (host.File, error) {
+		return s.TaskUploader.UploadStored(txCtx, req, stored)
+	})
+}
+
+func (s productImageUploader) recordOne(ctx context.Context, objectType host.ObjectType, config *host.FileUploadConfig, upload func(context.Context) (host.File, error)) (host.File, error) {
+	if objectType != productImageObject {
+		return upload(ctx)
+	}
+	if config == nil || config.UploadDir != productImageObject {
+		return host.File{}, host.ClientError{Message: "product images require the dedicated upload context"}
+	}
+	var file host.File
+	err := s.tx.RunInTx(ctx, func(txCtx context.Context) error {
+		var err error
+		file, err = upload(txCtx)
+		if err != nil {
+			return err
+		}
+		const record = `INSERT INTO starter_product_image_uploads(file_id) VALUES($1) ON CONFLICT DO NOTHING`
+		_, err = s.db.DB().Exec(txCtx, "productImageUploads.record", record, file.ID)
+		return err
+	})
+	if err != nil {
+		return host.File{}, err
+	}
+	return file, nil
+}
+
 type productImageAttachment struct {
 	ProductID string `json:"product_id"`
 	Revision  string `json:"revision"`
@@ -105,8 +206,12 @@ type productImageAttachment struct {
 }
 
 func productImageModule(cfg mcp.Config) (host.Module, error) {
+	resultFields := []mcp.Field{
+		{Key: "file_id", Kind: mcp.PositiveID, Description: "ID of the attached image."},
+		{Key: "event_id", Kind: mcp.PositiveID, Description: "ID of the product activity entry."},
+	}
 	return mcp.DelegatedModule(cfg, mcp.DelegatedOperation{
-		Namespace: "starter", Key: "products-attach-image", Version: "1", Group: "Products",
+		Namespace: "starter", Key: "products-attach-image", Version: "2", Group: "Products",
 		Path: "/agent/products-attach-image", Title: "Attach a draft image",
 		Description: "Attach a finalized PNG or JPEG to a draft product you own.",
 		Scope:       "Files and draft products owned by this administrator. One image per product.",
@@ -121,16 +226,13 @@ func productImageModule(cfg mcp.Config) (host.Module, error) {
 			{Name: "revision", Kind: mcp.PositiveID, Required: true, Description: "Current revision of the draft product."},
 			{Name: "file_id", Kind: mcp.PositiveID, Required: true, Description: "Finalized image ID."},
 		},
-		ResultFields: []mcp.Field{
-			{Key: "file_id", Kind: mcp.PositiveID, Description: "ID of the attached image."},
-			{Key: "event_id", Kind: mcp.PositiveID, Description: "ID of the product activity entry."},
-		},
+		ResultFields: resultFields, PreviousResultFields: map[string][]mcp.Field{"1": resultFields},
 		Normalize: normalizeProductImageAttachment, Apply: attachProductImage, AuthorizeReceipt: authorizeDraftEditReceipt,
 	})
 }
 
 func normalizeProductImageAttachment(version string, raw map[string]json.RawMessage) (json.RawMessage, error) {
-	if version != "1" || len(raw) != 3 {
+	if (version != "1" && version != "2") || len(raw) != 3 {
 		return nil, crud.ErrInvalidQuery
 	}
 	var input productImageAttachment
@@ -180,6 +282,7 @@ func lockFinalizedProductImage(ctx context.Context, tx mcp.ActionTx, actor host.
 	const lookup = `SELECT id,folder_path,filename,data FROM files
 		WHERE id=$1::text::bigint AND manager_id=$2 AND object_type=$3 AND object_id=$4::text::bigint
 		  AND deleted_at IS NULL AND size > 0 AND size <= $5 AND mime_type IN ('image/jpeg','image/png')
+		  AND EXISTS (SELECT 1 FROM starter_product_image_uploads WHERE file_id=files.id)
 		FOR UPDATE`
 	var file host.File
 	var data []byte

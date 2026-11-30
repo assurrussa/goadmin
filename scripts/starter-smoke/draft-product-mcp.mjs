@@ -1,20 +1,53 @@
 // Exercise the browser consent, scoped writes and private delivery on a
 // disposable starter started with SMOKE_DELEGATED_MCP=1 and KEEP=1.
 import assert from 'node:assert/strict'
-import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium, expect } from 'playwright/test'
+import { connectMCP } from './mcp-client.mjs'
 
-export async function draftProductMCP({ page, context: browserSession, config, ownedSQL }) {
+const delegatedPaths = ['/agent/draft-products', '/agent/products-edit-draft', '/agent/products-attach-image']
+const privateTools = ['get_draft_product', 'edit_draft_product', 'get_draft_product_edit',
+  'attach_draft_product_image', 'get_draft_product_image_attachment']
+
+export async function withDraftClient(origin, binary, exercise) {
+  const folder = await mkdtemp(path.join(tmpdir(), 'goadmin-draft-client-'))
+  let client
+  try {
+    const config = path.join(folder, 'client.json')
+    await writeFile(config, JSON.stringify({ version: 1, admin_url: origin, resource_paths: delegatedPaths }),
+      { mode: 0o600 })
+    client = await connectMCP(binary, ['-config', config])
+    return await exercise(client)
+  } finally {
+    try { await client?.close() } finally { await rm(folder, { recursive: true, force: true }) }
+  }
+}
+
+async function mcpResult(client, name, input, expectedError) {
+  const reply = await client.callTool(name, input)
+  assert.equal(reply.isError === true, Boolean(expectedError), name)
+  const { $goadmin, ...data } = reply.structuredContent
+  if (expectedError) {
+    assert.equal(data.error, expectedError, name)
+    return { ...data, routing: $goadmin }
+  }
+  return data
+}
+
+export async function draftProductMCP({ page, context: browserSession, config, ownedSQL, client }) {
   const origin = new URL(config.url).origin
   assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
   assert.ok(config.modules.includes('product-image-mcp'))
   await expect(page.locator('[data-profile-menu-trigger]')).toBeVisible()
-  await page.getByRole('button', { name: /^(Язык|Language)$/ }).click()
-  await page.getByRole('menuitemradio', { name: 'English', exact: true }).click()
+  if (await page.locator('html').getAttribute('lang') !== 'en') {
+    await page.getByRole('button', { name: /^(Язык|Language)$/ }).click()
+    await page.getByRole('menuitemradio', { name: 'English', exact: true }).click()
+  }
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await page.goto('/products/create')
   await page.locator('[name=name]').fill('Draft smoke ' + randomUUID())
@@ -30,65 +63,46 @@ export async function draftProductMCP({ page, context: browserSession, config, o
   const productID = recordPath.split('/').at(-1)
   assert.match(productID, /^[1-9]\d*$/)
   const sql = stmt => ownedSQL(config, stmt)
-  const request = async (route, data, token, status = 200) => {
-    const res = await fetch(origin + route, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-      body: JSON.stringify(data),
-    })
-    assert.equal(res.status, status, route)
-    return res.json()
-  }
-  const [read, edit, attach] = ['/agent/draft-products', '/agent/products-edit-draft', '/agent/products-attach-image']
-  const device = '/agent-connections/shift/device'
-  const initial = await request(edit + '/describe', {})
-  assert.equal(initial.protected, true)
-  assert.equal(initial.action, undefined)
-  assert.equal((await request(read + '/describe', {})).protected, true)
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519')
-  const pairing = await request(device + '/pair', {
-    paths: [read, edit, attach], public_key: publicKey.export({ format: 'jwk' }).x,
-  })
+  const listed = async () => (await client.listTools()).tools.map(tool => tool.name).sort()
+  const bootstrap = delegatedPaths.map(resource =>
+    'goadmin_connect_' + createHash('sha256').update(resource).digest('hex').slice(0, 16),
+  )
+  assert.deepEqual(await listed(), [...bootstrap].sort(), 'private tools must be invisible before consent')
+  const pairing = await mcpResult(client, bootstrap[0], {}, 'authorization_required')
+  assert.equal(pairing.routing.next_action.kind, 'open_connection')
+  assert.equal(pairing.verification_url, origin + '/agent-connections/shift')
   await page.goto(pairing.verification_url)
   await page.locator('input[name=code]').fill(pairing.code)
-  await page.getByRole('button', { name: /^(Verify code|Проверить код)$/ }).click()
-  const readCheck = page.getByRole('checkbox', { name: /Read draft product text/ })
-  await expect(readCheck).toBeVisible()
-  if (!await readCheck.isChecked()) await readCheck.click()
-  for (const title of ['Edit draft product text', 'Attach a draft image']) {
+  await page.getByRole('button', { name: 'Verify code', exact: true }).click()
+  for (const title of ['Read draft product text', 'Edit draft product text', 'Attach a draft image']) {
     const check = page.getByRole('checkbox', { name: new RegExp(title) })
+    await expect(check).toBeVisible()
     await expect(check).not.toBeChecked()
     await check.click()
   }
-  await page.getByRole('button', { name: /^(Allow selected access|Разрешить выбранные доступы)$/ }).click()
-  await expect.poll(async () => {
-    const res = await fetch(origin + device + '/token', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_secret: pairing.device_secret }) })
-    if (res.status !== 200) return false
-    await res.text()
-    return true
-  }).toBe(true)
-  const shift = await request(device + '/token', { device_secret: pairing.device_secret })
-  assert.deepEqual([...shift.paths].sort(), [read, edit, attach].sort())
-  const renew = async resource => {
-    const bind = { shift_id: shift.shift_id, path: resource }
-    const { challenge } = await request(device + '/challenge', bind)
-    const proof = Buffer.from(['goadmin-mcp-shift-renew-v1', origin, shift.shift_id, resource, challenge].join('\n'))
-    return (await request(device + '/renew', {
-      ...bind, challenge, signature: sign(null, proof, privateKey).toString('base64url'),
-    })).access_token
-  }
-  const editToken = await renew(edit)
-  const readToken = await renew(read)
-  const attachToken = await renew(attach)
-  assert.equal((await request(edit + '/describe', {}, editToken)).action.policy, 'delegated')
-  const record = await request(read + '/get', { product_id: productID }, readToken)
+  await expect(page.getByText('Permissions selected: 3', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Allow selected access', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Shift access granted.' })).toBeVisible()
+  for (const name of bootstrap) await mcpResult(client, name, {})
+  assert.deepEqual(await listed(), [...bootstrap, ...privateTools].sort())
+  const record = await mcpResult(client, 'get_draft_product', { product_id: productID })
   const command = { request_id: randomUUID(), product_id: productID, revision: record.revision, name: 'Edited draft' }
-  const receipt = await request(edit + '/execute', command, editToken)
+  if (config.dropDraftReply) {
+    const lost = await mcpResult(client, 'edit_draft_product', command, 'outcome_unknown')
+    assert.deepEqual(lost.routing.next_action, {
+      kind: 'get_status', tool: 'get_draft_product_edit', request_id: command.request_id,
+    })
+  } else {
+    // Recover the receipt by UUID without consuming the edit response.
+    await client.callTool('edit_draft_product', command)
+  }
+  const receipt = await mcpResult(client, 'get_draft_product_edit', { request_id: command.request_id })
+  assert.equal(receipt.request_id, command.request_id)
   assert.equal(receipt.status, 'succeeded')
-  assert.deepEqual(await request(edit + '/execute', command, editToken), receipt)
-  assert.deepEqual(await request(edit + '/status', { request_id: command.request_id }, editToken), receipt)
+  assert.deepEqual(await mcpResult(client, 'edit_draft_product', command), receipt)
   assert.equal(sql(`SELECT revision,name,description,stock FROM starter_products WHERE id=${productID}`),
     '2|Edited draft|Keep this description|7')
+  assert.equal(sql(`SELECT count(*) FROM starter_product_events WHERE product_id='${productID}' AND action='updated'`), '1')
 
   const csrf = (await browserSession.cookies(origin)).find(cookie => cookie.name === 'csrf_token')
   assert.ok(csrf)
@@ -141,9 +155,9 @@ export async function draftProductMCP({ page, context: browserSession, config, o
   assert.equal(fetched.status(), 200)
   const hash = bytes => createHash('sha256').update(bytes).digest('hex')
   assert.equal(hash(await fetched.body()), hash(image))
-  const attachment = await request(attach + '/execute', {
+  const attachment = await mcpResult(client, 'attach_draft_product_image', {
     request_id: randomUUID(), product_id: productID, revision: '2', file_id: fileID,
-  }, attachToken)
+  })
   assert.equal(attachment.status, 'succeeded')
   assert.equal(attachment.file_id, fileID)
   assert.equal(sql(`SELECT image_file_id,revision FROM starter_products WHERE id=${productID}`), fileID + '|3')
@@ -154,6 +168,10 @@ export async function draftProductMCP({ page, context: browserSession, config, o
   assert.equal((await browserSession.request.get(fileURL)).status(), 200)
 
   await page.goto(recordPath)
+  const preview = page.locator('[data-crud-image="image"]')
+  await expect(preview).toBeVisible()
+  await expect(preview).toHaveAttribute('src', fileURL)
+  await expect.poll(() => preview.evaluate(element => element.naturalWidth)).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Publish', exact: true }).click()
   const dialog = page.locator('.goadmin-confirmation-dialog')
   await expect(dialog).toContainText('Publish this product?')
@@ -163,6 +181,15 @@ export async function draftProductMCP({ page, context: browserSession, config, o
   ])
   assert.equal(published.status(), 303)
   assert.equal(sql(`SELECT status,image_file_id,revision FROM starter_products WHERE id=${productID}`), 'published|' + fileID + '|4')
+  await page.goto('/agent-connections')
+  const editGrant = page.getByRole('region', { name: 'Edit draft product text', exact: true })
+  const revoke = editGrant.getByRole('button', { name: 'Revoke', exact: true })
+  await expect(revoke).toHaveCount(1)
+  await revoke.click()
+  await expect(revoke).toHaveCount(0)
+  assert.deepEqual(await listed(), [...bootstrap, ...privateTools.filter(name =>
+    name !== 'edit_draft_product' && name !== 'get_draft_product_edit')].sort())
+
 }
 
 async function standalone() {
@@ -187,7 +214,8 @@ async function standalone() {
       'compose', '--env-file', config.env, '-p', config.project, '-f', config.compose,
       'exec', '-T', 'postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'smoke', '-d', 'smoke', '-c', stmt,
     ], { encoding: 'utf8' }).trim()
-    await draftProductMCP({ page, context, config, ownedSQL })
+    await withDraftClient(origin, path.join(runDir, 'goadmin-mcp'), client =>
+      draftProductMCP({ page, context, config, ownedSQL, client }))
     console.log('PASS', shell, 'UI draft and publish, explicit consent, replay, scoped TUS, private delivery and protected attachment')
   } catch (error) {
     throw new Error(String(error?.stack ?? error).replaceAll(credentials.password, '[REDACTED]'))

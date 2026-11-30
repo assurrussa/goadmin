@@ -74,6 +74,10 @@ func validate[R, C, U any](d Definition[R, C, U], mode resourceMode) error {
 		}
 		switch f.Type {
 		case fieldText, fieldTextArea, fieldNumber, fieldBoolean, fieldDate:
+		case fieldImage:
+			if !f.Read || f.Create || f.Update || f.Required {
+				return fail("image fields are read-only")
+			}
 		case fieldSelect:
 			if len(f.Options) == 0 {
 				return fail("select requires fixed options")

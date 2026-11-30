@@ -6,7 +6,28 @@ import (
 	"testing"
 
 	"github.com/assurrussa/goadmin/features/crud"
+	"github.com/assurrussa/goadmin/host"
 )
+
+func TestProductImageUploadPolicy(t *testing.T) {
+	file := host.File{ObjectType: productImageObject}
+	dedicated := host.UploadContext{Metadata: map[string]string{"context": productImageObject}}
+	for _, action := range []string{"upload", "resume"} {
+		if err := (productImageUpload{}).authorizeObject(t.Context(), dedicated, action, file); !errors.Is(err, crud.ErrDenied) {
+			t.Fatalf("%s with product images disabled = %v", action, err)
+		}
+		enabled := productImageUpload{enabled: true}
+		if err := enabled.authorizeObject(t.Context(), host.UploadContext{}, action, file); !errors.Is(err, crud.ErrDenied) {
+			t.Fatalf("%s without dedicated context = %v", action, err)
+		}
+		if err := enabled.authorizeObject(t.Context(), dedicated, action, file); err != nil {
+			t.Fatalf("%s with dedicated context = %v", action, err)
+		}
+		if err := (productImageUpload{}).authorizeObject(t.Context(), host.UploadContext{}, action, host.File{ObjectType: "admin"}); err != nil {
+			t.Fatalf("ordinary %s = %v", action, err)
+		}
+	}
+}
 
 func TestNormalizeDraftEdit(t *testing.T) {
 	for _, test := range []struct {

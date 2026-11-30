@@ -23,7 +23,7 @@ const delegatedTestExecute = "edit_draft"
 func TestReadOperationRequiresAnIndependentToolAndPath(t *testing.T) {
 	c, err := NewCatalog("https://admin.example.test")
 	require.NoError(t, err)
-	cfg := Config{Catalog: c, Origin: "https://admin.example.test", CatalogOwnerModule: "crud.readings"}
+	cfg := Config{Catalog: c, Origin: "https://admin.example.test", CatalogOwnerModule: testReadingsOwner}
 	r := testResource()
 	_, err = Adapter(cfg, r)
 	require.NoError(t, err)
@@ -105,17 +105,47 @@ func TestDelegatedAdmissionRechecksEvictedBearer(t *testing.T) {
 	require.False(t, store.admitsBearer(testShiftAction, admitted, d))
 }
 
+func TestDelegatedRecoveryPreservesOperatorActionAndOriginalUUID(t *testing.T) {
+	const bootstrap = "goadmin_connect_test"
+	const url = "https://admin.example.test/agent-connections/shift"
+	recovery := toolRecovery{statusTool: "draft_status"}
+	args := map[string]json.RawMessage{fieldRequestID: json.RawMessage(`"` + testActionUUID + `"`)}
+	for _, tc := range []struct {
+		problem toolProblem
+		step    routingStep
+	}{
+		{toolProblem{Error: problemExpired, Code: "AAAAA-BBBBB", VerificationURL: url}, routingStep{Kind: stepConnect, URL: url}},
+		{toolProblem{Error: "authorization_pending"}, routingStep{Kind: stepWait}},
+		{toolProblem{Error: problemBrowserRefreshRequired, VerificationURL: url}, routingStep{Kind: stepRefresh, URL: url}},
+	} {
+		t.Run(tc.problem.Error, func(t *testing.T) {
+			tc.problem.connectTool = bootstrap
+			result := recovery.steps(args, nil, &tc.problem)
+			require.Equal(t, tc.step, result.NextAction)
+			require.Equal(t, bootstrap, result.ReconnectTool)
+			require.Equal(t, &routingStep{Kind: stepStatus, Tool: "draft_status", RequestID: testActionUUID}, result.Resume)
+		})
+	}
+}
+
 func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 	const path = "/agent/draft"
 	const bearer = "delegated-list-test-token"
+	const statusTool = "draft_status"
 	var writes atomic.Int32
 	var denied atomic.Bool
 	var offline atomic.Bool
+	var refreshDescription atomic.Bool
+	var expireStatus atomic.Bool
 	var holdDescription atomic.Bool
 	started, release := make(chan struct{}), make(chan struct{})
 	releaseDescription := sync.OnceFunc(func() { close(release) })
 	defer releaseDescription()
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == shiftDevicePath+"/challenge" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		assert.Equal(t, "Bearer "+bearer, r.Header.Get("Authorization"))
 		if denied.Load() {
 			w.WriteHeader(http.StatusForbidden)
@@ -123,6 +153,11 @@ func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case path + "/describe":
+			if refreshDescription.Load() {
+				w.WriteHeader(http.StatusConflict)
+				_ = json.NewEncoder(w).Encode(map[string]string{fieldError: problemBrowserRefreshRequired})
+				return
+			}
 			if offline.Load() {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
@@ -137,12 +172,16 @@ func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(description{
 				Version: 3, Name: delegatedTestExecute, Description: "Edit own draft",
-				Action: &actionDescription{Policy: PolicyDelegated, Version: "v1", Propose: delegatedTestExecute, Status: "draft_status"},
+				Action: &actionDescription{Policy: PolicyDelegated, Version: "v1", Propose: delegatedTestExecute, Status: statusTool},
 			})
 		case path + "/execute":
 			writes.Add(1)
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case path + "/status":
+			if expireStatus.Load() {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
 			if writes.Load() == 0 {
 				w.WriteHeader(http.StatusNotFound)
 				return
@@ -193,8 +232,14 @@ func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 		return string(out)
 	}
 	require.Equal(t, []string{d.Name}, list())
+	refreshDescription.Store(true)
+	refresh := call(d.Name, map[string]string{})
+	require.Contains(t, refresh, problemBrowserRefreshRequired)
+	require.Contains(t, refresh, stepRefresh)
+	require.Contains(t, refresh, origin.URL+catalogPath)
+	refreshDescription.Store(false)
 	require.Contains(t, call(d.Name, map[string]string{}), "connected")
-	require.ElementsMatch(t, []string{d.Name, delegatedTestExecute, "draft_status"}, list())
+	require.ElementsMatch(t, []string{d.Name, delegatedTestExecute, statusTool}, list())
 	denied.Store(true)
 	require.Equal(t, []string{d.Name}, list(), "a fresh list must observe revocation before any protected call")
 	denied.Store(false)
@@ -205,13 +250,43 @@ func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 	offline.Store(false)
 	require.Contains(t, call(d.Name, map[string]string{}), "connected")
 	input := map[string]string{fieldRequestID: testActionUUID}
-	require.Contains(t, call("draft_status", input), "outcome_unknown")
+	require.Contains(t, call(statusTool, input), "outcome_unknown")
 	failed := call(delegatedTestExecute, input)
 	require.Contains(t, failed, "outcome_unknown")
 	require.Contains(t, failed, testActionUUID)
-	require.Contains(t, failed, "draft_status")
-	require.Contains(t, call("draft_status", input), actionSucceeded)
+	require.Contains(t, failed, statusTool)
+	require.Contains(t, call(statusTool, input), actionSucceeded)
 	require.EqualValues(t, 1, writes.Load())
+
+	assertReconnect := func(payload, problem string) {
+		t.Helper()
+		var result struct {
+			Error   string          `json:"error"`
+			Routing routingMetadata `json:"$goadmin"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(payload), &result))
+		require.Equal(t, problem, result.Error)
+		require.Equal(t, routingStep{Kind: stepReconnect, Tool: d.Name}, result.Routing.NextAction)
+		require.Equal(t, &routingStep{Kind: stepStatus, Tool: statusTool, RequestID: testActionUUID}, result.Routing.Resume)
+		require.Equal(t, []string{d.Name}, list())
+	}
+	setBearer := func(until time.Time) {
+		g.shift.mu.Lock()
+		g.shift.tokens[path] = shiftClientToken{value: bearer, until: until}
+		g.shift.mu.Unlock()
+	}
+	expireStatus.Store(true)
+	assertReconnect(call(statusTool, input), problemExpired)
+	expireStatus.Store(false)
+	setBearer(until)
+	require.Contains(t, call(d.Name, map[string]string{}), "connected")
+	setBearer(time.Now())
+	assertReconnect(call(statusTool, input), problemOutcomeUnknown)
+	setBearer(until)
+	require.Contains(t, call(d.Name, map[string]string{}), "connected")
+	require.Contains(t, call(statusTool, input), actionSucceeded)
+	require.EqualValues(t, 1, writes.Load())
+
 	holdDescription.Store(true)
 	stale := make(chan *sdk.CallToolResult, 1)
 	go func() {
@@ -224,7 +299,7 @@ func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 		t.Fatal("private description did not start")
 	}
 	denied.Store(true)
-	failed = call("draft_status", input)
+	failed = call(statusTool, input)
 	require.Contains(t, failed, "outcome_unknown")
 	require.Contains(t, failed, `"next_action":{"kind":"stop"}`)
 	require.Contains(t, failed, testActionUUID)
@@ -236,8 +311,6 @@ func TestDelegatedStdioDiscoversProtectedSchemaAndRecoversUUID(t *testing.T) {
 	denied.Store(false)
 	holdDescription.Store(false)
 	require.Contains(t, call(d.Name, map[string]string{}), "connected")
-	g.shift.mu.Lock()
-	g.shift.tokens[path] = shiftClientToken{value: bearer, until: time.Now()}
-	g.shift.mu.Unlock()
+	setBearer(time.Now())
 	require.Equal(t, []string{d.Name}, list(), "listing with an expired bearer must not renew or start pairing")
 }

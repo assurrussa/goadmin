@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { firefox, expect } from 'playwright/test'
 import { connectProductEventsMCP as connectStdio } from './mcp-client.mjs'
+import { draftProductMCP } from './draft-product-mcp.mjs'
 import { permissionCheckbox } from './role-editor.mjs'
 
 // product-unpublish.py owns this fresh database, app, port and cleanup.
@@ -203,9 +204,11 @@ async function exportCatalog(page) {
   if (process.env.QA_REQUIRE_COMPACT_CATALOG === '1' || (await details.isVisible())) {
     await checkCatalogDetails(page, details)
   }
-  const selected = page.getByRole('checkbox')
-  await expect(selected).toHaveCount(4)
-  for (const box of await selected.all()) await box.click()
+  const installed = process.env.QA_DRAFT_MCP === '1' ? 7 : 4
+  await expect(page.getByRole('checkbox')).toHaveCount(installed)
+  for (const label of [productLabel, requestLabel, journalLabel, shiftActionLabel]) {
+    await catalogResource(page, label).getByRole('checkbox').click()
+  }
   await capture(page, 'catalog')
   const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()])
   assert.equal(download.suggestedFilename(), 'goadmin-mcp.json')
@@ -293,8 +296,18 @@ async function checkCatalogDetailsWithLongTitle(page) {
       element.clientHeight > 80 && element.scrollHeight > element.clientHeight,
     )).toBe(true)
     await scrollRegion.focus()
-    await page.keyboard.press('End')
-    await expect(dialog.getByText('get_product', { exact: true })).toBeInViewport()
+    const toolName = dialog.getByText('get_product', { exact: true })
+    for (let step = 0; step < 12; step++) {
+      if (await toolName.evaluate(node => {
+        const item = node.getBoundingClientRect()
+        const region = node.closest('[tabindex="0"]').getBoundingClientRect()
+        return item.bottom > region.top && item.top < region.bottom
+      })) break
+      const previous = await scrollRegion.evaluate(element => element.scrollTop)
+      await page.keyboard.press('PageDown')
+      await expect.poll(() => scrollRegion.evaluate(element => element.scrollTop)).toBeGreaterThan(previous)
+    }
+    await expect(toolName).toBeInViewport()
     await expect(dialog.getByRole('button', { name: /^(Close|Закрыть)$/ })).toBeInViewport()
   } finally {
     await title.evaluate((element, text) => { element.textContent = text }, originalTitle)
@@ -380,6 +393,8 @@ async function checkShiftConsentAppearance(page, firstBox, selection, verificati
   const viewport = page.viewportSize()
   const originalLocale = await page.locator('html').getAttribute('lang')
   const summary = page.getByRole('complementary', { name: /^(Access summary|Выбранные доступы)$/ })
+  const selectedNames = async () => (await summary.getByRole('listitem').allTextContents())
+    .map(name => name.replace(/\s+/g, ' ').trim())
   for (const locale of ['ru', 'en']) {
     await language(page, locale)
     await expect(page.getByText(locale === 'ru'
@@ -394,11 +409,11 @@ async function checkShiftConsentAppearance(page, firstBox, selection, verificati
         await expect(firstBox).toBeFocused()
         await page.keyboard.press('Space')
         await expect(firstBox).not.toBeChecked()
-        await expect(summary.getByRole('listitem').filter({ hasText: selection[0] })).toHaveCount(0)
+        await expect.poll(async () => (await selectedNames()).some(name => selection[0].test(name))).toBe(false)
         await page.keyboard.press('Space')
         await expect(firstBox).toBeChecked()
         for (const name of selection) {
-          await expect(summary.getByRole('listitem').filter({ hasText: name })).toBeVisible()
+          await expect.poll(async () => (await selectedNames()).some(selected => name.test(selected))).toBe(true)
         }
         await expect(summary.getByText(/^(Code expires at|Код действует до)$/)).toBeVisible()
         await expect(summary.getByText(/^(Estimated access expiry|Ориентировочное окончание доступа)$/)).toBeVisible()
@@ -426,6 +441,7 @@ async function checkShiftConsentAppearance(page, firstBox, selection, verificati
 const shiftActionLabel = /^(Unpublish product|Снятие товара с публикации)$/
 const productLabel = /^(Product connections|Подключения к товарам)$/
 const requestLabel = /^(Request connections|Подключения к заявкам)$/
+const journalLabel = /^(Product journal connections|Подключения к журналу товаров)$/
 
 async function clientForPaths(paths) {
   const configPath = process.env.MULTI_RESOURCE_QA_CONFIG
@@ -505,7 +521,7 @@ async function multiResourceAcceptance(page, cli, owner) {
   if (grouped) {
     await language(page, 'ru')
     await shiftConsent(page, firstPairing, [productLabel, requestLabel,
-      /^(Product journal connections|Подключения к журналу товаров)$/, shiftActionLabel],
+      journalLabel, shiftActionLabel],
     { loseReply: true })
   } else {
     await consent('search_products', query, '/agent/products', firstPairing)
@@ -933,6 +949,13 @@ try {
     console.log('PASS server restart requires a new shift and preserves the original receipt')
   }
   console.log('PASS exact result and event after deletion, restart and fresh pairing')
+  if (process.env.QA_DRAFT_MCP === '1') {
+    stage = 'delegated draft and image through stdio over trusted HTTPS'
+    const config = { url: origin, modules: ['product-image-mcp'], dropDraftReply: true }
+    const client = await clientForPaths(['/agent/draft-products', '/agent/products-edit-draft', '/agent/products-attach-image'])
+    await draftProductMCP({ page, context: page.context(), config, ownedSQL: (_, statement) => sql(statement), client })
+    console.log('PASS delegated draft recovery, private upload, browser preview and revoke over trusted HTTPS')
+  }
 } catch (error) {
   console.error('FAILED ' + stage)
   throw error

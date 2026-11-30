@@ -50,9 +50,28 @@ actions around the delegated edit, TUS transfer and attachment.
 The expanded design capture compares three presentations on ten screens,
 including permission selection, verified consent and a real pending review.
 Both starter shells were captured at five viewport and theme combinations.
-The published GoUploads v0.13.0 S3 multipart TUS test passed on LocalStack.
-The private bucket tests require a backend that enforces anonymous access
-denial. LocalStack returned 200 for the unsigned staging read.
+The published GoUploads v0.13.0 S3 multipart TUS test passed on LocalStack
+and SeaweedFS 4.07. On an isolated SeaweedFS private bucket, unsigned GET and
+HEAD returned 403 for staged and finalized keys, and unsigned listing also
+returned 403. Signed reads matched the test PNG checksum. The GoUploads
+presigned source test passed against the same backend. The portable-media
+test still needs an S3 backend that accepts its scoped public-media bucket
+policy. SeaweedFS rejected that policy during setup.
+
+The follow-up review preserves the original UUID and browser recovery step
+when protected tools disappear, retires a delegated grant on a terminal
+denial at transaction admission, and invalidates saved legacy permissions
+when a read declaration expands. The starter records dedicated upload
+provenance per file, shows its protected preview on the product card and
+preserves v1 attachment receipts under the stricter v2 admission policy.
+
+The supplied Dokploy route returned 204 from `/healthz`. Its embedded JS
+and CSS hashes matched PR revision `35a3a93`. The signed-in browser loaded
+the branding preview. The deployment did not advertise OAuth discovery and
+its MCP initialize response used the browser-auth guard. An isolated public
+TLS probe completed OAuth PKCE, refresh and revocation with Codex CLI
+`0.171.0-alpha.13.2`. Its one-use browser handoff accepted the 68-byte test
+PNG with the expected SHA-256 and rejected a duplicate upload.
 
 The release still needs authenticated ChatGPT Web against an isolated public
 HTTPS fixture, a captured callback and file-path evidence from the selected

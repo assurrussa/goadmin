@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import type { ThemeMode } from '@/appearance/canvas'
 import { appearance } from '@/appearance/state'
 import { t } from '@/i18n'
-const props = defineProps<{ preview?: { name: string; logo: string } }>()
+const props = defineProps<{
+  preview?: { name: string; mode: ThemeMode; logos: Readonly<Record<ThemeMode, string>> }
+}>()
 const name = computed(() => props.preview?.name ?? appearance.brand.name)
 const logo = computed(() => {
-  if (props.preview) return props.preview.logo
-  return appearance.dark
-    ? appearance.brand.logoDarkUrl || appearance.brand.logoLightUrl
-    : appearance.brand.logoLightUrl || appearance.brand.logoDarkUrl
+  const mode = props.preview?.mode ?? (appearance.dark ? 'dark' : 'light')
+  const logos = props.preview?.logos ?? {
+    light: appearance.brand.logoLightUrl,
+    dark: appearance.brand.logoDarkUrl,
+  }
+  return logos[mode] || logos[mode === 'dark' ? 'light' : 'dark']
 })
 const failed = ref(false)
 watch(logo, () => {

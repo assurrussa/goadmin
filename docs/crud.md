@@ -189,6 +189,9 @@ finite JavaScript-safe magnitude. Supported kinds are text, textarea, number,
 boolean, date (YYYY-MM-DD), fixed string select and custom scalar fields. Only
 readable declared fields are serialized or exported. Undeclared/read-only input
 is rejected. Keep secrets out of readable fields, including hidden table columns.
+For an image on a record detail page, declare `Type: "image", Read: true` and
+return the authorized same-origin `/uploads/` path as a string. An empty value
+shows no image. The host still authorizes the file request independently.
 Field keys start with an ASCII letter and contain up to 64 letters, digits or
 underscores. `id`, `constructor`, `prototype` and `hasOwnProperty` are reserved;
 the last key is intercepted by Vue's reactive model even when it holds a value.

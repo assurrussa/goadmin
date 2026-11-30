@@ -316,6 +316,8 @@ function previewRoles(
       result[key] =
         resolve(style.getPropertyValue(key).trim()) || defaults[role] || 'var(--goadmin-link-color)'
     }
+    const card = '--goadmin-card-bg'
+    result[card] = resolve(style.getPropertyValue(card).trim()) || 'initial'
     return result
   } finally {
     root.style.cssText = previous

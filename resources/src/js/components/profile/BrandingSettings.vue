@@ -779,7 +779,7 @@ async function apply(reset = false) {
           :mode="variant"
           :palette="previewPalettes[variant]"
           :name="draft.name"
-          :logo="urls[variant]"
+          :logos="urls"
         />
       </div>
     </div>

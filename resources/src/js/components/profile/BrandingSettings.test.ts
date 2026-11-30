@@ -375,6 +375,34 @@ it('previews field, link and button in both themes without navigating or mutatin
   expect(fetch).toHaveBeenCalledTimes(1)
 })
 
+it.each(['logoLightUrl', 'logoDarkUrl'] as const)(
+  'uses the saved %s as the fallback for the other preview theme',
+  async (variant) => {
+    const current = brand()
+    const url = '/public/branding/logo.png'
+    current.payload[variant] = url
+    fetch.mockReset().mockResolvedValueOnce(result(current))
+    const root = await mount()
+    const logos = root.querySelectorAll<HTMLImageElement>('[data-part="branding-preview"] img')
+    expect(Array.from(logos, (logo) => new URL(logo.src).pathname)).toEqual([url, url])
+  },
+)
+
+it('measures the preview link against the card surface', async ({ onTestFinished }) => {
+  const css = document.createElement('style')
+  css.textContent = `
+    [data-part="branding-preview"] .goadmin-link { color: #fff; }
+    [data-part="branding-preview"] [data-ui="card"] { background-color: #eee; }
+    [data-part="branding-preview"] .dark [data-ui="card"] { background-color: #222; }
+  `
+  document.head.append(css)
+  onTestFinished(() => css.remove())
+  const root = await mount()
+  const [light, dark] = root.querySelectorAll('[data-part="branding-preview"] > div')
+  expect(light?.querySelector('[role="status"]')?.textContent).toContain('Цвет ссылки сливается')
+  expect(dark?.querySelector('[role="status"]')).toBeNull()
+})
+
 it('retains applied branding across stale history props and accepts a newer publication', async () => {
   const root = await mount()
   input(root, 0, 'Fresh')

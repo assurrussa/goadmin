@@ -421,6 +421,13 @@ async function checkResult() {
       <aside class="min-w-0" :aria-label="t('Access summary')">
         <AppCard class="space-y-4 p-5">
           <h2 class="font-semibold">{{ t('Access summary') }}</h2>
+          <p v-if="groups.length" class="text-sm text-text-secondary" role="status">
+            {{
+              selectedResources.length
+                ? t('Permissions selected: {count}', '', { count: selectedResources.length })
+                : t('No resources selected.')
+            }}
+          </p>
           <ul v-if="selectedResources.length" class="list-inside list-disc space-y-1 text-sm">
             <li v-for="resource in selectedResources" :key="resource.path">
               {{ t(resource.title || resource.path) }}
@@ -429,9 +436,6 @@ async function checkResult() {
               >
             </li>
           </ul>
-          <p v-else-if="groups.length" class="text-sm text-text-secondary">
-            {{ t('No resources selected.') }}
-          </p>
           <dl class="space-y-3 text-sm">
             <div v-if="selectedResources.length && verification?.expected_access_expires_at">
               <dt class="text-text-secondary">{{ t('Estimated access expiry') }}</dt>

@@ -15,6 +15,7 @@ const (
 	stepReview    = "open_review"
 	stepStatus    = "get_status"
 	stepRetryRead = "retry_read"
+	stepReconnect = "reconnect"
 	stepCorrect   = "correct_input"
 	stepStop      = "stop"
 )
@@ -36,6 +37,7 @@ type routingMetadata struct {
 	Version           int          `json:"version"`
 	NextAction        routingStep  `json:"next_action"` //nolint:tagliatelle // Public MCP schema.
 	Resume            *routingStep `json:"resume,omitempty"`
+	ReconnectTool     string       `json:"reconnect_tool,omitempty"`     //nolint:tagliatelle // Public MCP schema.
 	CredentialStorage string       `json:"credential_storage,omitempty"` //nolint:tagliatelle // Public MCP schema.
 }
 
@@ -99,7 +101,25 @@ func (r toolRecovery) steps(in map[string]json.RawMessage, value any, problem *t
 			meta.NextAction = resume
 		}
 	}
+	meta.reconnect(problem, resume)
 	return meta
+}
+
+func (m *routingMetadata) reconnect(problem *toolProblem, resume routingStep) {
+	if problem.connectTool == "" {
+		return
+	}
+	switch problem.Error {
+	case problemAuthorizationRequired, "authorization_pending", problemExpired,
+		problemBrowserRefreshRequired, problemOutcomeUnknown, problemUnavailable:
+		m.Resume = &resume
+		switch m.NextAction.Kind {
+		case stepConnect, stepWait, stepRefresh:
+			m.ReconnectTool = problem.connectTool
+		default:
+			m.NextAction = routingStep{Kind: stepReconnect, Tool: problem.connectTool}
+		}
+	}
 }
 
 func routingSchema() *jsonschema.Schema {
@@ -119,9 +139,10 @@ func routingSchema() *jsonschema.Schema {
 	s.Properties["version"] = &jsonschema.Schema{Type: "integer", Enum: []any{1}}
 	s.Properties["next_action"] = &jsonschema.Schema{OneOf: []*jsonschema.Schema{
 		variant(stepStop), variant(stepCorrect), variant(stepConnect, "url"), variant(stepWait),
-		variant(stepRefresh, "url"), variant(stepReview, "url"), status(), read(),
+		variant(stepRefresh, "url"), variant(stepReview, "url"), status(), read(), variant(stepReconnect, "tool"),
 	}}
 	s.Properties["resume"] = &jsonschema.Schema{OneOf: []*jsonschema.Schema{status(), read()}}
+	s.Properties["reconnect_tool"] = &jsonschema.Schema{Type: string(Text), MinLength: new(1)}
 	s.Properties["credential_storage"] = &jsonschema.Schema{Type: string(Text), Enum: []any{shiftMemoryOnly}}
 	s.Required = []string{"version", "next_action"}
 	return s

@@ -229,10 +229,13 @@ func run() error {
 			return createErr
 		}
 		uploadConfig := host.UploadsConfig{Repository: uploads.Repositories.FileRepo, Loader: uploads.Repositories.FileLoader, Uploads: uploads.Uploads, Jobs: uploads.Jobs, URLs: host.URLConfigs{FilesBaseURL: baseURL + "/uploads"}}
+		policy := productImageUpload{db: db, enabled: selected[productImageModuleKey]}
+		uploadConfig.AuthorizeObject = policy.authorizeObject
 		if selected[productImageModuleKey] {
-			policy := productImageUpload{db: starterDB}
 			uploadConfig.Strategies = map[string]host.UploadStrategy{productImageObject: policy}
-			uploadConfig.AuthorizeObject = policy.authorizeObject
+			uploadConfig.Uploads.Service = productImageUploader{
+				TaskUploader: uploads.Uploads.Service, db: db, tx: tx,
+			}
 		}
 		modules = append(modules, host.UploadsModule(uploadConfig))
 	}
@@ -258,7 +261,7 @@ func run() error {
 			modules = append(modules, requests)
 		}
 		if selected["products"] {
-			products, moduleErr := productsModule(starterDB)
+			products, moduleErr := productsModule(starterDB, selected["uploads"])
 			if moduleErr != nil {
 				return moduleErr
 			}

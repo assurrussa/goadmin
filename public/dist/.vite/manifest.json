@@ -573,7 +573,7 @@
     ]
   },
   "src/js/Pages/agent/ShiftConsent.vue": {
-    "file": "js/ShiftConsent-D15-PJCH.js",
+    "file": "js/ShiftConsent-CauRpdBU.js",
     "name": "ShiftConsent",
     "src": "src/js/Pages/agent/ShiftConsent.vue",
     "isDynamicEntry": true,
@@ -787,7 +787,7 @@
     ]
   },
   "src/js/Pages/crud/Show.vue": {
-    "file": "js/Show-LhEW5xN5.js",
+    "file": "js/Show-S2kgNszk.js",
     "name": "Show",
     "src": "src/js/Pages/crud/Show.vue",
     "isDynamicEntry": true,
@@ -925,7 +925,7 @@
     ]
   },
   "src/js/Pages/profile/SettingsPage.vue": {
-    "file": "js/SettingsPage-Dn7P9gxw.js",
+    "file": "js/SettingsPage-SxMgWNI4.js",
     "name": "SettingsPage",
     "src": "src/js/Pages/profile/SettingsPage.vue",
     "isDynamicEntry": true,

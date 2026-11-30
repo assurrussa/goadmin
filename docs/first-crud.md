@@ -8,17 +8,17 @@ second toy implementation. It needs no custom Vue, Redis, uploads or mail servic
 ## 1. Start the published example
 
 Follow the [starter prerequisites and secret setup](../examples/starter/README.md#start-with-the-published-library)
-to clone the v0.34.0 tag once published. In that checkout's private `.env`, select the example:
+to clone the v0.35.0 tag once published. In that checkout's private `.env`, select the example:
 
 ```dotenv
-GOADMIN_VERSION=v0.34.0
+GOADMIN_VERSION=v0.35.0
 ADMIN_MODULES=products
 ```
 
 From `examples/starter`, run:
 
 ```sh
-GOADMIN_VERSION=v0.34.0 docker compose up --build
+GOADMIN_VERSION=v0.35.0 docker compose up --build
 ```
 
 Open `http://localhost:8080`. On a fresh database, register the first administrator
@@ -60,7 +60,7 @@ permission definitions does **not** grant them to every administrator.
 
 ## 3. Follow the implementation into your host
 
-The code below comes from the v0.34.0 starter. Select
+The code below comes from the v0.35.0 starter. Select
 `ADMIN_MODULES=products,product-events` and start the matching checkout
 using [source mode](../examples/starter/README.md#run-the-current-source) or
 the published command in step 1. The Products form shows the
@@ -110,7 +110,7 @@ owner checks in the repository reads and writes.
 
 <!-- source: examples/starter/products.go#productsModule -->
 ```go
-func productsModule(db *sql.DB) (host.Module, error) {
+func productsModule(db *sql.DB, showImages bool) (host.Module, error) {
 	r := productRepo{db}
 	permission := func(action host.PermissionAction) host.PermissionKey {
 		return host.NewPermissionKey("products", action)
@@ -126,6 +126,9 @@ func productsModule(db *sql.DB) (host.Module, error) {
 			Key: "status", Label: "Status", Type: "select", Read: true,
 			Options: []crud.Option{{Value: "draft", Label: "Draft"}, {Value: "published", Label: "Published"}},
 		},
+	}
+	if showImages {
+		fields = append(fields, crud.Field{Key: "image", Label: "Attached image", Type: "image", Read: true})
 	}
 	return crud.New(crud.Definition[productData, productInput, productInput]{
 		Key: "products", BasePath: "/products", Title: "Products", Description: "Manage your catalog and review publication changes in Product activity.", Fields: fields, PageSize: 20, DefaultSort: "name", DefaultOrder: "asc",
@@ -198,8 +201,8 @@ Existing maintainer checks cover these boundaries; reuse them rather than treati
 successful compilation as end-to-end acceptance:
 
 - `go test ./features/crud ./reference/externalconsumer` from the repository root.
-- In the current checkout, run `make externalconsumer-local`. In the v0.34.0
-  checkout from step 1, run `make externalconsumer-published VERSION=v0.34.0`
+- In the current checkout, run `make externalconsumer-local`. In the v0.35.0
+  checkout from step 1, run `make externalconsumer-published VERSION=v0.35.0`
   to check the published package with that release's consumer.
 - From `examples/starter`, run `PRODUCTS_TEST_DSN='<isolated PostgreSQL URL>' go test -tags=integration -run '^TestProductsPostgresCASIsolationAndAuditRollback$' .`.
   This requires create-database privileges and creates/drops its own test database.

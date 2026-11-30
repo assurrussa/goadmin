@@ -77,14 +77,12 @@ func (g *gateway) actionCall(
 ) (any, *toolProblem) {
 	token, problem := g.credential(ctx)
 	if problem != nil {
-		g.hideProtectedTools()
 		if action.Policy == PolicyDelegated && route == fieldStatus && problem.Error == problemDenied {
-			return nil, deniedLookup()
+			problem = deniedLookup()
+		} else if route == fieldStatus && problem.Error == problemUnavailable {
+			problem = unknownActionOutcome()
 		}
-		if route == fieldStatus && problem.Error == problemUnavailable {
-			return nil, unknownActionOutcome()
-		}
-		return nil, problem
+		return nil, g.recoverProtectedTools(problem)
 	}
 	var out map[string]json.RawMessage
 	status, err := g.post(ctx, route, token, in, &out)
@@ -126,14 +124,12 @@ func (g *gateway) actionCall(
 func (g *gateway) actionProblem(ctx context.Context, token string, status int, lookup bool) *toolProblem {
 	switch status {
 	case http.StatusUnauthorized:
-		g.hideProtectedTools()
-		return g.expiredCredential(ctx, token)
+		return g.recoverProtectedTools(g.expiredCredential(ctx, token))
 	case http.StatusForbidden:
-		g.hideProtectedTools()
 		if lookup {
-			return deniedLookup()
+			return g.recoverProtectedTools(deniedLookup())
 		}
-		return &toolProblem{Error: problemDenied, Message: "The operator lacks access to this action."}
+		return g.recoverProtectedTools(&toolProblem{Error: problemDenied, Message: "The operator lacks access to this action."})
 	case http.StatusNotFound:
 		if lookup {
 			return unknownActionOutcome()

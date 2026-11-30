@@ -1,6 +1,10 @@
 package mcp
 
 import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -65,9 +69,6 @@ func (c *Catalog) registerRead(cfg Config, owner string, r Resource, operation *
 		return nil
 	}
 	entry := &catalogEntry{
-		operation: OperationDescriptor{
-			ID: "read" + strings.ReplaceAll(r.Path, "/", "."), Group: r.Name, Version: "1", Policy: PolicyRead,
-		},
 		owner: owner, title: r.Consent.Title, description: r.Consent.Description,
 		permissions: []string{r.Permission.String()}, proxy: cfg.TrustedProxy,
 	}
@@ -76,6 +77,14 @@ func (c *Catalog) registerRead(cfg Config, owner string, r Resource, operation *
 	}
 	if operation != nil {
 		entry.operation, entry.protected = *operation, true
+	} else {
+		version, err := legacyReadVersion(r)
+		if err != nil {
+			return err
+		}
+		entry.operation = OperationDescriptor{
+			ID: "read" + strings.ReplaceAll(r.Path, "/", "."), Group: r.Name, Version: version, Policy: PolicyRead,
+		}
 	}
 	if entry.description == "" {
 		entry.description = r.Description
@@ -95,6 +104,51 @@ func (c *Catalog) registerRead(cfg Config, owner string, r Resource, operation *
 		add(r.Detail.ToolName, r.Detail.Description, r.Detail.Fields)
 	}
 	return c.register(cfg.Origin, r.Path, entry)
+}
+
+// Legacy resources have no host-supplied operation version. Compare their
+// configured permissions and tool schemas when applying a saved template.
+func legacyReadVersion(resource Resource) (string, error) {
+	r := resource.snapshot()
+	if r.Search != nil {
+		r.Search.Description = ""
+		if r.Search.Query != nil {
+			normalizeReadParameter(r.Search.Query)
+		}
+		for i := range r.Search.Filters {
+			normalizeReadParameter(&r.Search.Filters[i].Parameter)
+		}
+		slices.SortFunc(r.Search.Filters, func(a, b Filter) int { return cmp.Compare(a.Name, b.Name) })
+		normalizeReadFields(r.Search.Fields)
+	}
+	if r.Detail != nil {
+		r.Detail.Description = ""
+		normalizeReadParameter(&r.Detail.ID)
+		normalizeReadFields(r.Detail.Fields)
+	}
+	shape, err := json.Marshal(struct {
+		Permission            string  `json:"permission"`
+		AllowExternalSessions bool    `json:"allowExternalSessions"`
+		Search                *Search `json:"search"`
+		Detail                *Detail `json:"detail"`
+	}{r.Permission.String(), r.AllowExternalSessions, r.Search, r.Detail})
+	if err != nil {
+		return "", fmt.Errorf("mcp: fingerprint legacy read operation: %w", err)
+	}
+	digest := sha256.Sum256(shape)
+	return "legacy-" + base64.RawURLEncoding.EncodeToString(digest[:]), nil
+}
+
+func normalizeReadParameter(p *Parameter) {
+	p.Description = ""
+	slices.Sort(p.Enum)
+}
+
+func normalizeReadFields(fields []Field) {
+	for i := range fields {
+		fields[i].Description = ""
+	}
+	slices.SortFunc(fields, func(a, b Field) int { return cmp.Compare(a.Key, b.Key) })
 }
 
 func (c *Catalog) registerAction(cfg Config, owner string, a Action, delegated *DelegatedOperation) error {
