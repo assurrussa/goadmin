@@ -315,8 +315,14 @@ go build -o /tmp/goadmin-mcp ./cmd/goadmin-mcp
 /tmp/goadmin-mcp -config ./goadmin-mcp.json
 ```
 
-Each resource prompts for its own consent on first use. Use `search_products`
-with `query` and optional `status: "published"`, then `get_product`. Save a
+On first use, open the shift link and enter the one-time code. Select the
+resources the client may use for up to eight hours. During the original admin
+login the client renews each resource's short token as needed. The OS credential
+store can resume this shift after a local client restart. Each resource can be
+revoked separately in the catalog. Restarting the starter ends its shifts.
+See the [MCP guide](../../docs/confirmed-actions.md#connect-several-resources).
+
+Use `search_products` with `query` and optional `status: "published"`, then `get_product`. Save a
 UUID before using `propose_unpublish`. Review the product and reason in the
 originating browser login. Read the saved result with `get_unpublish_request`
 and its journal entry with `get_product_event`. The product list and total
@@ -328,7 +334,7 @@ client restarts. Revoke an existing grant in the browser.
 The trusted local HTTPS exercise runs this four-resource flow as well as the
 original single-resource client. Install the [HTTPS smoke prerequisites](#confirmed-product-withdrawal).
 From the repository root, run
-`python3 scripts/starter-smoke/confirmed-https.py --candidate`. Use
+`QA_REQUIRE_SHIFT=1 python3 scripts/starter-smoke/confirmed-https.py --candidate`. Use
 `--sessions redis` for the Redis browser-session variant. To capture the
 catalog, consent, review and recovery screens with synthetic data, add
 `--artifacts output/playwright/mcp-screens`. The screenshots mask the code field.

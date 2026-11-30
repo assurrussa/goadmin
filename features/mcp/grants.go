@@ -20,7 +20,9 @@ const (
 
 type readGrant struct {
 	code    string
+	shiftID string
 	owner   host.Actor
+	browser string // Set for grants managed by the work-shift registry.
 	binding host.ReadSessionBinding
 	expires time.Time
 }

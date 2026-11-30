@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -21,9 +23,13 @@ type StdioConfig struct {
 }
 
 // RunStdioWithConfig validates the complete tool set before serving MCP over stdin/stdout.
-// Each configured path owns its pairing and grant for the lifetime of this process.
+// A compatible tool set shares a confirmed shift through the OS keychain.
 func RunStdioWithConfig(ctx context.Context, cfg StdioConfig) error {
 	server, err := stdioServer(ctx, cfg)
+	return runStdio(ctx, server, err)
+}
+
+func runStdio(ctx context.Context, server *sdk.Server, err error) error {
 	if err != nil {
 		return err
 	}
@@ -36,6 +42,12 @@ type stdioResource struct {
 }
 
 func stdioServer(ctx context.Context, cfg StdioConfig) (*sdk.Server, error) {
+	return stdioServerWithKeychain(ctx, cfg, &osShiftKeychain, os.Stderr)
+}
+
+func stdioServerWithKeychain(
+	ctx context.Context, cfg StdioConfig, keychain *shiftKeychain, stderr io.Writer,
+) (*sdk.Server, error) {
 	if len(cfg.ResourcePaths) == 0 || len(cfg.ResourcePaths) > 32 {
 		return nil, errors.New("mcp: configure between 1 and 32 resource paths")
 	}
@@ -56,6 +68,9 @@ func stdioServer(ctx context.Context, cfg StdioConfig) (*sdk.Server, error) {
 	if err := loadDescriptions(ctx, resources); err != nil {
 		return nil, err
 	}
+	if keychain != nil {
+		configureStdioShift(resources, paths, *keychain, stderr)
+	}
 	name := "goadmin"
 	if len(resources) == 1 {
 		name = resources[0].description.Name
@@ -70,6 +85,18 @@ func stdioServer(ctx context.Context, cfg StdioConfig) (*sdk.Server, error) {
 		addResourceTools(server, resource.gateway, resource.description)
 	}
 	return server, nil
+}
+
+func configureStdioShift(resources []stdioResource, paths []string, keychain shiftKeychain, stderr io.Writer) {
+	for _, resource := range resources {
+		if resource.description.ShiftVersion != shiftVersion {
+			return
+		}
+	}
+	shift := newShiftClient(resources[0].gateway, paths, keychain, stderr)
+	for _, resource := range resources {
+		resource.gateway.shift = shift
+	}
 }
 
 func loadDescriptions(ctx context.Context, resources []stdioResource) error {

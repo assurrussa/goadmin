@@ -23,7 +23,7 @@ defineSlots<AdminShellSlots>()
     </aside>
     <slot name="mobileNavigation" />
     <div
-      class="transition-[padding] duration-200 motion-reduce:transition-none"
+      class="lg:motion-safe:transition-[padding] lg:motion-safe:duration-200"
       :class="
         collapsed
           ? 'lg:pl-[var(--goadmin-sidebar-collapsed-width,5rem)]'

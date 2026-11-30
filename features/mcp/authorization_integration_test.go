@@ -175,3 +175,36 @@ func TestDelegatedReadUsesCanonicalPermissionBehindStaleWebSnapshot(t *testing.T
 	request(resource.Path+"/search", query, false, http.StatusUnauthorized)
 	require.True(t, webAccess(), "canonical grant checks do not invalidate ordinary web authorization")
 }
+
+func TestShiftReadMatchesSuperAdminCatalogAndUsesFreshRoleMembership(t *testing.T) {
+	hostApp, roles, external, owner := newAuthorizationFixture(t)
+	resource := testResource()
+	key := resource.Permission
+	role, err := roles.CreateRole(t.Context(), internalauth.CreateRoleInput{
+		Slug: internalauth.SuperAdminRole, Name: "Super admin", IsSystem: true,
+	})
+	require.NoError(t, err)
+	require.NoError(t, roles.AssignRolesToSubject(t.Context(), owner.SubjectID, []int64{role.ID}))
+	catalogCan := func(ctx context.Context) bool {
+		return hostApp.Unwrap().RolesService().AdminCan(ctx, owner.AdminID, key.Domain, key.Action)
+	}
+	require.Eventually(t, func() bool { return catalogCan(t.Context()) }, 5*time.Second, 10*time.Millisecond)
+	h := resourceHandler{app: hostApp, resource: resource}
+	allowed, err := h.checkShiftReadPermission(t.Context(), owner)
+	require.NoError(t, err)
+	require.True(t, allowed, "the super admin has no explicit grant for this resource")
+
+	preview := internalauth.WithRolePreview(t.Context(), map[internalauth.PermissionKey]bool{})
+	require.False(t, catalogCan(preview))
+	allowed, err = h.checkShiftReadPermission(preview, owner)
+	require.NoError(t, err)
+	require.False(t, allowed)
+
+	subject, err := goauth.ParseSubjectID(owner.SubjectID)
+	require.NoError(t, err)
+	require.NoError(t, external.ReplaceSubjectRoles(t.Context(), subject, nil))
+	require.True(t, catalogCan(t.Context()), "the ordinary catalog still uses its warmed snapshot")
+	allowed, err = h.checkShiftReadPermission(t.Context(), owner)
+	require.NoError(t, err)
+	require.False(t, allowed, "the shifted grant rechecks canonical membership")
+}

@@ -20,6 +20,7 @@ const (
 
 type actionGrant struct {
 	id       string
+	shiftID  string
 	actor    host.Actor
 	browser  string
 	session  host.ReadSessionBinding

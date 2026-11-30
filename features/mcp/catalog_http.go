@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"net/http"
@@ -51,6 +52,9 @@ type catalogAccess interface {
 	available(session *catalogSession) (bool, error)
 	connections(session *catalogSession) ([]catalogConnection, error)
 	revokeOwn(session *catalogSession, id string) (bool, error)
+	shiftBinding(session *catalogSession) catalogLogin
+	shiftAvailable(session *catalogSession) (bool, error)
+	renewShift(ctx context.Context, authorization shiftRenewal) error
 }
 
 func (h *resourceHandler) available(s *catalogSession) (bool, error) {
@@ -61,11 +65,25 @@ func (h *resourceHandler) available(s *catalogSession) (bool, error) {
 }
 
 func (h *resourceHandler) connections(s *catalogSession) ([]catalogConnection, error) {
-	return h.grants.connectionDetails(s.actor), nil
+	connections := h.grants.connectionDetails(s.actor)
+	if h.catalog != nil && h.catalog.shift != nil {
+		if owner, ok := s.shiftOwner(); ok {
+			connections = append(connections, h.catalog.shift.connections(h.resource.Path, owner)...)
+		}
+	}
+	return sortedConnections(connections), nil
 }
 
 func (h *resourceHandler) revokeOwn(s *catalogSession, id string) (bool, error) {
-	return h.grants.revoke(id, s.actor), nil
+	if h.grants.revoke(id, s.actor) {
+		return true, nil
+	}
+	if h.catalog != nil && h.catalog.shift != nil {
+		if owner, ok := s.shiftOwner(); ok {
+			return h.catalog.shift.revokeRead(h.resource.Path, id, owner), nil
+		}
+	}
+	return false, nil
 }
 
 func (h *actionHandler) available(s *catalogSession) (bool, error) {
@@ -93,7 +111,11 @@ func (h *actionHandler) connections(s *catalogSession) ([]catalogConnection, err
 	if err != nil {
 		return nil, err
 	}
-	return h.grants.connectionDetails(id), nil
+	connections := h.grants.connectionDetails(id)
+	if h.catalog != nil && h.catalog.shift != nil {
+		connections = append(connections, h.catalog.shift.connections(h.action.Path, shiftOwner{actor: s.actor, browser: id})...)
+	}
+	return sortedConnections(connections), nil
 }
 
 func (h *actionHandler) revokeOwn(s *catalogSession, connection string) (bool, error) {
@@ -135,6 +157,7 @@ type catalogConnection struct {
 	ID        string    `json:"id"`
 	Kind      string    `json:"kind"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	Shift     bool      `json:"shift,omitempty"`
 }
 
 func sortedConnections(connections []catalogConnection) []catalogConnection {
@@ -187,7 +210,7 @@ func (h catalogHandler) page(c fiber.Ctx) error {
 		}
 		cards = append(cards, card)
 	}
-	return h.app.Render(c, "agent/ConnectionCatalog", map[string]any{"resources": cards})
+	return h.app.Render(c, "agent/ConnectionCatalog", map[string]any{"resources": cards, "shiftAvailable": h.catalog.shift != nil})
 }
 
 func (h catalogHandler) exportConfig(c fiber.Ctx) error {

@@ -44,10 +44,19 @@ func requireBrowserOrigin(c fiber.Ctx, origin *url.URL) error {
 
 type nativeTransitionOutcomeKey struct{}
 
+func isNativeLogout(c fiber.Ctx) bool {
+	return c.Method() == http.MethodDelete && strings.EqualFold(strings.TrimRight(c.Path(), "/"), "/auth/logout")
+}
+
+func nativeCookieCleared(c fiber.Ctx, name string) bool {
+	cleared, err := http.ParseSetCookie(string(c.Response().Header.PeekCookie(name)))
+	return err == nil && cleared.Value == "" && cleared.MaxAge < 0
+}
+
 func (h *actionHandler) nativeTransitions(c fiber.Ctx) error {
 	path := strings.TrimRight(c.Path(), "/")
 	preview := c.Method() == http.MethodPost && strings.EqualFold(path, "/auth/role-preview")
-	logout := c.Method() == http.MethodDelete && strings.EqualFold(path, "/auth/logout")
+	logout := isNativeLogout(c)
 	cookie := c.Cookies(h.sessionName)
 	if (!preview && !logout) || cookie == "" {
 		return c.Next()
@@ -59,13 +68,15 @@ func (h *actionHandler) nativeTransitions(c fiber.Ctx) error {
 		var ended bool
 		defer finish(func() {
 			if ended {
-				retired = h.grants.revoke(browser, "")
+				if logout && h.catalog != nil && h.catalog.shift != nil {
+					h.catalog.shift.endBrowser(browser)
+				}
+				retired, _ = h.retireConnections(browser, "")
 			}
 		})
 		err := c.Next()
-		cleared, cookieErr := http.ParseSetCookie(string(c.Response().Header.PeekCookie(h.sessionName)))
 		ended = (preview && err == nil && c.Response().StatusCode() == http.StatusOK) ||
-			(logout && cookieErr == nil && cleared.Value == "" && cleared.MaxAge < 0)
+			(logout && nativeCookieCleared(c, h.sessionName))
 		// Several action modules can wrap the same native transition. Retain
 		// its outcome even when an inner module reports a cleanup error.
 		if outcome, ok := c.Locals(nativeTransitionOutcomeKey{}).(bool); ok {
@@ -116,7 +127,7 @@ func (h *actionHandler) connectPage(c fiber.Ctx) error {
 		return actionFailure(c, err)
 	}
 	return h.app.Render(c, approvalPage, map[string]any{
-		propGrants: h.grants.connections(b.id), "connectPath": h.action.Path + "/connect", propTitle: h.action.Title,
+		propGrants: h.grants.connections(b.id), propConnectPath: h.action.Path + "/connect", propTitle: h.action.Title,
 		propDescription: h.action.Description, "confirmedAction": true,
 	})
 }
@@ -229,10 +240,11 @@ func (h *actionHandler) decide(c fiber.Ctx) error {
 		return actionFailure(c, err)
 	}
 	var grant actionGrant
+	var cleanup actionGrantCleanup
 	release := func() {}
 	defer func() { release() }()
 	recheck := func(ctx context.Context) (time.Time, error) {
-		deadline, err := h.checkGrantInTx(ctx, grant)
+		deadline, err := h.checkGrantInTx(ctx, grant, &cleanup)
 		if errors.Is(err, host.ErrReadSessionEnded) || errors.Is(err, host.ErrReadSessionDenied) {
 			return time.Time{}, errActionExpired
 		}
@@ -245,7 +257,7 @@ func (h *actionHandler) decide(c fiber.Ctx) error {
 			return errActionTransition
 		}
 		var ok bool
-		grant, ok = h.grants.bound(r.BindingID)
+		grant, ok = h.bound(r.BindingID)
 		if !ok {
 			return errActionExpired
 		}
@@ -258,6 +270,9 @@ func (h *actionHandler) decide(c fiber.Ctx) error {
 	r, err := h.store.decide(c.Context(), b.actor, id, in.Decision == decisionApprove, authorize, recheck)
 	release()
 	release = func() {}
+	if expireErr := h.clearGrantCleanup(c.Context(), cleanup); err == nil {
+		err = expireErr
+	}
 	if err != nil {
 		return actionFailure(c, err)
 	}

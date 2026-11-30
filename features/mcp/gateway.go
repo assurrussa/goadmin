@@ -16,14 +16,16 @@ import (
 var codePattern = regexp.MustCompile(`^[A-Z2-7]{5}-[A-Z2-7]{5}$`)
 
 const (
-	routePair  = "pair"
-	routeToken = "token"
+	routePair                     = "pair"
+	routeToken                    = "token"
+	problemBrowserRefreshRequired = "browser_refresh_required"
 )
 
 type gateway struct {
 	origin *url.URL
 	path   string
 	client *http.Client
+	shift  *shiftClient
 
 	// Only pairing/exchange are serialized. Reads may proceed concurrently.
 	mu         sync.Mutex
@@ -57,12 +59,16 @@ func newGateway(origin, path string) (*gateway, error) {
 // post contacts only a route selected by the tool implementation. Neither the
 // upstream response body nor an HTTP error gets reflected in a tool error.
 func (g *gateway) post(ctx context.Context, route, token string, in, out any) (int, error) {
+	return g.postPath(ctx, g.path+"/"+route, token, in, out, nil)
+}
+
+func (g *gateway) postPath(ctx context.Context, path, token string, in, out any, serverError *string) (int, error) {
 	data, err := json.Marshal(in)
 	if err != nil {
 		return 0, err
 	}
-	// Origin and path are validated operator configuration, and the tool selects the endpoint.
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.origin.String()+g.path+"/"+route, bytes.NewReader(data))
+	// Origin and resource paths are validated operator configuration. The implementation selects every endpoint.
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.origin.String()+path, bytes.NewReader(data))
 	if err != nil {
 		return 0, err
 	}
@@ -77,15 +83,20 @@ func (g *gateway) post(ctx context.Context, route, token string, in, out any) (i
 		return 0, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
-		// A missing route from a proxy or a disabled module is not evidence
-		// that the requested record or saved receipt does not exist.
+	if resp.StatusCode == http.StatusNotFound || (resp.StatusCode == http.StatusConflict && serverError != nil) {
 		var problem struct {
 			Error string `json:"error"`
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 1025))
-		if err != nil || len(body) > 1024 || json.Unmarshal(body, &problem) != nil || problem.Error != problemNotFound {
+		if err != nil || len(body) > 1024 || json.Unmarshal(body, &problem) != nil {
 			return resp.StatusCode, errors.New("mcp: resource endpoint is unavailable")
+		}
+		// A missing proxy route is not evidence a record or receipt is missing.
+		if resp.StatusCode == http.StatusNotFound && problem.Error != problemNotFound {
+			return resp.StatusCode, errors.New("mcp: resource endpoint is unavailable")
+		}
+		if serverError != nil {
+			*serverError = problem.Error
 		}
 	}
 	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated {
@@ -118,10 +129,7 @@ func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProb
 	case http.StatusUnauthorized:
 		return g.expiredCredential(ctx, token)
 	case http.StatusConflict:
-		return &toolProblem{
-			Error: "browser_refresh_required", VerificationURL: g.connectURL(),
-			Message: "Ask the operator to open or refresh the admin page in the same browser session, then retry.",
-		}
+		return g.browserRefreshRequired()
 	case http.StatusForbidden:
 		return &toolProblem{Error: problemDenied, Message: "Access to the resource is denied."}
 	case http.StatusNotFound:
@@ -134,6 +142,9 @@ func (g *gateway) read(ctx context.Context, route string, in, out any) *toolProb
 }
 
 func (g *gateway) credential(ctx context.Context) (string, *toolProblem) {
+	if g.shift != nil {
+		return g.shift.credential(ctx, g)
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if !time.Now().Before(g.validUntil) && (g.token != "" || g.pending.DeviceSecret != "") {
@@ -144,7 +155,7 @@ func (g *gateway) credential(ctx context.Context) (string, *toolProblem) {
 		return g.token, nil
 	}
 	if g.pending.DeviceSecret == "" {
-		return "", g.startPairing(ctx, "authorization_required")
+		return "", g.startPairing(ctx, problemAuthorizationRequired)
 	}
 
 	var grant struct {
@@ -179,6 +190,9 @@ func (g *gateway) credential(ctx context.Context) (string, *toolProblem) {
 // expiredCredential compares the rejected token under the same lock used for exchange.
 // A late 401 cannot invalidate another call's pending pairing or replacement grant.
 func (g *gateway) expiredCredential(ctx context.Context, rejected string) *toolProblem {
+	if g.shift != nil {
+		return g.shift.invalidate(g.path, rejected)
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.token == rejected {
@@ -212,6 +226,17 @@ func (g *gateway) startPairing(ctx context.Context, reason string) *toolProblem 
 }
 
 func (g *gateway) connectURL() string { return g.origin.String() + g.path + "/connect" }
+
+func (g *gateway) browserRefreshRequired() *toolProblem {
+	url := g.connectURL()
+	if g.shift != nil {
+		url = g.origin.String() + catalogPath
+	}
+	return &toolProblem{
+		Error: problemBrowserRefreshRequired, VerificationURL: url,
+		Message: "Ask the operator to open or refresh the admin page in the same browser session, then retry.",
+	}
+}
 
 func (p gatewayPairing) instructions(code string) *toolProblem {
 	return &toolProblem{

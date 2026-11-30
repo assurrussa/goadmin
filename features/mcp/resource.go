@@ -272,13 +272,14 @@ func (r Resource) snapshot() Resource {
 }
 
 type description struct {
-	Version     int                `json:"version"`
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	ID          string             `json:"recordIdDescription"`
-	Search      *Search            `json:"search,omitempty"`
-	Detail      *Detail            `json:"detail,omitempty"`
-	Action      *actionDescription `json:"action,omitempty"`
+	Version      int                `json:"version"`
+	ShiftVersion int                `json:"shift_version,omitempty"` //nolint:tagliatelle // Device protocol uses snake case.
+	Name         string             `json:"name"`
+	Description  string             `json:"description"`
+	ID           string             `json:"recordIdDescription"`
+	Search       *Search            `json:"search,omitempty"`
+	Detail       *Detail            `json:"detail,omitempty"`
+	Action       *actionDescription `json:"action,omitempty"`
 }
 
 func (r Resource) description() description {

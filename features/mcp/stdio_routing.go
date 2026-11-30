@@ -22,6 +22,7 @@ const (
 type toolRecovery struct {
 	readTool   string
 	statusTool string
+	shift      *shiftClient
 }
 
 type routingStep struct {
@@ -32,13 +33,17 @@ type routingStep struct {
 }
 
 type routingMetadata struct {
-	Version    int          `json:"version"`
-	NextAction routingStep  `json:"next_action"` //nolint:tagliatelle // Public MCP schema.
-	Resume     *routingStep `json:"resume,omitempty"`
+	Version           int          `json:"version"`
+	NextAction        routingStep  `json:"next_action"` //nolint:tagliatelle // Public MCP schema.
+	Resume            *routingStep `json:"resume,omitempty"`
+	CredentialStorage string       `json:"credential_storage,omitempty"` //nolint:tagliatelle // Public MCP schema.
 }
 
 func (r toolRecovery) steps(in map[string]json.RawMessage, value any, problem *toolProblem) routingMetadata {
 	meta := routingMetadata{Version: 1, NextAction: routingStep{Kind: stepStop}}
+	if r.shift != nil && r.shift.store.memoryOnly.Load() {
+		meta.CredentialStorage = shiftMemoryOnly
+	}
 	if problem == nil {
 		// A domain read may legitimately return fields named status or review_url.
 		if r.statusTool != "" {
@@ -63,16 +68,24 @@ func (r toolRecovery) steps(in map[string]json.RawMessage, value any, problem *t
 		resume = routingStep{Kind: stepStatus, Tool: r.statusTool, RequestID: id}
 	}
 	switch problem.Error {
-	case "authorization_required":
+	case problemAuthorizationRequired:
 		meta.NextAction = routingStep{Kind: stepConnect, URL: problem.VerificationURL}
+		if r.shift != nil && r.statusTool != "" {
+			meta.Resume = &resume
+		}
 	case "authorization_pending":
 		meta.NextAction.Kind = stepWait
+		if r.shift != nil && r.statusTool != "" {
+			meta.Resume = &resume
+		}
 	case problemExpired:
 		meta.Resume = &resume
 		if problem.Code != "" && problem.VerificationURL != "" {
 			meta.NextAction = routingStep{Kind: stepConnect, URL: problem.VerificationURL}
+		} else if r.shift != nil {
+			meta.NextAction = resume
 		}
-	case "browser_refresh_required":
+	case problemBrowserRefreshRequired:
 		meta.NextAction = routingStep{Kind: stepRefresh, URL: problem.VerificationURL}
 		meta.Resume = &resume
 	case "outcome_unknown":
@@ -105,6 +118,7 @@ func routingSchema() *jsonschema.Schema {
 		variant(stepRefresh, "url"), variant(stepReview, "url"), status(), read(),
 	}}
 	s.Properties["resume"] = &jsonschema.Schema{OneOf: []*jsonschema.Schema{status(), read()}}
+	s.Properties["credential_storage"] = &jsonschema.Schema{Type: string(Text), Enum: []any{shiftMemoryOnly}}
 	s.Required = []string{"version", "next_action"}
 	return s
 }

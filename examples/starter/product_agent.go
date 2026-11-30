@@ -33,7 +33,7 @@ func productEventsResource() mcp.Resource {
 		RecordIDDescription: "Event ID used to open a journal entry.",
 		Consent: mcp.Consent{
 			Title:       "Product journal connections",
-			Description: "Enter the code from your local MCP client to allow it to read your product events and their unpublish reasons.",
+			Description: "Allow this client to read your product events and their unpublish reasons.",
 			BackHref:    productEventsPath, BackText: productEventsTitle,
 		},
 		Search: &mcp.Search{

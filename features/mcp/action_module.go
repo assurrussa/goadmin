@@ -147,8 +147,9 @@ func (f actionFeature) Build(_ host.Menu) host.ExtensionBuilder {
 		origin, _ := adminOrigin(f.cfg.Origin)
 		h := &actionHandler{
 			app: app, action: f.action, origin: origin, sessionName: store.Extractor.Key, grants: newActionPairings(),
-			store:  actionStore{tx: app.TxManager(), action: f.action},
-			device: resourceHandler{originHost: origin.Host, trustedProxy: f.cfg.TrustedProxy},
+			store:   actionStore{tx: app.TxManager(), action: f.action},
+			device:  resourceHandler{originHost: origin.Host, trustedProxy: f.cfg.TrustedProxy},
+			catalog: f.cfg.Catalog,
 		}
 		if err := f.cfg.Catalog.bind(app, f.action.Path, f.key, h); err != nil {
 			return nil, err

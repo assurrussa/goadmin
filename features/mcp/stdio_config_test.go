@@ -104,6 +104,9 @@ func TestMultiResourceRoutingAndCredentials(t *testing.T) {
 		switch route {
 		case "describe":
 			d := testResource().description()
+			if base == "a" {
+				d.ShiftVersion = shiftVersion
+			}
 			d.Search = nil
 			d.Detail.ToolName = "get_" + base
 			_ = json.NewEncoder(w).Encode(d)

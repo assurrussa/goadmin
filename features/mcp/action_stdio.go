@@ -46,7 +46,7 @@ func addActionTools(server *sdk.Server, g *gateway, d description) {
 		for _, p := range fields {
 			addParameter(input, p)
 		}
-		addAdminTool(server, name, help, input, output, toolRecovery{statusTool: a.Status},
+		addAdminTool(server, name, help, input, output, toolRecovery{statusTool: a.Status, shift: g.shift},
 			func(in map[string]json.RawMessage) bool {
 				var rawID string
 				if json.Unmarshal(in[fieldRequestID], &rawID) != nil || !canonicalActionID(rawID) {

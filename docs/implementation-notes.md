@@ -1,5 +1,32 @@
 # Implementation Notes
 
+## MCP shift access
+
+One catalog consent can authorize a subset of the resources configured in the
+bridge. The server keeps the shift and its revocation state in the active GoAdmin
+process. A bridge restart can resume the shift with an enrollment key held in
+the OS credential store. A GoAdmin restart requires new consent. A shift expires
+after eight hours or when its originating browser login ends, whichever occurs
+first. Each selected path has its own revocation state and short-lived bearer.
+An RBAC dependency failure leaves the path available for retry. A definitive
+permission denial retires that path for the rest of the shift.
+
+The browser code expires independently of the recorded consent. An approved
+decision remains recoverable during the shift, and the bridge saves the
+pending enrollment before the operator decides. Retained decisions and live
+shifts have separate bounds, so recovery does not reserve a new pairing slot.
+
+The enrollment key signs a challenge for one origin, shift and path. A renewed
+bearer keeps the same action binding. The original browser login must still
+approve each proposed write, and a new consent cannot adopt a pending proposal
+from an ended binding. Use the original request UUID to recover a stored
+terminal receipt.
+
+When renewal detects an ended login, GoAdmin invalidates the shift and clears
+its pending action records. If storage remains unavailable through the shift
+deadline, the existing PostgreSQL expiry sweep clears those records at their
+own action deadlines.
+
 ## Design and multi-resource MCP candidate
 
 The comparison starts at `cba6955` (v0.33.0). The first consumer runs one
