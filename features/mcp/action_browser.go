@@ -201,15 +201,17 @@ func (h *actionHandler) reviewPage(c fiber.Ctx) error {
 	if !canonicalActionID(id) {
 		return agentJSON(c, 404, problemNotFound)
 	}
-	r, err := h.store.status(c.Context(), b.actor, id)
+	r, err := h.browserStore().status(c.Context(), b.actor, id)
 	if err != nil {
 		return actionFailure(c, err)
 	}
-	r, err = h.liveRequest(c.Context(), b.actor, b.id, r)
-	if err != nil {
-		return actionFailure(c, err)
+	if !r.isRemote() {
+		r, err = h.liveRequest(c.Context(), b.actor, b.id, r)
+		if err != nil {
+			return actionFailure(c, err)
+		}
 	}
-	if h.action.LoadReview != nil && r.State == actionPending {
+	if r.isRemote() || (h.action.LoadReview != nil && r.State == actionPending) {
 		r, err = h.loadBrowserReview(c.Context(), b, r.RequestID)
 		if err != nil {
 			return actionFailure(c, err)
@@ -241,14 +243,11 @@ func (h *actionHandler) decide(c fiber.Ctx) error {
 	}
 	var grant actionGrant
 	var cleanup actionGrantCleanup
+	var review actionRequest
 	release := func() {}
 	defer func() { release() }()
 	recheck := func(ctx context.Context) (time.Time, error) {
-		deadline, err := h.checkGrantInTx(ctx, grant, &cleanup)
-		if errors.Is(err, host.ErrReadSessionEnded) || errors.Is(err, host.ErrReadSessionDenied) {
-			return time.Time{}, errActionExpired
-		}
-		return deadline, err
+		return h.browserReviewDeadline(ctx, b, review, grant, &cleanup)
 	}
 	authorize := func(ctx context.Context, _ ActionTx, r actionRequest) error {
 		var ready bool
@@ -256,18 +255,18 @@ func (h *actionHandler) decide(c fiber.Ctx) error {
 		if !ready {
 			return errActionTransition
 		}
-		var ok bool
-		grant, ok = h.bound(r.BindingID)
-		if !ok {
-			return errActionExpired
-		}
-		if grant.browser != b.id || grant.actor != b.actor {
-			return errActionNotFound
+		review = r
+		if !review.isRemote() {
+			var err error
+			grant, err = h.nativeReviewGrant(b, r)
+			if err != nil {
+				return err
+			}
 		}
 		_, err := recheck(ctx)
 		return err
 	}
-	r, err := h.store.decide(c.Context(), b.actor, id, in.Decision == decisionApprove, authorize, recheck)
+	r, err := h.browserStore().decide(c.Context(), b.actor, id, in.Decision == decisionApprove, authorize, recheck)
 	release()
 	release = func() {}
 	if expireErr := h.clearGrantCleanup(c.Context(), cleanup); err == nil {
