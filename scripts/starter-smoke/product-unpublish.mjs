@@ -196,6 +196,13 @@ async function exportCatalog(page) {
   await page.goto('/agent-connections')
   const exportButton = page.getByRole('button', { name: /^(Export client configuration|Скачать конфигурацию клиента)$/ })
   await expect(exportButton).toBeDisabled()
+  const productsCard = catalogResource(page, productLabel)
+  await expect(productsCard).toBeVisible()
+  const details = productsCard.getByRole('button').filter({ hasText: /^(Details|Подробнее)$/ })
+  // The published-mode harness still exercises releases with the old catalog.
+  if (process.env.QA_REQUIRE_COMPACT_CATALOG === '1' || (await details.isVisible())) {
+    await checkCatalogDetails(page, details)
+  }
   const selected = page.getByRole('checkbox')
   await expect(selected).toHaveCount(4)
   for (const box of await selected.all()) await box.click()
@@ -211,6 +218,63 @@ async function exportCatalog(page) {
     '/agent/product-events', '/agent/product-unpublish', '/agent/products', '/agent/requests',
   ])
   writeFileSync(process.env.MULTI_RESOURCE_QA_CONFIG, raw)
+}
+
+function catalogResource(page, name) {
+  return page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name }) })
+}
+
+async function checkCatalogDetails(page, details) {
+  const individualLink = page.locator('a[href="/agent/products/connect"]')
+  const shift = page.locator('a[href="/agent-connections/shift"]')
+  const shortAccess = /15 minutes|15 минут/
+  const hasShift = await shift.isVisible()
+  if (hasShift) {
+    await expect(page.getByText(/8 hours|8 часов/)).toBeVisible()
+    await expect(page.getByText(shortAccess)).not.toBeVisible()
+    await expect(individualLink).not.toBeVisible()
+  }
+  await expect(page.getByText('products:read', { exact: true })).not.toBeVisible()
+  await expect(page.getByText('search_products', { exact: true })).not.toBeVisible()
+  await details.focus()
+  await details.press('Enter')
+
+  const dialog = page.getByRole('dialog', { name: productLabel })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText(/^(Allow this client to read your product catalog\.|Разрешить этому клиенту читать ваш каталог товаров\.)$/)).toBeVisible()
+  await expect(dialog.getByText('products:read', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('search_products', { exact: true })).toBeVisible()
+  await expect(dialog.getByText(/\bcategory\b/).first()).toBeVisible()
+  if (hasShift) {
+    await expect(dialog.locator('a[href="/agent/products/connect"]')).toBeVisible()
+    await expect(dialog.getByText(shortAccess)).toBeVisible()
+  }
+  await capture(page, 'catalog-details')
+
+  const viewport = page.viewportSize()
+  try {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect.poll(() => dialog.evaluate((element) => {
+      const bounds = element.getBoundingClientRect()
+      return bounds.left >= -1 && bounds.right <= window.innerWidth + 1 &&
+        element.scrollWidth <= element.clientWidth + 1 &&
+        document.documentElement.scrollWidth <= window.innerWidth + 1
+    })).toBe(true)
+    await capture(page, 'catalog-details-mobile')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(dialog).toBeVisible()
+    await capture(page, 'catalog-details-mobile-dark')
+    await page.emulateMedia({ colorScheme: null })
+    await page.keyboard.press('Escape')
+    await expect(dialog).not.toBeVisible()
+    await expect(details).toBeFocused()
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
+    await capture(page, 'catalog-mobile')
+  } finally {
+    await page.emulateMedia({ colorScheme: null })
+    if (viewport) await page.setViewportSize(viewport)
+  }
+  console.log('PASS compact catalog and keyboard-accessible details at 390px')
 }
 
 async function enterShiftCode(page, start) {
@@ -481,7 +545,7 @@ async function multiResourceAcceptance(page, cli, owner) {
   assert.equal(sql(`SELECT count(*) FROM admin_confirmed_actions WHERE request_id='${args.request_id}'`), '1')
   assert.equal(sql(`SELECT count(*) FROM starter_product_events WHERE action='unpublish' AND product_id='${product}'`), '1')
   await page.goto('/agent-connections')
-  const requestsCard = page.locator('section').filter({ has: page.getByRole('link', { name: /^(Open connection|Открыть подключение)$/ }).and(page.locator('a[href="/agent/requests/connect"]')) })
+  const requestsCard = catalogResource(page, requestLabel)
   const revoke = requestsCard.getByRole('button', { name: /^(Revoke|Отозвать)$/ })
   await expect(revoke).toHaveCount(1)
   await revoke.click()
