@@ -127,6 +127,20 @@ async function showConsent(page, origin) {
   await expect(page.getByRole('heading', { name: 'Choose which access to allow' })).toBeVisible()
 }
 
+async function captureConcepts(page, shell, width, theme, screen) {
+  for (const [concept, css] of [['current', ''], ['ocean', ocean], ['professional', professional]]) {
+    const style = css ? await page.addStyleTag({ content: css }) : null
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+      [shell, theme, screen, concept].join('/'))
+    await page.screenshot({ path: path.join(outputDirectory, [shell, width, theme, screen, concept].join('-') + '.png') })
+    await style?.evaluate(element => element.remove())
+  }
+}
+
+const viewports = [
+  ['light', 1440, 920], ['dark', 1440, 920], ['light', 768, 900], ['light', 390, 844], ['dark', 390, 844],
+]
+
 try {
   for (const shell of ['default', 'topbar']) {
     const config = run.cases[shell]
@@ -158,32 +172,30 @@ try {
       const screens = [
         ['dashboard', '/'], ['products', '/products'], ['product-detail', detail], ['product-edit', detail + '/edit'],
         ['users', '/users'], ['roles-and-permissions', role], ['branding', '/auth/profile/settings#branding'],
-        ['connections', '/agent-connections'], ['consent', null], ['review', review],
+        ['connections', '/agent-connections'], ['review', review],
       ]
-      for (const [theme, width, height] of [
-        ['light', 1440, 920], ['dark', 1440, 920], ['light', 768, 900], ['light', 390, 844], ['dark', 390, 844],
-      ]) {
+      // Keep one verified consent open while resizing so the scope stays
+      // identical and the capture does not consume multiple pairing slots.
+      await showConsent(page, url)
+      for (const [theme, width, height] of viewports) {
+        await page.setViewportSize({ width, height })
+        await selectTheme(page, expect, theme)
+        await captureConcepts(page, shell, width, theme, 'consent')
+      }
+      for (const [theme, width, height] of viewports) {
         await page.setViewportSize({ width, height })
         await selectTheme(page, expect, theme)
         for (const [screen, route] of screens) {
-          if (route) {
-            const response = await page.goto(route)
-            assert.equal(response.status(), 200, route)
-          } else {
-            await showConsent(page, url)
-          }
+          const response = await page.goto(route)
+          assert.equal(response.status(), 200, route)
           await expect(page.locator('main, h1, form').first()).toBeVisible()
           if (screen === 'products') await expect(detailLink).toBeVisible()
           if (screen === 'branding') await expect(page.locator('[data-part="branding-preview"]').first()).toBeVisible()
-          for (const [concept, css] of [['current', ''], ['ocean', ocean], ['professional', professional]]) {
-            const style = css ? await page.addStyleTag({ content: css }) : null
-            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-              [shell, theme, screen, concept].join('/'))
-            await page.screenshot({ path: path.join(outputDirectory, [shell, width, theme, screen, concept].join('-') + '.png') })
-            await style?.evaluate(element => element.remove())
-          }
+          await captureConcepts(page, shell, width, theme, screen)
         }
       }
+    } catch (error) {
+      throw new Error(String(error?.stack ?? error).replaceAll(credentials.password, '[REDACTED]'))
     } finally {
       await context.close()
     }

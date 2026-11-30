@@ -47,6 +47,13 @@ images are protected against ordinary deletion and concurrent soft or hard
 deletion. The browser suite exercises the operator's create and publish
 actions around the delegated edit, TUS transfer and attachment.
 
+The expanded design capture compares three presentations on ten screens,
+including permission selection, verified consent and a real pending review.
+Both starter shells were captured at five viewport and theme combinations.
+The published GoUploads v0.13.0 S3 multipart TUS test passed on LocalStack.
+The private bucket tests require a backend that enforces anonymous access
+denial. LocalStack returned 200 for the unsigned staging read.
+
 The release still needs authenticated ChatGPT Web against an isolated public
 HTTPS fixture, a captured callback and file-path evidence from the selected
 clients. Those observations are inputs to the Remote MCP ADR and the
