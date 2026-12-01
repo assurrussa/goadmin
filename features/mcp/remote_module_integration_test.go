@@ -289,7 +289,11 @@ func (r remoteIntegrationClient) consent() string {
 			Intent     string `json:"intent"`
 			SubmitURL  string `json:"submitURL"` //nolint:tagliatelle // Existing browser wire format.
 			Operations []struct {
-				ID string `json:"id"`
+				ID    string `json:"id"`
+				Tools []struct {
+					Name   string   `json:"name"`
+					Fields []string `json:"fields"`
+				} `json:"tools"`
 			} `json:"operations"`
 		} `json:"props"`
 	}
@@ -301,6 +305,11 @@ func (r remoteIntegrationClient) consent() string {
 	offered := make([]string, 0, len(page.Props.Operations))
 	for _, operation := range page.Props.Operations {
 		offered = append(offered, operation.ID)
+		if operation.ID == products {
+			require.Len(r.t, operation.Tools, 1)
+			require.Equal(r.t, "search_products", operation.Tools[0].Name)
+			require.ElementsMatch(r.t, []string{"id", "title"}, operation.Tools[0].Fields)
+		}
 	}
 	require.ElementsMatch(r.t, []string{products, "read.agent.orders"}, offered)
 	decision := fmt.Sprintf(`{"intent":%q,"operations":[%q],"offline":true}`, page.Props.Intent, products)

@@ -462,7 +462,9 @@ offer, for example `products,product-draft-mcp`. Set `ADMIN_URL` to the public
 HTTPS origin, apply the PostgreSQL migrations and use one web process. Connect
 the client to `<ADMIN_URL>/mcp`. GoAdmin serves its issuer under `/mcp/oauth`
 and publishes the protected-resource and issuer metadata at the standard
-well-known URLs.
+well-known URLs. A compatible client supports Streamable HTTP, public-client
+OAuth with PKCE S256, and sends the exact MCP resource URL on authorization
+and token requests.
 
 Set `MCP_REMOTE_HMAC_KEY` to a dedicated random 32-byte key encoded as 64 hex
 characters. Supply it through the host's secret environment and keep it stable
@@ -475,6 +477,8 @@ across restarts. Select at least one registration method:
 - Set `MCP_REMOTE_CLIENT_ID` and `MCP_REMOTE_CLIENT_CALLBACK` to the exact
   pre-registered public client and callback your client uses. A loopback HTTP
   callback requires its explicit address, port and path.
+  The starter has one manual registration slot. A host embedding GoAdmin can
+  configure multiple manual registrations through `mcp.RemoteConfig.Clients`.
 
 For Codex CLI `0.171.0-alpha.13.2`, set a fixed top-level
 `mcp_oauth_callback_port`. In `[mcp_servers.<name>.oauth]`, set `callback_url`
@@ -485,7 +489,10 @@ suffix. Keep the authorization request's state and PKCE parameters private. [Cod
 
 Open **Remote MCP setup** from the admin menu to find the server address.
 Start OAuth in the client, then sign in to GoAdmin and choose the operations
-to allow. For a native shift, request a code in the client and open
+to allow. The access token lasts five minutes. If the client requests
+`offline_access` and you allow it, the client can rotate the token until the
+grant expires or is revoked. The grant lasts up to eight hours from consent.
+For a native shift, request a code in the client and open
 **Shift connection** from the same menu.
 
 **Issued MCP access** lists the owner's active native and Remote connections

@@ -46,6 +46,13 @@ const operations = [
     scope: 'Own products.',
     policy: 'confirmed',
     version: '1',
+    tools: [
+      {
+        name: 'propose_withdrawal',
+        description: 'Create a proposal for the operator.',
+        fields: ['proposal_id'],
+      },
+    ],
   },
   {
     id: 'starter.products-edit-draft',
@@ -121,7 +128,7 @@ function referencedText(ids: string | null) {
     .join(' ')
 }
 
-it('groups product operations and describes each access mode next to its checkbox', () => {
+it('groups operations and keeps policy details accessible without selecting access', async () => {
   const page = setup('ru')
   const groups = Array.from(page.root.querySelectorAll('fieldset'))
   expect(groups.map((group) => group.querySelector('legend')?.textContent?.trim())).toEqual([
@@ -147,9 +154,35 @@ it('groups product operations and describes each access mode next to its checkbo
   expect(referencedText(confirmed.getAttribute('aria-describedby'))).toContain(
     'Propose withdrawing a product.',
   )
-  expect(groups[0].textContent).toContain('Доступ для чтения')
-  expect(groups[0].textContent).toContain('Действие с подтверждением оператора')
-  expect(groups[0].textContent).toContain('Изменения без подтверждения каждого действия')
+  expect(referencedText(read.getAttribute('aria-describedby'))).toContain('Доступ для чтения')
+  expect(referencedText(confirmed.getAttribute('aria-describedby'))).toContain(
+    'Действие с подтверждением оператора',
+  )
+  expect(referencedText(delegated.getAttribute('aria-describedby'))).toContain(
+    'Изменения без подтверждения каждого действия',
+  )
+
+  const trigger = page.root.querySelector<HTMLButtonElement>(
+    'button[aria-label="Подробнее: Review withdrawal"]',
+  )!
+  trigger.focus()
+  trigger.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
+  const dialog = document.querySelector('[role="dialog"]')!
+  expect(dialog.querySelector('h2')?.textContent).toContain('Review withdrawal')
+  expect(dialog.textContent).toContain('Propose withdrawing a product.')
+  expect(dialog.textContent).toContain('Действие с подтверждением оператора')
+  expect(dialog.textContent).toContain('Own products.')
+  expect(dialog.textContent).toContain('propose_withdrawal')
+  expect(dialog.textContent).toContain('proposal_id')
+  expect(dialog.textContent).toContain(
+    'Каждое предложение должен отдельно подтвердить в админке администратор, выдавший доступ.',
+  )
+  dialog.querySelector<HTMLButtonElement>('button[data-part="close"]')!.click()
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
 
   const checkboxes = Array.from(page.root.querySelectorAll('[role="checkbox"]'))
   expect(checkboxes).toHaveLength(operations.length + 1)

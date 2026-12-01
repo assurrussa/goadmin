@@ -176,7 +176,8 @@ it('explains how to start a Remote connection before the first grant', () => {
   })
   app.mount(root)
   try {
-    expect(root.textContent).toContain('Add this address in ChatGPT or Codex CLI')
+    expect(root.textContent).toContain('MCP client that supports Streamable HTTP and OAuth')
+    expect(root.textContent).toContain('A registered client opens GoAdmin for consent.')
     expect(root.querySelector('code')?.textContent).toBe('https://admin.example.test/mcp')
     expect(root.textContent).not.toContain('No connections available.')
     expect(root.querySelector('[role="checkbox"]')).toBeNull()

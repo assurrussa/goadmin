@@ -28,6 +28,7 @@ type remoteConsentEntry struct {
 	Policy      OperationPolicy `json:"policy"`
 	Version     string          `json:"version"`
 	Scope       string          `json:"scope"`
+	Tools       []catalogTool   `json:"tools,omitempty"`
 	snapshot    remoteGrantOperation
 }
 
@@ -81,7 +82,7 @@ func (h *remoteHandler) consentEntries(ctx context.Context, actor host.Actor, sc
 			result = append(result, remoteConsentEntry{
 				ID: entry.operation.ID, Title: entry.title, Description: entry.description,
 				Group: entry.operation.Group, Policy: entry.operation.Policy, Version: entry.operation.Version,
-				Scope: entry.operation.Scope, snapshot: snapshot,
+				Scope: entry.operation.Scope, Tools: entry.tools, snapshot: snapshot,
 			})
 		}
 		return nil

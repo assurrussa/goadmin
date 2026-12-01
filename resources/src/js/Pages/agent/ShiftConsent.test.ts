@@ -63,6 +63,14 @@ function setup(locale: 'en' | 'ru' = 'en') {
   }
 }
 
+function describedBy(checkbox: HTMLElement) {
+  return checkbox
+    .getAttribute('aria-describedby')
+    ?.split(' ')
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(' ')
+}
+
 function verification(available = resources, remember = true, consentID = 'browser-consent') {
   return Response.json({
     consent_id: consentID,
@@ -88,7 +96,7 @@ it('checks one code then submits only the explicitly selected read and action ac
   expect(
     Array.from(page.root.querySelectorAll('legend')).map((label) => label.textContent),
   ).toEqual(['Read', 'Actions with confirmation'])
-  expect(page.root.textContent).toContain(
+  expect(describedBy(page.check('Unpublish'))).toContain(
     'Each proposal requires your confirmation in this browser.',
   )
   expect(page.root.textContent).toContain('The client has not confirmed that it saved access.')
@@ -102,13 +110,7 @@ it('checks one code then submits only the explicitly selected read and action ac
   page.check('Products').click()
   page.check('Unpublish').click()
   await nextTick()
-  const descriptions = page
-    .check('Products')
-    .getAttribute('aria-describedby')
-    ?.split(' ')
-    .map((id) => document.getElementById(id)?.textContent)
-    .join(' ')
-  expect(descriptions).toContain(resources[0].description)
+  expect(describedBy(page.check('Products'))).toContain(resources[0].description)
   expect(summary.textContent).toContain('Estimated access expiry')
   expect(summary.querySelector('[role="status"]')?.textContent).toContain('Permissions selected: 2')
   expect(Array.from(summary.querySelectorAll('time'), (time) => time.dateTime)).toEqual([
@@ -162,7 +164,7 @@ it('shows the delegated write in the summary and submits its explicit operation 
   await page.submitCode(connectionCode)
   await vi.waitFor(() => expect(page.button('Allow selected access')?.disabled).toBe(true))
   expect(page.check('Edit draft').getAttribute('aria-checked')).toBe('false')
-  expect(page.root.textContent).toContain('Own drafts')
+  expect(describedBy(page.check('Edit draft'))).toContain('Own drafts')
   page.check('Edit draft').click()
   await nextTick()
   expect(page.root.querySelector('aside')?.textContent).toContain(
@@ -203,13 +205,31 @@ it('shows Russian draft permission details and updates the count for group selec
       operationId: 'starter.products-edit-draft',
       version: '1',
       policy: 'delegated',
+      tools: [{ name: 'edit_draft', description: 'Edit your draft', fields: ['title'] }],
     },
   ]
   http.mockResolvedValueOnce(verification(drafts))
   await page.submitCode(connectionCode)
   await vi.waitFor(() => expect(page.root.querySelector('legend')?.textContent).toBe('Товары'))
   expect(page.root.textContent).toContain('номер версии своих черновиков товаров')
-  expect(page.root.textContent).toContain('Свои черновики товаров. Только название и описание.')
+  const trigger = page.root.querySelector<HTMLButtonElement>(
+    'button[aria-label="Подробнее: Редактировать текст черновика товара"]',
+  )!
+  trigger.focus()
+  trigger.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
+  const dialog = document.querySelector('[role="dialog"]')!
+  expect(dialog.querySelector('h2')?.textContent).toContain('Редактировать текст черновика товара')
+  expect(dialog.textContent).toContain('Изменения без подтверждения каждого действия')
+  expect(dialog.textContent).toContain('Свои черновики товаров. Только название и описание.')
+  expect(dialog.textContent).toContain('edit_draft')
+  expect(dialog.textContent).toContain('Edit your draft')
+  expect(dialog.textContent).toContain('title')
+  dialog.querySelector<HTMLButtonElement>('button[data-part="close"]')!.click()
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
 
   const group = page.check('Выбрать все операции в группе')
   const status = page.root.querySelector('aside [role="status"]')!

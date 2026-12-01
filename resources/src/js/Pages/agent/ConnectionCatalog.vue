@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import { Cable, CircleHelp, LockKeyhole, Network, Plug } from 'lucide-vue-next'
 import AppHead from '@/components/layout/AppHead.vue'
+import OperationRow from '@/components/agent/OperationRow.vue'
 import PermissionTemplates from '@/components/agent/PermissionTemplates.vue'
 import {
   operationAppearance,
@@ -18,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { adminFetch } from '@/http'
 import { formatDateTime, t } from '@/i18n'
 
@@ -100,6 +101,12 @@ watch(details, (card) => {
 
 function resourceTitle(card: Resource) {
   return t(card.title || card.path)
+}
+
+function resourceDescription(card: Resource) {
+  if (card.remote) return t('Revoke this OAuth grant to end access before it expires.')
+  if (!card.available) return t('Access unavailable')
+  return card.description ? t(card.description) : undefined
 }
 
 function detailsLabel(card: Resource) {
@@ -311,7 +318,7 @@ async function revoke(path: string, id: string, event: MouseEvent) {
         <p class="text-sm text-text-secondary">
           {{
             t(
-              'Add this address in ChatGPT or Codex CLI. The client opens GoAdmin to choose permissions.',
+              'Add this address to an MCP client that supports Streamable HTTP and OAuth. A registered client opens GoAdmin for consent.',
             )
           }}
         </p>
@@ -352,10 +359,23 @@ async function revoke(path: string, id: string, event: MouseEvent) {
               :aria-labelledby="resourceHeading(card.path)"
               class="space-y-3 px-4 py-3.5 sm:px-5"
             >
-              <div
-                class="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-2 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto] sm:gap-x-3"
+              <OperationRow
+                :icon="
+                  card.available
+                    ? operationAppearance[policy].icon
+                    : card.remote
+                      ? Cable
+                      : LockKeyhole
+                "
+                :icon-tone="
+                  card.available
+                    ? operationAppearance[policy].tone
+                    : 'bg-secondary text-text-secondary'
+                "
+                :policy-label="card.available ? accessType(card.confirmed, policy) : undefined"
+                :description="resourceDescription(card)"
               >
-                <div class="grid min-h-9 place-items-center">
+                <template #selection>
                   <Checkbox
                     v-if="card.available"
                     class="size-6"
@@ -366,87 +386,53 @@ async function revoke(path: string, id: string, event: MouseEvent) {
                     :disabled="exporting || (paths.length >= 32 && !paths.includes(card.path))"
                     @update:model-value="select(card.path, $event === true)"
                   />
-                </div>
-                <div class="flex min-w-0 items-start gap-2 sm:gap-3">
-                  <Tooltip v-if="card.available">
-                    <TooltipTrigger as-child>
-                      <button
-                        type="button"
-                        :aria-label="accessType(card.confirmed, policy)"
-                        class="grid size-7 shrink-0 place-items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-9"
-                        :class="operationAppearance[policy].tone"
+                </template>
+                <template #title>
+                  <h2
+                    :id="resourceHeading(card.path)"
+                    class="text-sm font-semibold leading-snug text-text-primary [overflow-wrap:anywhere]"
+                  >
+                    {{ resourceTitle(card) }}
+                  </h2>
+                </template>
+                <template #actions>
+                  <div
+                    data-agent-catalog-actions
+                    class="grid gap-1.5 md:grid-cols-[6.75rem_6.75rem] md:gap-2"
+                  >
+                    <AppButton
+                      v-if="href"
+                      as-child
+                      size="sm"
+                      variant="outline"
+                      class="size-9 px-0 md:col-start-1 md:w-full md:px-2"
+                    >
+                      <Link
+                        :href="href"
+                        :aria-label="connectLabel(card)"
+                        :title="connectLabel(card)"
                       >
-                        <component
-                          :is="operationAppearance[policy].icon"
-                          class="size-4"
-                          aria-hidden="true"
-                        />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent :collision-padding="12" class="max-w-60 whitespace-normal">
-                      {{ accessType(card.confirmed, policy) }}
-                    </TooltipContent>
-                  </Tooltip>
-                  <span
-                    v-else
-                    aria-hidden="true"
-                    class="grid size-7 shrink-0 place-items-center rounded-lg bg-secondary text-text-secondary sm:size-9"
-                  >
-                    <component :is="card.remote ? Cable : LockKeyhole" class="size-4" />
-                  </span>
-                  <div class="min-w-0 space-y-1 pt-1">
-                    <h2
-                      :id="resourceHeading(card.path)"
-                      class="text-sm font-semibold leading-snug text-text-primary [overflow-wrap:anywhere]"
+                        <Plug class="size-4" aria-hidden="true" />
+                        <span class="hidden md:inline">{{
+                          t(card.policy === 'delegated' ? 'For a shift' : 'Connect')
+                        }}</span>
+                      </Link>
+                    </AppButton>
+                    <AppButton
+                      size="sm"
+                      variant="outline"
+                      class="size-9 px-0 md:col-start-2 md:row-start-1 md:w-full md:px-2"
+                      aria-haspopup="dialog"
+                      :aria-label="detailsLabel(card)"
+                      :title="detailsLabel(card)"
+                      @click="showDetails(card, $event)"
                     >
-                      {{ resourceTitle(card) }}
-                    </h2>
-                    <p
-                      v-if="card.remote || !card.available || card.description"
-                      class="text-sm text-text-secondary [overflow-wrap:anywhere]"
-                    >
-                      {{
-                        card.remote
-                          ? t('Revoke this OAuth grant to end access before it expires.')
-                          : card.available
-                            ? t(card.description || '')
-                            : t('Access unavailable')
-                      }}
-                    </p>
+                      <CircleHelp class="size-4" aria-hidden="true" />
+                      <span class="hidden md:inline">{{ t('Details') }}</span>
+                    </AppButton>
                   </div>
-                </div>
-                <div
-                  data-agent-catalog-actions
-                  class="grid gap-1.5 md:grid-cols-[6.75rem_6.75rem] md:gap-2"
-                >
-                  <AppButton
-                    v-if="href"
-                    as-child
-                    size="sm"
-                    variant="outline"
-                    class="size-9 px-0 md:col-start-1 md:w-full md:px-2"
-                  >
-                    <Link :href="href" :aria-label="connectLabel(card)" :title="connectLabel(card)">
-                      <Plug class="size-4" aria-hidden="true" />
-                      <span class="hidden md:inline">{{
-                        t(card.policy === 'delegated' ? 'For a shift' : 'Connect')
-                      }}</span>
-                    </Link>
-                  </AppButton>
-                  <AppButton
-                    size="sm"
-                    variant="outline"
-                    class="size-9 px-0 md:col-start-2 md:row-start-1 md:w-full md:px-2"
-                    aria-haspopup="dialog"
-                    :aria-label="detailsLabel(card)"
-                    :title="detailsLabel(card)"
-                    @click="showDetails(card, $event)"
-                  >
-                    <CircleHelp class="size-4" aria-hidden="true" />
-                    <span class="hidden md:inline">{{ t('Details') }}</span>
-                  </AppButton>
-                </div>
-              </div>
+                </template>
+              </OperationRow>
               <ul
                 v-if="card.connections.length"
                 :aria-label="t('Active connections')"
@@ -524,13 +510,7 @@ async function revoke(path: string, id: string, event: MouseEvent) {
             </DialogTitle>
           </DialogHeader>
           <DialogDescription class="break-words">
-            {{
-              details.remote
-                ? t('Revoke this OAuth grant to end access before it expires.')
-                : details.available
-                  ? t(details.description || '') || accessType(details.confirmed, details.policy)
-                  : t('Access unavailable')
-            }}
+            {{ resourceDescription(details) || accessType(details.confirmed, details.policy) }}
           </DialogDescription>
           <section v-if="details.permissions?.length" class="space-y-2">
             <h3 class="text-sm font-semibold">{{ t('Permissions') }}</h3>

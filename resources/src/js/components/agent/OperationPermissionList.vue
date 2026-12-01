@@ -1,8 +1,18 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
-import { Layers3 } from 'lucide-vue-next'
+import { computed, ref, useId, watch } from 'vue'
+import { CircleHelp } from 'lucide-vue-next'
+import AppButton from '@/components/ui/AppButton.vue'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { t } from '@/i18n'
+import OperationRow from './OperationRow.vue'
 import {
   operationAppearance,
   operationGroupLabel,
@@ -51,9 +61,12 @@ const groups = computed(() => {
   }
   return Array.from(byGroup, ([label, operations]) => ({
     label,
-    operations: operations.toSorted(
-      (a, b) => policyOrder[operationPolicy(a)] - policyOrder[operationPolicy(b)],
-    ),
+    entries: operations
+      .toSorted((a, b) => policyOrder[operationPolicy(a)] - policyOrder[operationPolicy(b)])
+      .map((operation) => ({
+        operation,
+        appearance: operationAppearance[operationPolicy(operation)],
+      })),
   }))
 })
 
@@ -73,126 +86,217 @@ function describedBy(operation: OperationPermission) {
     .join(' ')
 }
 
-function selectGroup(operations: OperationPermission[], checked: boolean) {
-  for (const operation of operations) emit('select', operation.path, checked)
+const permissionList = ref<HTMLElement>()
+const detailsBody = ref<HTMLElement>()
+const detailsPath = ref('')
+const detailsOpen = ref(false)
+const details = computed(() =>
+  props.operations.find((operation) => operation.path === detailsPath.value),
+)
+let detailsTrigger: HTMLElement | null = null
+
+watch(details, (operation) => {
+  if (!operation) detailsOpen.value = false
+})
+
+function detailsLabel(operation: OperationPermission) {
+  return t('Details for {resource}', '', { resource: t(operation.title || operation.path) })
+}
+
+function showDetails(path: string, event: MouseEvent) {
+  detailsTrigger = event.currentTarget as HTMLElement
+  detailsPath.value = path
+  detailsOpen.value = true
+}
+
+function focusDetailsBody(event: Event) {
+  event.preventDefault()
+  detailsBody.value?.focus()
+}
+
+function restoreDetailsFocus(event: Event) {
+  event.preventDefault()
+  const focusTarget = detailsTrigger?.isConnected ? detailsTrigger : permissionList.value
+  detailsTrigger = null
+  focusTarget?.focus()
+}
+
+const confirmation = computed(() =>
+  t(props.confirmationHelp ?? 'Each proposal requires your confirmation in this browser.'),
+)
+
+function selectGroup(entries: { operation: OperationPermission }[], checked: boolean) {
+  for (const { operation } of entries) emit('select', operation.path, checked)
 }
 </script>
 
 <template>
-  <div data-agent-permission-list class="space-y-4">
-    <fieldset
-      v-for="group in groups"
-      :key="group.label"
-      :disabled="disabled"
-      class="min-w-0 overflow-hidden rounded-xl border border-border-primary bg-card"
-    >
-      <legend class="sr-only">{{ t(group.label) }}</legend>
-      <div
-        class="flex flex-wrap items-center justify-between gap-2 border-b border-border-primary bg-secondary/55 px-4 py-2.5 sm:px-5"
+  <TooltipProvider :delay-duration="150">
+    <div ref="permissionList" data-agent-permission-list tabindex="-1" class="space-y-4">
+      <fieldset
+        v-for="group in groups"
+        :key="group.label"
+        :disabled="disabled"
+        class="min-w-0 overflow-hidden rounded-xl border border-border-primary bg-card"
       >
-        <span
-          aria-hidden="true"
-          class="flex min-w-0 items-center gap-2 text-sm font-semibold text-text-primary"
-        >
-          <Layers3 class="size-4 shrink-0 text-text-secondary" />
-          <span class="[overflow-wrap:anywhere]">{{ t(group.label) }}</span>
-        </span>
-        <div v-if="groupSelection && group.operations.length > 1" class="flex items-center gap-2">
-          <Checkbox
-            :id="`${prefix}-group-${encodeURIComponent(group.label)}`"
-            :disabled="disabled"
-            :model-value="group.operations.every((operation) => selected.includes(operation.path))"
-            @update:model-value="selectGroup(group.operations, $event === true)"
-          />
-          <label
-            :for="`${prefix}-group-${encodeURIComponent(group.label)}`"
-            class="cursor-pointer text-xs font-medium text-text-secondary"
-          >
-            {{ t('Select all in this group') }}
-          </label>
-        </div>
-      </div>
-
-      <div class="divide-y divide-border-primary">
+        <legend class="sr-only">{{ t(group.label) }}</legend>
         <div
-          v-for="operation in group.operations"
-          :key="operation.path"
-          :data-operation-path="operation.path"
-          class="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-3 px-4 py-3.5 transition-colors sm:px-5"
-          :class="selected.includes(operation.path) ? 'bg-primary/[0.07]' : 'hover:bg-secondary/25'"
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-border-primary bg-secondary/50 px-4 py-2.5 sm:px-5"
         >
-          <Checkbox
-            :id="operationID(operation.path)"
-            :aria-describedby="describedBy(operation)"
-            :model-value="selected.includes(operation.path)"
-            :disabled="disabled"
-            class="mt-0.5 size-6"
-            @update:model-value="emit('select', operation.path, $event === true)"
-          />
-          <div class="min-w-0 space-y-1.5">
-            <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span
+            aria-hidden="true"
+            class="min-w-0 text-sm font-semibold text-text-primary [overflow-wrap:anywhere]"
+          >
+            {{ t(group.label) }}
+          </span>
+          <div v-if="groupSelection && group.entries.length > 1" class="flex items-center gap-2">
+            <Checkbox
+              :id="`${prefix}-group-${encodeURIComponent(group.label)}`"
+              :disabled="disabled"
+              :model-value="
+                group.entries.every(({ operation }) => selected.includes(operation.path))
+              "
+              @update:model-value="selectGroup(group.entries, $event === true)"
+            />
+            <label
+              :for="`${prefix}-group-${encodeURIComponent(group.label)}`"
+              class="cursor-pointer text-xs font-medium text-text-secondary"
+            >
+              {{ t('Select all in this group') }}
+            </label>
+          </div>
+        </div>
+
+        <div class="divide-y divide-border-primary">
+          <OperationRow
+            v-for="{ operation, appearance } in group.entries"
+            :key="operation.path"
+            :data-operation-path="operation.path"
+            :icon="appearance.icon"
+            :icon-tone="appearance.tone"
+            :policy-label="t(appearance.label)"
+            :description="operation.description ? t(operation.description) : undefined"
+            :description-id="`${operationID(operation.path)}-description`"
+            class="px-4 py-3.5 transition-colors sm:px-5"
+            :class="
+              selected.includes(operation.path) ? 'bg-primary/[0.07]' : 'hover:bg-secondary/25'
+            "
+          >
+            <template #selection>
+              <Checkbox
+                :id="operationID(operation.path)"
+                :aria-describedby="describedBy(operation)"
+                :model-value="selected.includes(operation.path)"
+                :disabled="disabled"
+                class="size-6"
+                @update:model-value="emit('select', operation.path, $event === true)"
+              />
+            </template>
+            <template #title>
               <label
                 :for="operationID(operation.path)"
-                class="min-w-0 cursor-pointer text-sm font-semibold leading-snug text-text-primary [overflow-wrap:anywhere]"
+                class="block cursor-pointer text-sm font-semibold leading-snug text-text-primary [overflow-wrap:anywhere]"
               >
                 {{ t(operation.title || operation.path) }}
               </label>
-              <span
-                :id="`${operationID(operation.path)}-policy`"
-                class="inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold leading-snug"
-                :class="operationAppearance[operationPolicy(operation)].tone"
-              >
-                <component
-                  :is="operationAppearance[operationPolicy(operation)].icon"
-                  class="size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-                {{ t(operationAppearance[operationPolicy(operation)].label) }}
-              </span>
-            </div>
-            <p
-              v-if="operation.description"
-              :id="`${operationID(operation.path)}-description`"
-              class="text-sm leading-relaxed text-text-secondary [overflow-wrap:anywhere]"
-            >
-              {{ t(operation.description) }}
-            </p>
-            <p
+            </template>
+            <span :id="`${operationID(operation.path)}-policy`" class="sr-only">
+              {{ t(appearance.label) }}
+            </span>
+            <span
               v-if="operationPolicy(operation) === 'confirmed'"
               :id="`${operationID(operation.path)}-confirmation`"
-              class="text-xs font-medium leading-relaxed text-warning"
+              class="sr-only"
             >
-              {{
-                t(confirmationHelp ?? 'Each proposal requires your confirmation in this browser.')
-              }}
-            </p>
-            <p
+              {{ confirmation }}
+            </span>
+            <span
               v-if="operation.scope"
               :id="`${operationID(operation.path)}-scope`"
-              class="text-xs leading-relaxed text-text-secondary [overflow-wrap:anywhere]"
+              class="sr-only"
             >
-              <span class="font-semibold text-text-primary">{{ t('Access limits') }}</span>
-              <span aria-hidden="true"> · </span>{{ t(operation.scope) }}
-            </p>
-            <details v-if="operation.tools?.length" class="text-sm">
-              <summary class="cursor-pointer text-text-secondary">
-                {{ t('Tools and data') }}
-              </summary>
-              <ul class="mt-2 space-y-2 text-text-secondary">
+              {{ t('Access limits') }}. {{ t(operation.scope) }}
+            </span>
+            <template #actions>
+              <AppButton
+                size="sm"
+                variant="outline"
+                class="size-9 px-0 md:w-[6.75rem] md:px-2"
+                aria-haspopup="dialog"
+                :aria-label="detailsLabel(operation)"
+                :title="detailsLabel(operation)"
+                @click="showDetails(operation.path, $event)"
+              >
+                <CircleHelp class="size-4" aria-hidden="true" />
+                <span class="hidden md:inline">{{ t('Details') }}</span>
+              </AppButton>
+            </template>
+          </OperationRow>
+        </div>
+      </fieldset>
+
+      <Dialog v-model:open="detailsOpen">
+        <DialogContent
+          v-if="details"
+          class="max-h-[min(85dvh,42rem)] max-w-xl grid-rows-[minmax(0,1fr)] overflow-hidden"
+          @open-auto-focus="focusDetailsBody"
+          @close-auto-focus="restoreDetailsFocus"
+        >
+          <section
+            ref="detailsBody"
+            :aria-label="t('Connection details')"
+            tabindex="0"
+            class="min-h-0 min-w-0 space-y-4 overflow-y-auto focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <DialogHeader class="pr-6 text-left">
+              <DialogTitle class="leading-snug [overflow-wrap:anywhere]">
+                {{ t(details.title || details.path) }}
+              </DialogTitle>
+            </DialogHeader>
+            <DialogDescription class="[overflow-wrap:anywhere]">
+              {{ t(details.description || operationAppearance[operationPolicy(details)].label) }}
+            </DialogDescription>
+            <div class="space-y-2 rounded-lg border border-border-primary p-3 text-sm">
+              <p
+                class="flex items-start gap-2 rounded-md px-2 py-1.5 font-semibold"
+                :class="operationAppearance[operationPolicy(details)].tone"
+              >
+                <component
+                  :is="operationAppearance[operationPolicy(details)].icon"
+                  class="mt-0.5 size-4 shrink-0"
+                  aria-hidden="true"
+                />
+                {{ t(operationAppearance[operationPolicy(details)].label) }}
+              </p>
+              <p v-if="operationPolicy(details) === 'confirmed'" class="text-text-secondary">
+                {{ confirmation }}
+              </p>
+              <div v-if="details.scope" class="space-y-1">
+                <h3 class="font-semibold">{{ t('Access limits') }}</h3>
+                <p class="text-text-secondary [overflow-wrap:anywhere]">{{ t(details.scope) }}</p>
+              </div>
+            </div>
+            <section v-if="details.tools?.length" class="space-y-2">
+              <h3 class="text-sm font-semibold">{{ t('Tools and data') }}</h3>
+              <ul class="divide-y divide-border-primary rounded-lg border border-border-primary">
                 <li
-                  v-for="tool in operation.tools"
+                  v-for="tool in details.tools"
                   :key="tool.name"
-                  class="[overflow-wrap:anywhere]"
+                  class="space-y-1 p-3 text-sm [overflow-wrap:anywhere]"
                 >
-                  <code>{{ tool.name }}</code>
-                  <p v-if="tool.description">{{ t(tool.description) }}</p>
-                  <p v-if="tool.fields?.length">{{ tool.fields.join(', ') }}</p>
+                  <code class="font-medium">{{ tool.name }}</code>
+                  <p v-if="tool.description" class="text-text-secondary">
+                    {{ t(tool.description) }}
+                  </p>
+                  <p v-if="tool.fields?.length" class="text-xs text-text-secondary">
+                    {{ tool.fields.join(', ') }}
+                  </p>
                 </li>
               </ul>
-            </details>
-          </div>
-        </div>
-      </div>
-    </fieldset>
-  </div>
+            </section>
+          </section>
+        </DialogContent>
+      </Dialog>
+    </div>
+  </TooltipProvider>
 </template>

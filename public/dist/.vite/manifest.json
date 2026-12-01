@@ -194,15 +194,17 @@
     "file": "css/LocalizedDatePicker-DSyV8Hwr.css",
     "src": "_LocalizedDatePicker-DSyV8Hwr.css"
   },
-  "_OperationPermissionList.vue_vue_type_script_setup_true_lang-xYNCQ6HV.js": {
-    "file": "js/OperationPermissionList.vue_vue_type_script_setup_true_lang-xYNCQ6HV.js",
+  "_OperationPermissionList.vue_vue_type_script_setup_true_lang-CXxEdYaK.js": {
+    "file": "js/OperationPermissionList.vue_vue_type_script_setup_true_lang-CXxEdYaK.js",
     "name": "OperationPermissionList.vue_vue_type_script_setup_true_lang",
     "imports": [
       "src/js/app.ts",
       "_arrow-left-s-Rrg5qY.js",
       "_operationPresentation-CvyXZy4r.js",
       "_editor-BGrGOLTf.js",
-      "_Checkbox.vue_vue_type_script_setup_true_lang-kwgACsP0.js"
+      "_Checkbox.vue_vue_type_script_setup_true_lang-kwgACsP0.js",
+      "_TooltipProvider.vue_vue_type_script_setup_true_lang-iPcR9dP9.js",
+      "_PermissionTemplates.vue_vue_type_script_setup_true_lang-CNXw7kyr.js"
     ]
   },
   "_PageActionBar.vue_vue_type_script_setup_true_lang-Da4O2-Fe.js": {
@@ -231,10 +233,11 @@
       "_editor-BGrGOLTf.js"
     ]
   },
-  "_PermissionTemplates.vue_vue_type_script_setup_true_lang-ClqkzluB.js": {
-    "file": "js/PermissionTemplates.vue_vue_type_script_setup_true_lang-ClqkzluB.js",
+  "_PermissionTemplates.vue_vue_type_script_setup_true_lang-CNXw7kyr.js": {
+    "file": "js/PermissionTemplates.vue_vue_type_script_setup_true_lang-CNXw7kyr.js",
     "name": "PermissionTemplates.vue_vue_type_script_setup_true_lang",
     "imports": [
+      "_TooltipTrigger.vue_vue_type_script_setup_true_lang-c_MQ3U6S.js",
       "_editor-BGrGOLTf.js",
       "src/js/app.ts",
       "_FormInput.vue_vue_type_script_setup_true_lang-CJI__pvZ.js"
@@ -580,24 +583,24 @@
     ]
   },
   "src/js/Pages/agent/ConnectionCatalog.vue": {
-    "file": "js/ConnectionCatalog-Dai5FKan.js",
+    "file": "js/ConnectionCatalog-kPt-fcAE.js",
     "name": "ConnectionCatalog",
     "src": "src/js/Pages/agent/ConnectionCatalog.vue",
     "isDynamicEntry": true,
     "imports": [
       "src/js/app.ts",
       "_AppHead.vue_vue_type_script_setup_true_lang-BSpcXwXS.js",
-      "_PermissionTemplates.vue_vue_type_script_setup_true_lang-ClqkzluB.js",
+      "_PermissionTemplates.vue_vue_type_script_setup_true_lang-CNXw7kyr.js",
       "_operationPresentation-CvyXZy4r.js",
       "_Checkbox.vue_vue_type_script_setup_true_lang-kwgACsP0.js",
-      "_TooltipTrigger.vue_vue_type_script_setup_true_lang-c_MQ3U6S.js",
       "_TooltipProvider.vue_vue_type_script_setup_true_lang-iPcR9dP9.js",
       "_editor-BGrGOLTf.js",
+      "_TooltipTrigger.vue_vue_type_script_setup_true_lang-c_MQ3U6S.js",
+      "_VisuallyHidden-3HNUi8ro.js",
       "_FormInput.vue_vue_type_script_setup_true_lang-CJI__pvZ.js",
       "_AppInput.vue_vue_type_script_setup_true_lang-C-NJy0op.js",
       "_pencil-Bv-iv-h9.js",
       "_check-3u0gEUN3.js",
-      "_VisuallyHidden-3HNUi8ro.js",
       "_RovingFocusItem-DNnLLfO3.js"
     ]
   },
@@ -651,13 +654,13 @@
     ]
   },
   "src/js/Pages/agent/RemoteConsent.vue": {
-    "file": "js/RemoteConsent-CFn2h3Bf.js",
+    "file": "js/RemoteConsent-CSqtIvrO.js",
     "name": "RemoteConsent",
     "src": "src/js/Pages/agent/RemoteConsent.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_OperationPermissionList.vue_vue_type_script_setup_true_lang-xYNCQ6HV.js",
-      "_PermissionTemplates.vue_vue_type_script_setup_true_lang-ClqkzluB.js",
+      "_OperationPermissionList.vue_vue_type_script_setup_true_lang-CXxEdYaK.js",
+      "_PermissionTemplates.vue_vue_type_script_setup_true_lang-CNXw7kyr.js",
       "_Checkbox.vue_vue_type_script_setup_true_lang-kwgACsP0.js",
       "_AppHead.vue_vue_type_script_setup_true_lang-BSpcXwXS.js",
       "src/js/app.ts",
@@ -666,26 +669,28 @@
       "_arrow-left-s-Rrg5qY.js",
       "_operationPresentation-CvyXZy4r.js",
       "_pencil-Bv-iv-h9.js",
+      "_TooltipProvider.vue_vue_type_script_setup_true_lang-iPcR9dP9.js",
+      "_TooltipTrigger.vue_vue_type_script_setup_true_lang-c_MQ3U6S.js",
+      "_VisuallyHidden-3HNUi8ro.js",
       "_FormInput.vue_vue_type_script_setup_true_lang-CJI__pvZ.js",
       "_AppInput.vue_vue_type_script_setup_true_lang-C-NJy0op.js",
       "_check-3u0gEUN3.js",
-      "_VisuallyHidden-3HNUi8ro.js",
       "_RovingFocusItem-DNnLLfO3.js",
       "_Card.vue_vue_type_script_setup_true_lang-DJU9QkkL.js"
     ]
   },
   "src/js/Pages/agent/ShiftConsent.vue": {
-    "file": "js/ShiftConsent-BOS660tZ.js",
+    "file": "js/ShiftConsent-CdAwPStq.js",
     "name": "ShiftConsent",
     "src": "src/js/Pages/agent/ShiftConsent.vue",
     "isDynamicEntry": true,
     "imports": [
       "_editor-BGrGOLTf.js",
-      "_OperationPermissionList.vue_vue_type_script_setup_true_lang-xYNCQ6HV.js",
+      "_OperationPermissionList.vue_vue_type_script_setup_true_lang-CXxEdYaK.js",
       "_operationPresentation-CvyXZy4r.js",
       "_FormInput.vue_vue_type_script_setup_true_lang-CJI__pvZ.js",
       "_AppHead.vue_vue_type_script_setup_true_lang-BSpcXwXS.js",
-      "_PermissionTemplates.vue_vue_type_script_setup_true_lang-ClqkzluB.js",
+      "_PermissionTemplates.vue_vue_type_script_setup_true_lang-CNXw7kyr.js",
       "src/js/app.ts",
       "_AppCard.vue_vue_type_script_setup_true_lang-DoOzhsNT.js",
       "_arrow-left-s-Rrg5qY.js",
@@ -693,6 +698,8 @@
       "_check-3u0gEUN3.js",
       "_VisuallyHidden-3HNUi8ro.js",
       "_RovingFocusItem-DNnLLfO3.js",
+      "_TooltipProvider.vue_vue_type_script_setup_true_lang-iPcR9dP9.js",
+      "_TooltipTrigger.vue_vue_type_script_setup_true_lang-c_MQ3U6S.js",
       "_pencil-Bv-iv-h9.js",
       "_AppInput.vue_vue_type_script_setup_true_lang-C-NJy0op.js",
       "_Card.vue_vue_type_script_setup_true_lang-DJU9QkkL.js"

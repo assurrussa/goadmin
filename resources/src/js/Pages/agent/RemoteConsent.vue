@@ -20,6 +20,7 @@ interface Operation {
   scope: string
   policy: OperationPolicy
   version: string
+  tools?: { name: string; description?: string; fields?: string[] }[]
 }
 
 const props = defineProps<{
@@ -186,7 +187,7 @@ async function decide(decline: boolean) {
               >
                 {{
                   t(
-                    'The client can refresh an expired token until this access expires or is revoked.',
+                    'The client can renew its short-lived token without asking for consent again until this access expires or is revoked.',
                   )
                 }}
               </p>
