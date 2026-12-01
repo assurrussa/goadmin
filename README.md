@@ -31,11 +31,11 @@ Deployed dependency versions and binary sizes were not verified. Frontend asset
 sizes are not whole-application footprints; these observations do not establish
 minimum requirements or performance guarantees.
 
-Install the published [GoAdmin v0.35.0 release](https://github.com/assurrussa/goadmin/releases/tag/v0.35.0)
+Install the published [GoAdmin v0.36.0 release](https://github.com/assurrussa/goadmin/releases/tag/v0.36.0)
 in your Go module.
 
 ```sh
-go get github.com/assurrussa/goadmin@v0.35.0
+go get github.com/assurrussa/goadmin@v0.36.0
 ```
 
 The current module selects GoAuth v0.18.0, gossoclient v0.6.1,
@@ -67,16 +67,16 @@ For appearance, notifications and custom Inertia pages, use the
 
 ### Run the published starter
 
-The GoAdmin v0.35.0 starter uses PostgreSQL, Docker Compose and the release's
+The GoAdmin v0.36.0 starter uses PostgreSQL, Docker Compose and the release's
 embedded UI. Use the matching Git tag and Go module version. Redis and mail
 are opt-in. Mail modules use NotifyHub.
 
 ```sh
-git clone --branch v0.35.0 --depth 1 https://github.com/assurrussa/goadmin.git
+git clone --branch v0.36.0 --depth 1 https://github.com/assurrussa/goadmin.git
 cd goadmin/examples/starter
 cp .env.example .env
-# Set the required PostgreSQL values and secrets in .env before starting.
-GOADMIN_VERSION=v0.35.0 docker compose up --build
+# Set GOADMIN_VERSION=v0.36.0, the PostgreSQL values and secrets in .env.
+GOADMIN_VERSION=v0.36.0 docker compose up --build
 ```
 
 Follow the [starter environment setup](examples/starter/README.md#start-with-the-published-library)
@@ -85,9 +85,12 @@ for the required values. On a fresh database, open
 create the first administrator. Then sign in at `http://localhost:8080`.
 
 The [confirmed action guide](docs/confirmed-actions.md) covers operator consent, proposal replay and host-owned transactions.
-The [Remote MCP starter guide](examples/starter/README.md#enable-remote-mcp)
-covers the opt-in modules, HTTPS deployment, OAuth client registration,
-discovery checks and private draft image workflow.
+Remote MCP is opt-in. The starter covers HTTPS setup, OAuth client registration,
+consent, discovery checks and private draft image transfer. To let MCP clients
+propose request approvals, enable `request-approve-mcp` alongside `requests`.
+[Remote MCP setup](examples/starter/README.md#enable-remote-mcp) ·
+[v0.36.0 OAuth consent](examples/starter/README.md#verify-remote-mcp-discovery-and-consent) ·
+[Request approval through MCP](examples/starter/README.md#confirm-request-approval-through-mcp)
 
 ### Build the current source
 

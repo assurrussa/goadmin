@@ -3,7 +3,7 @@
 This file records changes prepared in the checkout. A release is published only
 after a new tag and its clean-consumer checks complete.
 
-## v0.36.0 candidate
+## v0.36.0
 
 - Custom admin pages can carry a validated source view through links and
   server redirects. CRUD returns to the original selection and cancels edits

@@ -4,16 +4,16 @@ This is an independent host module using only supported goadmin imports.
 
 ## Start with the published library
 
-Run the starter from the published **GoAdmin v0.35.0** tag with the matching
+Run the starter from the published **GoAdmin v0.36.0** tag with the matching
 library and its embedded UI. Install Git, Docker Engine with Docker Compose,
 and OpenSSL to generate local secrets.
 
 ```sh
-git clone --branch v0.35.0 --depth 1 https://github.com/assurrussa/goadmin.git
+git clone --branch v0.36.0 --depth 1 https://github.com/assurrussa/goadmin.git
 cd goadmin/examples/starter
 cp .env.example .env
-# Set the required PostgreSQL values and secrets in .env before starting.
-GOADMIN_VERSION=v0.35.0 docker compose up --build
+# Set GOADMIN_VERSION=v0.36.0, the PostgreSQL values and secrets in .env.
+GOADMIN_VERSION=v0.36.0 docker compose up --build
 ```
 
 Set `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` in `.env`. Generate
@@ -29,7 +29,7 @@ runs the selected migrations on startup.
 
 Keep the Git tag and `GOADMIN_VERSION` in your private `.env` in sync when
 upgrading. Read the release notes and run
-`make externalconsumer-published VERSION=v0.35.0` from the repository root
+`make externalconsumer-published VERSION=v0.36.0` from the repository root
 with its Go toolchain. Then verify the selected starter modules in a browser.
 
 ### Run the current source
@@ -284,8 +284,8 @@ Set `ADMIN_MODULES=requests` in `examples/starter/.env`, then run the command fo
 your checkout from `examples/starter`.
 
 - Current source: `bash ../../scripts/starter-local.sh up --build`.
-- Published v0.35.0: check out the v0.35.0 tag and run
-  `GOADMIN_VERSION=v0.35.0 docker compose up --build`.
+- For the published starter, check out the v0.36.0 tag and run
+  `GOADMIN_VERSION=v0.36.0 docker compose up --build`.
 
 The normal starter migration installs a shared PostgreSQL queue and six demo
 requests. The explicit `migrate` command also applies it with `requests` selected.
@@ -309,11 +309,12 @@ applications can install their own review queues through the same public API.
 
 ### Confirm request approval through MCP
 
-On the v0.36.0 source candidate, add `request-approve-mcp` alongside `requests`.
-The standard stdio client accepts `-resource-path /agent/request-approve`. For
+In GoAdmin v0.36.0, enable `request-approve-mcp` alongside `requests`. The
+standard stdio client accepts `-resource-path /agent/request-approve`. For
 Remote MCP, also select `mcp-connections,remote-mcp` and configure the HTTPS
 endpoint before connecting the client. Grant the operator both `requests:read`
-and `requests:approve`, then select request approval in the connection consent.
+and `requests:approve`, then select **Request approval** in the connection consent.
+[Remote MCP setup](#enable-remote-mcp) · [Verify OAuth consent](#verify-remote-mcp-discovery-and-consent)
 
 Call `propose_request_approval` with the pending request ID in `record_id` and a
 fresh operation UUID in `request_id`. Open the returned review URL to check
@@ -324,8 +325,8 @@ in the same transaction.
 
 ### Diagnose your MCP access
 
-On the v0.36.0 source candidate, open **Issued MCP access** from **Agent
-connections** and choose **Check operation access**. Select a connection when
+In GoAdmin v0.36.0, open **Issued MCP access** from **Agent connections**
+and choose **Check operation access**. Select a connection when
 there is one, then select an operation from the catalog visible to your role.
 The result explains the checked server conditions and gives the next step.
 For a missing connection, the page explains how to request access from the
@@ -455,7 +456,7 @@ configuration.
 ## Draft product editing
 
 Select `products,mcp-connections,product-draft-mcp` in current source mode or
-the published v0.35.0 starter, then apply the starter migrations. Add
+the published v0.36.0 starter, then apply the starter migrations. Add
 `/agent/draft-products` and `/agent/products-edit-draft` as separate resource
 paths in the standard `goadmin-mcp` configuration. In the browser, select
 draft reading and explicitly approve editing. Permission templates can
@@ -489,7 +490,7 @@ from the repository root or pass `topbar` for that shell.
 
 ## Enable Remote MCP
 
-Remote MCP in GoAdmin v0.35.0 is opt-in. Start with the required
+Remote MCP in GoAdmin v0.36.0 is opt-in. Start with the required
 [starter environment](#start-with-the-published-library). Add these
 values to `.env` for a draft-products example with ChatGPT Web.
 
@@ -547,12 +548,12 @@ services:
       MCP_REMOTE_CLIENT_CALLBACK: ${MCP_REMOTE_CLIENT_CALLBACK:-}
 ```
 
-Run this command from `examples/starter` in the v0.35.0 checkout. With the
+Run this command from `examples/starter` in the v0.36.0 checkout. With the
 default settings, it builds the `admin` image and starts `admin` and
 `postgres`. The `postgres` service uses `postgres:17-alpine`.
 
 ```sh
-GOADMIN_VERSION=v0.35.0 docker compose -f compose.yaml -f compose.remote.yaml up --build
+GOADMIN_VERSION=v0.36.0 docker compose -f compose.yaml -f compose.remote.yaml up --build
 ```
 
 For the [Dokploy source starter](#deploy-the-source-starter-on-dokploy), set the
@@ -585,6 +586,9 @@ name, description and revision. Revoke the connection from **Issued MCP
 access** and verify the client loses access. The **Remote MCP setup** page
 shows the address used by the client.
 
+The consent screen lets you choose individual operations or use **Select all
+in this group**. Review the selected permissions before submitting consent.
+
 The access token lasts five minutes. If the client requests
 `offline_access` and you allow it, the client can rotate the token until the
 grant expires or is revoked. The grant lasts up to eight hours from consent.
@@ -601,8 +605,8 @@ show these screens in both presentations.
 
 A confirmed proposal carries a browser review URL. The original
 administrator can open it in a fresh native login while the original OAuth
-grant and current permissions still allow the action. Repeat the same request
-UUID to recover the proposal or its result. Stdio keeps its native session
+grant and current permissions still allow the action. Use the original grant
+and request UUID to recover the proposal or its result. Stdio keeps its native session
 binding. The [release record](../../docs/design-mcp-acceptance.md#deployment-and-publication)
 tracks hosted client and published-consumer acceptance.
 
@@ -633,7 +637,7 @@ records the separate ChatGPT native attachment test.
 
 ## Confirmed product withdrawal
 
-Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. Install the matching client with `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.35.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
+Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. Install the matching client with `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.36.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
 
 1. Before the first call, generate and save a lowercase UUID for this proposal. Call `propose_unpublish` with `request_id`, a decimal `product_id` string and a required `reason` of up to 500 Unicode characters. The first call returns a verification URL and a code.
 2. In your native admin login, enter the code and select **Подключить**. You need the `products:unpublish` permission. The connection lasts up to 15 minutes. Repeat the same call to get the proposal's review URL.
@@ -656,7 +660,7 @@ and removes them on exit.
 ```sh
 python3 scripts/starter-smoke/confirmed-https.py --candidate
 python3 scripts/starter-smoke/confirmed-https.py --candidate --sessions redis
-python3 scripts/starter-smoke/confirmed-https.py --published v0.35.0 --draft-mcp
+python3 scripts/starter-smoke/confirmed-https.py --published v0.36.0 --draft-mcp
 ```
 
 Published mode downloads dependencies from the public Go proxy into a fresh
