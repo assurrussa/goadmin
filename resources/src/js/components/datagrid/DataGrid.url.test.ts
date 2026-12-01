@@ -292,11 +292,12 @@ describe('DataGrid URL and endpoint regressions', () => {
     expect(window.location.hash).toBe('#anchor')
   })
   it.each([
-    { totalPages: 1, button: 'К последней доступной странице', target: '1' },
-    { totalPages: undefined, button: 'На предыдущую страницу', target: '3' },
+    { currentPage: 4, totalPages: 1, button: 'К последней доступной странице', target: '1' },
+    { currentPage: 1, totalPages: 1, button: 'К последней доступной странице', target: '1' },
+    { currentPage: 4, totalPages: undefined, button: 'На предыдущую страницу', target: '3' },
   ])(
-    'recovers an empty page through an explicit click ($target)',
-    async ({ totalPages, button, target }) => {
+    'recovers an empty page through an explicit click (metadata $currentPage, target $target)',
+    async ({ currentPage, totalPages, button, target }) => {
       const restoredQuery = 'page=4&limit=25&sortBy=name&sortOrder=asc&search=missing&flag=false'
       window.history.replaceState({}, '', `/admin?${restoredQuery}`)
       const initial = data()
@@ -305,7 +306,9 @@ describe('DataGrid URL and endpoint regressions', () => {
       initial.meta!.filters = { _search: 'missing', flag: false }
       initial.meta!.sorting = { sortBy: 'name', sortOrder: 'asc' }
       initial.meta!.pagination =
-        totalPages === undefined ? undefined : { ...pagination(25, 4), total: 4, totalPages }
+        totalPages === undefined
+          ? undefined
+          : { ...pagination(25, currentPage), total: 4, totalPages }
       const { element } = mount(initial)
       await settle()
       expect(fetchMock).not.toHaveBeenCalled()

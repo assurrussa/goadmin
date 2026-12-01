@@ -28,6 +28,7 @@ const (
 	diagnosticUnavailable = "check_unavailable"
 	diagnosticNotChecked  = "not_checked"
 	diagnosticSelection   = "selection_unavailable"
+	diagnosticChoose      = "choose_connection"
 
 	diagnosticMissing = "not_found"
 	diagnosticActive  = "active"
@@ -201,7 +202,11 @@ func (h catalogHandler) checkDiagnostic(s *catalogSession, input catalogDiagnost
 		Connection: diagnosticMissing, Availability: diagnosticNotChecked, Policy: entry.operation.Policy,
 	}
 	if input.ConnectionID == "" {
-		return result, nil
+		exists, err := h.hasNativeConnection(s, input.Transport)
+		if exists {
+			result.Connection, result.Availability = diagnosticActive, diagnosticChoose
+		}
+		return result, err
 	}
 	if input.Path == "" {
 		input.Path, input.ConnectionID, err = h.ownIssuedRef(s, input.ConnectionID)
@@ -219,6 +224,8 @@ func (r catalogDiagnosticResult) next(transport string) string {
 	switch r.Availability {
 	case diagnosticDenied:
 		return "check_role"
+	case diagnosticChoose:
+		return "refresh_connections"
 	case diagnosticSelection:
 		return "refresh_operations"
 	case diagnosticUnavailable:

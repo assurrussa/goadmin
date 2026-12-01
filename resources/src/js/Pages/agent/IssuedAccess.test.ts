@@ -1,10 +1,22 @@
-import { createApp, nextTick } from 'vue'
+import { createApp, nextTick, reactive } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import { adminFetch } from '@/http'
 import { applyLocale } from '@/i18n'
 import IssuedAccess from './IssuedAccess.vue'
 
-vi.mock('@/http', () => ({ adminFetch: vi.fn() }))
+const page = reactive({ props: { adminSessionMaintenance: { sessionEpoch: 'first' } } })
+vi.mock('@inertiajs/vue3', async (original) => ({
+  ...(await original<typeof import('@inertiajs/vue3')>()),
+  usePage: () => page,
+}))
+vi.mock('@/http', () => ({
+  adminFetch: vi.fn(),
+  sessionCoordinator: {
+    subscribe: () => () => {},
+    commandFence: () => ({ epoch: 'first', generation: 1 }),
+    assertCommandFence: () => {},
+  },
+}))
 vi.mock('@/components/layout/AppHead.vue', () => ({ default: () => null }))
 
 const http = vi.mocked(adminFetch)
@@ -53,13 +65,17 @@ afterEach(() => {
   cleanup?.()
   cleanup = undefined
   http.mockReset()
+  page.props.adminSessionMaintenance.sessionEpoch = 'first'
 })
 
-function setup(items = resources) {
+function setup(items = resources, unavailable = false) {
   applyLocale('en')
   const root = document.createElement('div')
   document.body.appendChild(root)
-  const app = createApp(IssuedAccess, { resources: items })
+  const app = createApp(IssuedAccess, {
+    resources: items,
+    diagnosis: { operations: [], transports: [], unavailable },
+  })
   app.mount(root)
   cleanup = () => {
     app.unmount()
@@ -130,4 +146,21 @@ it('returns focus to the page title after the last access is revoked', async () 
     expect(root.textContent).toContain('No active MCP connections.')
     expect(document.activeElement).toBe(root.querySelector('h1'))
   })
+})
+
+it('drops the previous inventory on login change until the page is refreshed', async () => {
+  const root = setup()
+  expect(root.textContent).toContain('fixture-oauth-client')
+  page.props.adminSessionMaintenance.sessionEpoch = 'second'
+  await nextTick()
+  expect(root.textContent).not.toContain('fixture-oauth-client')
+  expect(root.textContent).not.toContain('Review withdrawal')
+  expect(root.querySelector('form')).toBeNull()
+  expect(root.textContent).toContain('Refresh connections')
+})
+
+it('does not claim an empty inventory when loading connections failed', () => {
+  const root = setup([], true)
+  expect(root.textContent).not.toContain('No active MCP connections.')
+  expect(root.textContent).toContain('could not check access')
 })

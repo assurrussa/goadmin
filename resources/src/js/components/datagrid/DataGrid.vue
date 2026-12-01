@@ -281,7 +281,7 @@ const updateURL = (): void => {
     return
 
   const params = new URLSearchParams()
-  const page = pagination.value?.currentPage ?? displayedQuery.value?.page ?? 1
+  const page = displayedQuery.value?.page ?? pagination.value?.currentPage ?? 1
   if (page > 1) {
     params.set('page', String(page))
   }

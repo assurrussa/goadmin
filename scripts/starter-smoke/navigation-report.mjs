@@ -22,6 +22,11 @@ export async function reportNavigationAcceptance({ page, context, expect }) {
     await expect(breadcrumb).toBeVisible()
     await breadcrumb.click()
     await expect(page.getByText('Period: week')).toBeVisible()
+    await page.goBack()
+    await expect(page.getByRole('heading', { name: 'Activity detail' })).toBeVisible()
+    await expect(breadcrumb).toBeVisible()
+    await page.goForward()
+    await expect(page.getByText('Period: week')).toBeVisible()
     await other.getByRole('link', { name: 'Back to activity report' }).click()
     await expect(other.getByText('Period: month')).toBeVisible()
 

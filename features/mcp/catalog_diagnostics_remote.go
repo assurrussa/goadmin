@@ -26,7 +26,15 @@ func (h *remoteHandler) diagnoseConnection(ctx context.Context, actor host.Actor
 			return err
 		}
 		if id == "" {
-			return nil
+			var exists bool
+			err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM admin_mcp_remote_grants
+                WHERE issuer=$1 AND resource=$2 AND actor_admin_id=$3 AND actor_subject_id=$4
+                AND revoked_at IS NULL AND expires_at > clock_timestamp())`,
+				h.issuer, h.resource, actor.AdminID, actor.SubjectID).Scan(&exists)
+			if exists {
+				result.Connection, result.Availability = diagnosticActive, diagnosticChoose
+			}
+			return err
 		}
 		connection, granted, err := h.diagnosticRemoteGrant(ctx, tx, actor, id)
 		if err != nil {

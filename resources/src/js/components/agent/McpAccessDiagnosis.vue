@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { usePage } from '@inertiajs/vue3'
 import { Stethoscope } from 'lucide-vue-next'
 import { operationAppearance, type OperationPolicy } from '@/components/agent/operationPresentation'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -34,7 +33,6 @@ interface ConnectionChoice {
 }
 
 const props = defineProps<{ options: DiagnosisOptions; connections: ConnectionChoice[] }>()
-const page = usePage()
 const transport = ref<Transport | ''>(props.options.transports[0] ?? '')
 const selection = ref('')
 const term = ref('')
@@ -52,6 +50,7 @@ const transports = {
 } as const
 
 const availabilityLabels = {
+  choose_connection: 'MCP check: Active connections are available. Refresh the list to choose one.',
   available:
     'MCP check: The server permits this operation. Access to a particular record is checked when the client calls it.',
   not_granted: 'MCP check: This connection was not granted the operation.',
@@ -69,6 +68,7 @@ const connectionLabels = {
 } as const
 
 const nextLabels = {
+  refresh_connections: 'MCP check: Refresh connections',
   refresh_operations: 'MCP check: Refresh operations',
   connect_remote:
     'MCP check: Request consent again from your Remote MCP client and select this operation.',
@@ -124,6 +124,7 @@ const next = computed(() => {
 })
 const nextHref = computed(() => {
   switch (result.value?.next) {
+    case 'refresh_connections':
     case 'refresh_operations':
       return '/agent-connections/access'
     case 'connect_shift':
@@ -162,12 +163,6 @@ watch(
   { flush: 'sync' },
 )
 watch(
-  () =>
-    (page.props?.adminSessionMaintenance as { sessionEpoch?: string } | undefined)?.sessionEpoch,
-  clearSession,
-  { flush: 'sync' },
-)
-watch(
   () => props.options,
   () => {
     clearSession()
@@ -179,19 +174,7 @@ watch(connectionChoices, (choices) => {
   if (selection.value && !choices.some((item) => item.ref === selection.value)) selection.value = ''
 })
 
-const unsubscribe = sessionCoordinator.subscribe((state) => {
-  if (
-    state === 'session_changed' ||
-    state === 'reauthentication_required' ||
-    state === 'access_denied'
-  ) {
-    clearSession()
-  }
-})
-onBeforeUnmount(() => {
-  unsubscribe()
-  clearResult()
-})
+onBeforeUnmount(clearResult)
 
 async function check() {
   const operationChoice = selectedOperation.value
@@ -335,6 +318,12 @@ async function check() {
       <p class="font-medium">
         {{ t(failure ? 'MCP check: The server could not check access right now.' : status) }}
       </p>
+      <a
+        v-if="result && ['not_found', 'expired', 'revoked'].includes(result.connection)"
+        href="/agent-connections/access"
+        class="goadmin-link underline"
+        >{{ t('MCP check: Refresh connections') }}</a
+      >
       <p v-if="result?.policy && operationAppearance[result.policy]" class="text-text-secondary">
         {{ t(operationAppearance[result.policy].label) }}
       </p>

@@ -195,7 +195,7 @@ func TestConfirmedActionStoreReadsLegacyAndStructuredReview(t *testing.T) {
 	require.Equal(t, actionSucceeded, receipt.State)
 
 	inspect := store.action.Inspect
-	change := ReviewChange{Label: "State", Before: "Pending", After: "Approved"}
+	change := ReviewChange{Label: "State", Before: "Pending", After: "Approved", TranslateValues: true}
 	store.action.Inspect = func(ctx context.Context, tx ActionTx, actor host.Actor, input json.RawMessage, lock bool) (ActionSnapshot, error) {
 		snapshot, err := inspect(ctx, tx, actor, input, lock)
 		snapshot.Changes = []ReviewChange{change}

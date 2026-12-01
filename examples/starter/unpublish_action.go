@@ -80,7 +80,7 @@ func inspectWithdrawal(ctx context.Context, tx mcp.ActionTx, actor host.Actor, r
 	return mcp.ActionSnapshot{
 		RecordID: input.ProductID, Revision: revision,
 		Fields:  []mcp.ReviewField{{Label: "Товар", Value: name}, {Label: "Причина", Value: input.Reason}},
-		Changes: []mcp.ReviewChange{{Label: "Статус", Before: "Опубликован", After: "Черновик"}},
+		Changes: []mcp.ReviewChange{{Label: "Статус", Before: "Опубликован", After: "Черновик", TranslateValues: true}},
 	}, nil
 }
 

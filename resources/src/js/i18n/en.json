@@ -16,6 +16,8 @@
   "MCP check: Check operation access": "Check operation access",
   "MCP check: Choose a connection and the operation you want your client to use. This checks access available in your current sign-in.": "Choose a connection and the operation you want your client to use. This checks access available in your current sign-in.",
   "MCP check: Check again": "Check again",
+  "MCP check: Refresh connections": "Refresh connections",
+  "MCP check: Active connections are available. Refresh the list to choose one.": "Active connections are available. Refresh the list to choose one.",
   "MCP check: Refresh operations": "Refresh operations",
   "MCP check: Refresh the operation list to check this selection.": "Refresh the operation list to check this selection.",
   "MCP check: Connection type": "Connection type",

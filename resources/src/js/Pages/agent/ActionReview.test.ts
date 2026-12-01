@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { adminFetch } from '@/http'
+import { registerTranslations } from '@/i18n'
 import ActionReview from './ActionReview.vue'
 
 vi.mock('@/http', () => ({ adminFetch: vi.fn() }))
@@ -87,6 +88,10 @@ it('keeps the original review reachable across failed lookups and installs the v
 })
 
 it('distinguishes the proposed change and a declined proposal from success', async () => {
+  registerTranslations({
+    en: { 'Review fixture translation key': 'Localized review state' },
+    ru: { 'Review fixture translation key': 'Localized review state' },
+  })
   const root = document.createElement('div')
   document.body.append(root)
   const requestID = '00000000-0000-4000-8000-000000000001'
@@ -101,7 +106,16 @@ it('distinguishes the proposed change and a declined proposal from success', asy
     recordID: '12',
     revision: '1',
     fields: [{ label: 'Request subject', value: '<script>Untrusted subject</script>' }],
-    changes: [{ label: 'Status', before: 'Pending', after: 'Approved' }],
+    changes: [
+      { label: 'Status', before: 'Pending', after: 'Approved' },
+      { label: 'Literal title', before: 'Review fixture translation key', after: 'Other title' },
+      {
+        label: 'Translated status',
+        before: 'Open',
+        after: 'Review fixture translation key',
+        translateValues: true,
+      },
+    ],
     result: null,
   })
   app.mount(root)
@@ -110,6 +124,15 @@ it('distinguishes the proposed change and a declined proposal from success', asy
     expect(root.querySelector('script')).toBeNull()
     expect(root.textContent).toContain('Pending')
     expect(root.textContent).toContain('Approved')
+    const changes = Object.fromEntries(
+      Array.from(root.querySelectorAll('dt')).map((label) => [
+        label.textContent!,
+        label.nextElementSibling?.textContent,
+      ]),
+    )
+    expect(changes['Literal title']).toContain('Review fixture translation key')
+    expect(changes['Literal title']).not.toContain('Localized review state')
+    expect(changes['Translated status']).toContain('Localized review state')
     expect(root.querySelector('a')).toBeNull()
     vi.mocked(adminFetch).mockResolvedValueOnce(
       Response.json({

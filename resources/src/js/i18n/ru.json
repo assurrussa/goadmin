@@ -16,6 +16,8 @@
   "MCP check: Check operation access": "Проверка доступа к операции",
   "MCP check: Choose a connection and the operation you want your client to use. This checks access available in your current sign-in.": "Выберите подключение и нужную клиенту операцию. Проверка учитывает доступ, видимый в текущем входе.",
   "MCP check: Check again": "Проверить снова",
+  "MCP check: Refresh connections": "Обновить список подключений",
+  "MCP check: Active connections are available. Refresh the list to choose one.": "Есть активные подключения. Обновите список, чтобы выбрать подключение.",
   "MCP check: Refresh operations": "Обновить список операций",
   "MCP check: Refresh the operation list to check this selection.": "Обновите список операций, чтобы проверить выбранную операцию.",
   "MCP check: Connection type": "Тип подключения",

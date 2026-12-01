@@ -112,6 +112,7 @@ func scanActionRequest(row pgx.Row) (actionRequest, error) {
 		if field.Change != nil {
 			req.Snapshot.Changes = append(req.Snapshot.Changes, ReviewChange{
 				Label: field.Label, Before: field.Change.Before, After: field.Change.After,
+				TranslateValues: field.Change.TranslateValues,
 			})
 		} else {
 			req.Snapshot.Fields = append(req.Snapshot.Fields, field.ReviewField)
@@ -130,8 +131,9 @@ type storedReviewField struct {
 }
 
 type storedReviewChange struct {
-	Before string `json:"before"`
-	After  string `json:"after"`
+	Before          string `json:"before"`
+	After           string `json:"after"`
+	TranslateValues bool   `json:"translateValues,omitempty"`
 }
 
 func storedReview(snapshot ActionSnapshot) []storedReviewField {
@@ -142,7 +144,9 @@ func storedReview(snapshot ActionSnapshot) []storedReviewField {
 	for _, change := range snapshot.Changes {
 		fields = append(fields, storedReviewField{
 			ReviewField: ReviewField{Label: change.Label},
-			Change:      &storedReviewChange{Before: change.Before, After: change.After},
+			Change: &storedReviewChange{
+				Before: change.Before, After: change.After, TranslateValues: change.TranslateValues,
+			},
 		})
 	}
 	return fields

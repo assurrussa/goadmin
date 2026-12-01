@@ -81,6 +81,7 @@ func TestBrowserMCPDiagnosisOfRemoteGrant(t *testing.T) {
 		remoteTestParamGrant: {"authorization_code"}, remoteTestParamURI: {remoteTestCallback},
 		"code": {code}, "code_verifier": {remoteTestVerifier},
 	})
+	check("", operations[products], "active", "choose_connection", "read")
 	operations, grant = readPage()
 	require.NotEmpty(t, grant)
 	check(grant, operations[products], "active", "available", "read")

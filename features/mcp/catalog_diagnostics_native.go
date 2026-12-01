@@ -186,17 +186,53 @@ func (s *shiftStore) diagnosticGrant(owner shiftOwner, anchorPath, id, targetPat
 	return diagnosticMissing, nil
 }
 
+// An empty ID queries the current inventory only. Its binding is never used
+// to authorize a specific connection.
+func (h catalogHandler) hasNativeConnection(s *catalogSession, transport string) (bool, error) {
+	if transport == diagnosticShift {
+		owner, ok := s.shiftOwner()
+		return ok && h.catalog.shift.hasDiagnosticConnection(owner), nil
+	}
+	for _, entry := range h.catalog.entries {
+		if entry.protected || entry.remoteOnly {
+			continue
+		}
+		_, exists, err := diagnosticIndividualBinding(s, entry, "")
+		if exists || err != nil {
+			return exists, err
+		}
+	}
+	return false, nil
+}
+
+func (s *shiftStore) hasDiagnosticConnection(owner shiftOwner) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	for _, shift := range s.shifts {
+		if shift.owner != owner || shift.ended || !shift.expires.After(now) {
+			continue
+		}
+		for _, grant := range shift.grants {
+			if grant != nil && !grant.revoked {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (g *grantStore) diagnosticBinding(owner host.Actor, id string) (host.ReadSessionBinding, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
 	for _, grant := range g.tokens {
-		if grant.code == id && grant.owner == owner && grant.expires.After(now) {
+		if (id == "" || grant.code == id) && grant.owner == owner && grant.expires.After(now) {
 			return grant.binding, true
 		}
 	}
 	for _, pair := range g.devices {
-		if grant := pair.approved; grant != nil && grant.code == id && grant.owner == owner &&
+		if grant := pair.approved; grant != nil && (id == "" || grant.code == id) && grant.owner == owner &&
 			pair.until.After(now) && grant.expires.After(now) {
 			return grant.binding, true
 		}
@@ -209,13 +245,14 @@ func (p *actionPairings) diagnosticBinding(owner host.Actor, browser, id string)
 	defer p.mu.Unlock()
 	now := p.now()
 	for _, grant := range p.active {
-		if grant.id == id && grant.actor == owner && grant.browser == browser && grant.deadline.After(now) {
+		if (id == "" || grant.id == id) && grant.id != "" && grant.actor == owner &&
+			grant.browser == browser && grant.deadline.After(now) {
 			return grant.session, true
 		}
 	}
 	for _, pair := range p.pending {
 		grant := pair.grant
-		if grant.id == id && grant.actor == owner && grant.browser == browser &&
+		if (id == "" || grant.id == id) && grant.id != "" && grant.actor == owner && grant.browser == browser &&
 			pair.deadline.After(now) && grant.deadline.After(now) {
 			return grant.session, true
 		}

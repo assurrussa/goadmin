@@ -73,7 +73,7 @@ func inspectRequestApproval(ctx context.Context, tx mcp.ActionTx, actor host.Act
 	return mcp.ActionSnapshot{
 		RecordID: input.RecordID, Revision: revision,
 		Fields:  []mcp.ReviewField{{Label: "Тема заявки", Value: subject}},
-		Changes: []mcp.ReviewChange{{Label: "Статус", Before: "Ожидает решения", After: "Одобрена"}},
+		Changes: []mcp.ReviewChange{{Label: "Статус", Before: "Ожидает решения", After: "Одобрена", TranslateValues: true}},
 	}, nil
 }
 

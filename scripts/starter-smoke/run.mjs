@@ -18,7 +18,7 @@ import { productEventsAcceptance } from './product-events.mjs'
 import { productPublicationViewAcceptance } from './product-publication-view.mjs'
 import { permissionCheckbox, roleEditorAcceptance } from './role-editor.mjs'
 import { reportNavigationAcceptance } from './navigation-report.mjs'
-import { confirmedReviewAcceptance } from './confirmed-review.mjs'
+import { confirmedReviewAcceptance, issuedAccessDiagnosisAcceptance } from './confirmed-review.mjs'
 
 const expect = baseExpect.configure({ timeout: 20000 })
 
@@ -99,6 +99,7 @@ async function runCase(name, config) {
   page.setDefaultNavigationTimeout(45000)
   page.on('pageerror', (error) => result.pageErrors.push(error.message))
   let expectedRoleConflict = ''
+  let expectedReviewFailure = ''
   page.on('console', (message) => {
     if (message.type() !== 'error') return
     if (expectedRoleConflict && message.location().url === config.url + expectedRoleConflict &&
@@ -106,6 +107,8 @@ async function runCase(name, config) {
       expectedRoleConflict = ''
       return
     }
+    if (expectedReviewFailure && message.location().url === expectedReviewFailure &&
+        /net::ERR_FAILED|responded with a status of 503/.test(message.text())) return
     result.consoleErrors.push(message.text())
   })
   page.on('response', (response) => {
@@ -467,7 +470,7 @@ async function runCase(name, config) {
       expectConflict: (requestPath) => { expectedRoleConflict = requestPath } })
     check('roles retain filtered second-page navigation and draft across competing metadata and permission writes; explicit reapply uses the new revision')
     await reportNavigationAcceptance({ page, context, expect })
-    check('custom report detail preserves exact source, breadcrumb, reload, distinct tabs and direct fallback')
+    check('custom report detail preserves source, breadcrumb, browser history, reload, distinct tabs and direct fallback')
     if (process.argv.includes('--records-only')) {
       assert.deepEqual(result.pageErrors, [], 'uncaught browser errors')
       assert.deepEqual(result.consoleErrors, [], 'browser console errors')
@@ -598,8 +601,12 @@ async function runCase(name, config) {
       await withDraftClient(config.url, path.join(folder, 'goadmin-mcp'), client =>
         draftProductMCP({ page, context, config, ownedSQL, client }))
       check('MCP stdio consent, recovery, replay and revoke, resumable TUS, private attachment preview and operator publish')
-      await confirmedReviewAcceptance({ page, config, folder, name, ownedSQL, expect })
+      await issuedAccessDiagnosisAcceptance({ page, expect })
+      check('issued MCP diagnosis finds a visible operation before a shift connection and explains the next step')
+      await confirmedReviewAcceptance({ page, config, folder, name, ownedSQL, expect,
+        expectTransportFailure: url => { expectedReviewFailure = url } })
       check('two confirmed MCP actions share the review UI, keyboard order, narrow layouts and UUID status')
+      check('request approval restores the original receipt after a lost commit response and a failed lookup')
     }
     assert.deepEqual(result.pageErrors, [], 'uncaught browser errors')
     assert.deepEqual(result.consoleErrors, [], 'browser console errors')

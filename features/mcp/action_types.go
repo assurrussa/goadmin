@@ -96,4 +96,6 @@ type ReviewChange struct {
 	Label  string `json:"label"`
 	Before string `json:"before"`
 	After  string `json:"after"`
+	// TranslateValues marks Before and After as host-controlled message keys.
+	TranslateValues bool `json:"translateValues,omitempty"`
 }

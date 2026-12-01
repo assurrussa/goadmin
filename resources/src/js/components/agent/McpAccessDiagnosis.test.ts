@@ -1,4 +1,4 @@
-import { createApp, nextTick, reactive } from 'vue'
+import { createApp, nextTick } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import { applyLocale } from '@/i18n'
 import { adminFetch } from '@/http'
@@ -12,8 +12,6 @@ vi.mock('@/http', () => ({
     assertCommandFence: vi.fn(),
   },
 }))
-const page = reactive({ props: { adminSessionMaintenance: { sessionEpoch: 'first' } } })
-vi.mock('@inertiajs/vue3', () => ({ usePage: () => page }))
 const http = vi.mocked(adminFetch)
 const operation = {
   id: 'starter.withdraw',
@@ -48,7 +46,6 @@ afterEach(() => {
   cleanup = undefined
   vi.clearAllMocks()
   http.mockReset()
-  page.props.adminSessionMaintenance.sessionEpoch = 'first'
 })
 
 function setup(connections: typeof fixtureConnections = []) {
@@ -95,7 +92,7 @@ it('finds visible operations with zero connections and gives a client-specific n
     expect(status?.textContent).toContain('No active connection found.')
     expect(status?.textContent).toContain('Operator-confirmed action')
     expect(status?.textContent).toContain('Request consent again from your Remote MCP client')
-    expect(status?.querySelector('a')).toBeNull()
+    expect(status?.querySelector('a')?.textContent).toContain('Refresh connections')
     expect(status?.querySelector('time')?.dateTime).toBe(expiresAt)
   })
   expect(http).toHaveBeenCalledWith(
@@ -113,7 +110,7 @@ it('finds visible operations with zero connections and gives a client-specific n
   )
 })
 
-it('checks the selected connection, retries a failed check and discards replies from a previous sign-in', async () => {
+it('checks the selected connection, retries a failed check and discards replies for a previous selection', async () => {
   const root = setup(fixtureConnections)
   const [, connection, operationSelect] = root.querySelectorAll('select')
   setValue(connection, 'two')
@@ -134,7 +131,7 @@ it('checks the selected connection, retries a failed check and discards replies 
     }),
   )
   root.querySelector('button')!.click()
-  page.props.adminSessionMaintenance.sessionEpoch = 'another-login-with-same-actor'
+  setValue(operationSelect, '')
   resolve(
     Response.json({
       connection: 'active',
@@ -147,6 +144,27 @@ it('checks the selected connection, retries a failed check and discards replies 
   expect(http.mock.calls[1][1]?.signal?.aborted).toBe(true)
   expect(operationSelect.value).toBe('')
   expect(root.querySelector('[role="status"]')).toBeNull()
+})
+
+it('offers refreshed inventory when a connection appeared after the page loaded', async () => {
+  const root = setup()
+  setValue(root.querySelectorAll('select')[2], operation.id)
+  await nextTick()
+  http.mockResolvedValueOnce(
+    Response.json({
+      connection: 'active',
+      availability: 'choose_connection',
+      next: 'refresh_connections',
+      checkedAt: expiresAt,
+    }),
+  )
+  root.querySelector('button')!.click()
+  await vi.waitFor(() => {
+    const status = root.querySelector('[role="status"]')
+    expect(status?.textContent).toContain('Active connections are available')
+    expect(status?.querySelector('a')?.getAttribute('href')).toBe('/agent-connections/access')
+    expect(status?.textContent).not.toContain('Request consent again')
+  })
 })
 
 it.each([

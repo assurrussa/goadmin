@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import { Link } from '@inertiajs/vue3'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { Link, usePage } from '@inertiajs/vue3'
 import { ArrowLeft, Cable, Clock, KeyRound, ShieldCheck } from 'lucide-vue-next'
 import McpAccessDiagnosis from '@/components/agent/McpAccessDiagnosis.vue'
 import { operationAppearance, type OperationPolicy } from '@/components/agent/operationPresentation'
 import AppHead from '@/components/layout/AppHead.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppCard from '@/components/ui/AppCard.vue'
-import { adminFetch } from '@/http'
+import { adminFetch, sessionCoordinator } from '@/http'
 import { formatDateTime, t } from '@/i18n'
 
 interface Connection {
@@ -37,6 +37,27 @@ interface ConnectionRow {
 type DiagnosisOptions = InstanceType<typeof McpAccessDiagnosis>['$props']['options']
 const props = defineProps<{ resources: Resource[]; diagnosis?: DiagnosisOptions }>()
 const title = 'Issued MCP access'
+const page = usePage()
+const inventoryCurrent = ref(true)
+function invalidateInventory() {
+  inventoryCurrent.value = false
+}
+watch(
+  () =>
+    (page.props?.adminSessionMaintenance as { sessionEpoch?: string } | undefined)?.sessionEpoch,
+  invalidateInventory,
+  { flush: 'sync' },
+)
+const unsubscribe = sessionCoordinator.subscribe((state) => {
+  if (
+    state === 'session_changed' ||
+    state === 'reauthentication_required' ||
+    state === 'access_denied'
+  ) {
+    invalidateInventory()
+  }
+})
+onBeforeUnmount(unsubscribe)
 const heading = ref<HTMLElement>()
 const settled = ref(new Set<string>())
 const pending = ref(new Set<string>())
@@ -57,6 +78,7 @@ function describeID(key: string) {
 }
 
 const groups = computed(() => {
+  if (!inventoryCurrent.value) return []
   const rows: Record<keyof typeof groupAppearance, ConnectionRow[]> = {
     remote: [],
     shift: [],
@@ -171,10 +193,21 @@ async function revoke(path: string | undefined, id: string, event: MouseEvent) {
       </div>
     </header>
 
-    <p role="status" :class="{ 'sr-only': !message }" class="text-sm text-text-secondary">
+    <a v-if="!inventoryCurrent" href="/agent-connections/access" class="goadmin-link underline">{{
+      t('MCP check: Refresh connections')
+    }}</a>
+    <p
+      v-if="inventoryCurrent"
+      role="status"
+      :class="{ 'sr-only': !message }"
+      class="text-sm text-text-secondary"
+    >
       {{ message ? t(message) : '' }}
     </p>
-    <AppCard v-if="!groups.length" class="p-5 text-sm text-text-secondary">
+    <AppCard
+      v-if="inventoryCurrent && !groups.length && !diagnosis?.unavailable"
+      class="p-5 text-sm text-text-secondary"
+    >
       {{ t('No active MCP connections.') }}
     </AppCard>
     <section
@@ -275,6 +308,10 @@ async function revoke(path: string | undefined, id: string, event: MouseEvent) {
         </ul>
       </AppCard>
     </section>
-    <McpAccessDiagnosis v-if="diagnosis" :options="diagnosis" :connections="diagnosisConnections" />
+    <McpAccessDiagnosis
+      v-if="inventoryCurrent && diagnosis"
+      :options="diagnosis"
+      :connections="diagnosisConnections"
+    />
   </div>
 </template>

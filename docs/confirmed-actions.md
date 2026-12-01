@@ -143,7 +143,9 @@ The bridge never automatically resubmits a mutation.
   for unavailable or ineligible records. The data it returns is stored for
   browser review. Use `ActionSnapshot.Fields` for facts and, since v0.36.0,
   `ActionSnapshot.Changes` for labeled before/after values from the same
-  revision. The stored review allows 32 entries across both lists, 256 KiB per
+  revision. Values render as literal text. Set `ReviewChange.TranslateValues`
+  only for host-controlled message keys such as status labels. The stored
+  review allows 32 entries across both lists, 256 KiB per
   value and 1 MiB total for labels and values. For larger reviews, set
   `LoadReview` and return only the identity and revision from `Inspect`.
   `LoadReview` must read the

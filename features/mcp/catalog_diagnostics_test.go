@@ -189,6 +189,7 @@ func TestDiagnosisComparesOnlyTheSelectedShift(t *testing.T) {
 		},
 	}
 
+	require.True(t, store.hasDiagnosticConnection(owner))
 	state, grant := store.diagnosticGrant(owner, "/agent/products", "first-product", "/agent/requests")
 	require.Equal(t, diagnosticActive, state)
 	require.Nil(t, grant)
@@ -198,6 +199,7 @@ func TestDiagnosisComparesOnlyTheSelectedShift(t *testing.T) {
 
 	old := owner
 	old.browser = "old"
+	require.False(t, store.hasDiagnosticConnection(old))
 	state, grant = store.diagnosticGrant(old, "/agent/products", "second-product", "/agent/requests")
 	require.Equal(t, diagnosticMissing, state)
 	require.Nil(t, grant)
@@ -208,6 +210,7 @@ func TestDiagnosisComparesOnlyTheSelectedShift(t *testing.T) {
 	require.Nil(t, grant)
 
 	clock = clock.Add(time.Hour)
+	require.False(t, store.hasDiagnosticConnection(owner))
 	state, grant = store.diagnosticGrant(owner, "/agent/products", "first-product", "/agent/requests")
 	require.Equal(t, diagnosticExpired, state)
 	require.Nil(t, grant)
@@ -246,5 +249,12 @@ func TestDiagnosisResolvesOpaqueNativeReferenceWithoutPruning(t *testing.T) {
 	require.Equal(t, privateDiagnosticConnection, foundID)
 	_, active := grants.diagnosticBinding(actor, privateDiagnosticConnection)
 	require.False(t, active)
-	require.Len(t, grants.tokens, 1)
+	active, err = h.hasNativeConnection(s, diagnosticIndividual)
+	require.NoError(t, err)
+	require.False(t, active)
+	grants.tokens[[32]byte{2}] = readGrant{code: "new-grant", owner: actor, expires: time.Now().Add(time.Hour)}
+	active, err = h.hasNativeConnection(s, diagnosticIndividual)
+	require.NoError(t, err)
+	require.True(t, active)
+	require.Len(t, grants.tokens, 2)
 }

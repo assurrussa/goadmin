@@ -17,6 +17,18 @@ client acceptance and the SportSite source check. Publication and the tests
 against the published tag have separate evidence. The pending v0.35.0 follow-up
 and current-release checks are tracked independently.
 
+The follow-up review checks the empty-result boundary with clamped DataGrid
+metadata, literal values in action review, and grants created after the issued
+access page opened. An invalidated browser sign-in hides the old inventory
+until a fresh page is loaded. The starter browser suite covers loss of the
+decision response after commit and a failed lookup before recovery by UUID.
+
+The SportSite baseline uses the published v0.35.0 dependency in PR #52.
+The exercise navigation branch builds against the source candidate using an
+alternate module file. The published v0.36.0 pin is a separate release step.
+PR #122 approval, Context7 refresh and the four HTTPS client checks remain
+tracked as external acceptance before a tag can be published.
+
 ## v0.35.0 implementation
 
 The release starts from master `308b709`. The remote listed `v0.33.0` as the

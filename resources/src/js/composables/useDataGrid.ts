@@ -295,8 +295,13 @@ export function useDataGrid({
       filters.value = ordinaryFilters(result.meta.filters)
       searchQuery.value = String(result.meta.filters._search ?? '')
     }
+    const requestedPage = requested.page ?? 1
     displayedQuery.value = {
-      page: positiveInteger(pagination.value?.currentPage, requested.page ?? 1),
+      // An empty response belongs to the requested page even if its metadata
+      // reports the nearest page. Preserve the address until explicit recovery.
+      page: items.value.length
+        ? positiveInteger(pagination.value?.currentPage, requestedPage)
+        : requestedPage,
       limit: pagination.value?.perPage || requested.limit,
       sortBy: result.meta?.sorting ? sortBy.value : requested.sortBy,
       sortOrder: result.meta?.sorting ? sortOrder.value : requested.sortOrder,

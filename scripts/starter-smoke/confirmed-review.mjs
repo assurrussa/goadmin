@@ -11,7 +11,58 @@ async function call(client, tool, input, error) {
   return reply.structuredContent
 }
 
-export async function confirmedReviewAcceptance({ page, config, folder, name, ownedSQL, expect }) {
+export async function issuedAccessDiagnosisAcceptance({ page, expect }) {
+  await page.goto('/agent-connections/access')
+  await expect(page.getByRole('heading', { name: 'Check operation access' })).toBeVisible()
+  const select = name => page.locator('label').filter({
+    has: page.getByText(name, { exact: true }),
+  }).locator('select')
+  await select('Connection type').selectOption('shift')
+  await expect(select('Connection').locator('option')).toHaveCount(1)
+  const operation = select('Operation').getByRole('option', { name: /Attach a draft image/ })
+  await select('Operation').selectOption(await operation.getAttribute('value'))
+  await page.getByRole('button', { name: 'Check access', exact: true }).click()
+  const result = page.getByRole('status').filter({ hasText: 'No active connection found.' })
+  await expect(result.getByRole('link')).toHaveAttribute('href', '/agent-connections/shift')
+}
+
+async function recoverReview({ page, url, approve, expect, expectTransportFailure }) {
+  let decisions = 0
+  let failedLookups = 0
+  const routeReview = async (route) => {
+    if (route.request().method() === 'POST') {
+      decisions++
+      const committed = await route.fetch()
+      assert.equal(committed.status(), 200)
+      await route.abort('failed')
+    } else if (failedLookups === 0) {
+      failedLookups++
+      await route.fulfill({ status: 503, json: { error: 'temporarily_unavailable' } })
+    } else {
+      await route.continue()
+    }
+  }
+  expectTransportFailure(url)
+  await page.route(url, routeReview)
+  try {
+    await approve.click()
+    await expect(page.getByRole('alert')).toContainText('The result is unknown.')
+    const check = page.getByRole('link', { name: 'Check result', exact: true })
+    await expect(check).toHaveAttribute('href', new URL(url).pathname)
+    await check.click()
+    await expect(page.getByRole('alert')).toContainText('Could not check the result.')
+    await expect(approve).toHaveCount(0)
+    await check.click()
+    await expect(page.getByRole('status').filter({ hasText: 'Action completed.' })).toBeVisible()
+    assert.equal(decisions, 1)
+    assert.equal(failedLookups, 1)
+  } finally {
+    await page.unroute(url, routeReview)
+    expectTransportFailure('')
+  }
+}
+
+export async function confirmedReviewAcceptance({ page, config, folder, name, ownedSQL, expect, expectTransportFailure }) {
   const origin = new URL(config.url).origin
   assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
   await page.goto('/auth/profile')
@@ -62,7 +113,12 @@ export async function confirmedReviewAcceptance({ page, config, folder, name, ow
           await expect(page.getByRole('button', { name: 'Decline proposal', exact: true })).toBeFocused()
           await page.screenshot({ path: path.join(folder, `${name}-${example.resource}-${theme}.png`) })
         }
-        await page.getByRole('button', { name: example.confirm, exact: true }).click()
+        const approve = page.getByRole('button', { name: example.confirm, exact: true })
+        if (example.resource === 'request-approve') {
+          await recoverReview({ page, url: proposal.review_url, approve, expect, expectTransportFailure })
+        } else {
+          await approve.click()
+        }
         await expect(page.getByRole('status').filter({ hasText: 'Action completed.' })).toBeVisible()
         assert.equal((await call(client, example.status, identity)).status, 'succeeded')
       } finally {

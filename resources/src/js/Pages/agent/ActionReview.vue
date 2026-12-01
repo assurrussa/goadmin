@@ -24,7 +24,7 @@ const props = defineProps<{
   recordID: string
   revision: string
   fields: { label: string; value: string }[] | null
-  changes?: { label: string; before: string; after: string }[] | null
+  changes?: { label: string; before: string; after: string; translateValues?: boolean }[] | null
   result: Record<string, string> | null
   receiptLink?: ReviewLink | null
   parentLink?: ReviewLink | null
@@ -151,7 +151,9 @@ async function decide(decision: 'approve' | 'decline', event: MouseEvent) {
             >
               <div class="min-w-0">
                 <span class="block text-text-secondary">{{ t('Current value') }}</span>
-                <span class="whitespace-pre-wrap wrap-anywhere">{{ t(change.before) }}</span>
+                <span class="whitespace-pre-wrap wrap-anywhere">{{
+                  change.translateValues ? t(change.before) : change.before
+                }}</span>
               </div>
               <ArrowRight
                 class="hidden size-4 self-center text-text-secondary sm:block"
@@ -160,7 +162,7 @@ async function decide(decision: 'approve' | 'decline', event: MouseEvent) {
               <div class="min-w-0">
                 <span class="block text-text-secondary">{{ t('After confirmation') }}</span>
                 <span class="font-medium whitespace-pre-wrap wrap-anywhere">{{
-                  t(change.after)
+                  change.translateValues ? t(change.after) : change.after
                 }}</span>
               </div>
             </dd>
