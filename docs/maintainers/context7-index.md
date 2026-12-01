@@ -68,10 +68,12 @@ The test does not access the network, change the dashboard, or trigger refresh.
    Compare its unchanged before/after questions and benchmark explanations; fewer
    snippets is acceptable when irrelevant snippets were removed.
 
-For the v0.35.0 refresh, check that the starter answer pins both the clone and
-`GOADMIN_VERSION` to `v0.35.0`. Ask separately how to enable Remote MCP in the
-published starter. The answer should include the opt-in module, OAuth setup,
-the HTTPS `/mcp` endpoint and discovery commands from the starter README.
+For the v0.36.0 refresh, check that the starter answer pins both the clone and
+`GOADMIN_VERSION` to `v0.36.0`. Ask separately how to enable Remote MCP and how
+to let a remote client propose request approvals. Check the opt-in modules,
+OAuth setup, HTTPS `/mcp` endpoint and discovery commands. The request approval
+answer should include `request-approve-mcp`, the operator permissions, consent
+and browser confirmation. [Starter guide](../../examples/starter/README.md#enable-remote-mcp)
 
 A refresh is asynchronous and subject to limits. It is not proof of a new
 benchmark score or a retroactive regrade. Do not add automatic CI or refresh
