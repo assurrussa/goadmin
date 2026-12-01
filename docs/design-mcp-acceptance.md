@@ -228,6 +228,21 @@ SHA-256 `e28bb70f737d2662be89742cadca40614716d6c0b8df30077ad12c687d519178`.
 Anonymous requests for the handoff and its status redirected to sign-in. The
 starter integration test also passed resumed upload and attachment.
 
+After redeployment, Codex CLI `0.171.0-alpha.13.2` completed PKCE against
+the public starter, discovered the five tools for the three selected
+permissions and read an owned synthetic draft. The CLI prepared the
+private handoff. The signed-in owner uploaded the same 115-byte PNG and
+GoAdmin returned the SHA-256 above. The CLI attached the file and received
+an audit event. Requests to the handoff and its status without a session
+returned 302. ChatGPT Web used its separately registered client to call
+`get_draft_product` and returned the draft at revision 2 after attachment.
+
+After the Codex CLI access token expired, the next tool call succeeded
+without renewed consent. The stored access and refresh tokens rotated.
+Both test clients were revoked through **Issued MCP access**. The previously
+valid CLI access token returned 401 immediately after revocation, and the
+refresh attempt returned HTTP 400 with `invalid_grant`.
+
 The deployed source configuration selects local file delivery. On an isolated
 SeaweedFS 4.07 private bucket, signed reads matched the test PNG checksum.
 Unsigned GET and HEAD returned 403 for staged and finalized objects. Unsigned
@@ -235,15 +250,13 @@ listing also returned 403. Isolated S3 evidence meets the agreed storage check
 for this candidate. The starter remains on local storage.
 [Starter uploads factory](../examples/starter/main.go) · [Dokploy Compose](../compose.dokploy.yaml)
 
-**Dokploy acceptance remains open.** Record the external HTTPS origin, commit,
-image digest, directly trusted proxy peer, session backend, one active web
-process, test roles and operator client/version. Repeat client authorization,
-refresh and revocation, plus the PNG handoff, after deploying the token-response
-fix. On that route, verify that
-the proxy overwrites the forwarded client address and preserves the public
-host and HTTPS scheme. Exercise cookie/CSRF checks, direct denied operations,
-independent consent and revoke, review and original-UUID recovery. Run the main
-flow in the default pack and check the topbar pack. [Operator workflow][actions]
+**Dokploy deployment verification remains open.** Record the exact source
+revision, image digest, directly trusted proxy peer, session backend and one
+active web process. Verify that the proxy overwrites the forwarded client
+address and preserves the public host and HTTPS scheme. Exercise cookie/CSRF
+checks, direct denied operations, independent consent and revoke, review and
+original-UUID recovery. Run the main flow in the default pack and check the
+topbar pack. [Operator workflow][actions]
 
 **Combined candidate checks passed on `4c40e8e`.**
 `make publish-readiness VERSION=v0.35.0` passed, including the npm audit and
