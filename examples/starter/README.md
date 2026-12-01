@@ -500,6 +500,8 @@ with their permitted operations and expiry. Revoke a connection from its row.
 Templates are personal and scoped to native or Remote access. Applying a
 template fills in the selection. The client still needs explicit consent.
 Existing templates with no recorded transport remain in the native catalog.
+[Catalog, consent and issued-access screenshots](../../docs/screenshots/v0.35.0/)
+show these screens in both presentations.
 
 A confirmed proposal carries a browser review URL. The original
 administrator can open it in a fresh native login while the original OAuth

@@ -46,6 +46,9 @@ accounts, captured at **1440 × 1024**, 1× device scale:
 
 ![Ocean dark theme, users table](screenshots/ocean-users-dark.png)
 
+The [v0.35.0 screenshot gallery](screenshots/v0.35.0/) shows the branding
+editor and the MCP access screens in Ocean and Topbar.
+
 Run the read-only visual fixture from the repository root. It requires the
 repository's Go toolchain as well as Node: Go renders the real standalone error
 template at startup, using the normal shared Go caches.

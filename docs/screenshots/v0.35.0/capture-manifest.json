@@ -1,0 +1,230 @@
+{
+  "sourceRevision": "cdbcfa2ff6c0514e332f6b5bd8e520e15666ec72",
+  "captureDateUtc": "2026-12-01",
+  "visualFixture": {
+    "source": "Read-only design fixture with English synthetic labels and names and the development version label",
+    "browser": "Chromium 155.0.8059.12",
+    "locale": "en-US",
+    "deviceScaleFactor": 1,
+    "captures": [
+      {
+        "file": "../ocean-users-light.png",
+        "route": "/users",
+        "mode": "light",
+        "viewport": {
+          "width": 1440,
+          "height": 1024
+        },
+        "fullPage": false,
+        "image": {
+          "width": 1440,
+          "height": 1024
+        },
+        "sha256": "6a06bff025bd460902b4113aac76fb08fab7a784376122d1b2d9cf52c69eb44e"
+      },
+      {
+        "file": "../ocean-users-dark.png",
+        "route": "/users",
+        "mode": "dark",
+        "viewport": {
+          "width": 1440,
+          "height": 1024
+        },
+        "fullPage": false,
+        "image": {
+          "width": 1440,
+          "height": 1024
+        },
+        "sha256": "ef47700dc9285675e95e5d1fc9b5530d9bf82f9f1946d20487312097922ec67e"
+      },
+      {
+        "file": "branding.png",
+        "route": "/auth/profile/settings#branding",
+        "mode": "light",
+        "viewport": {
+          "width": 1440,
+          "height": 1500
+        },
+        "fullPage": false,
+        "image": {
+          "width": 1440,
+          "height": 1500
+        },
+        "sha256": "df44a8a6b5b98c26f19ef78f1948a97656157744eed67ff1292c4297554d70c0"
+      }
+    ]
+  },
+  "mcpStarter": {
+    "source": "Isolated HTTPS starter with PostgreSQL sessions and synthetic data",
+    "fixtureLabels": [
+      "English title, description and confirmation label for the sample product withdrawal operation",
+      "English Requests menu headings and labels",
+      "English display name for the seeded administrator role"
+    ],
+    "deviceScaleFactor": 1,
+    "presentations": {
+      "sidebar": {
+        "browser": "Firefox 156.0",
+        "locale": "en-US",
+        "captures": [
+          {
+            "file": "sidebar/catalog.png",
+            "route": "/agent-connections",
+            "mode": "light",
+            "viewport": {
+              "width": 1440,
+              "height": 1000
+            },
+            "fullPage": true,
+            "image": {
+              "width": 1440,
+              "height": 1162
+            },
+            "sha256": "820b19006735be7aebd56d5a3a984b52302425a9e586b371ec61a13315dd5e5b"
+          },
+          {
+            "file": "sidebar/shift-permissions.png",
+            "route": "/agent-connections/shift",
+            "mode": "light",
+            "viewport": {
+              "width": 1440,
+              "height": 1000
+            },
+            "fullPage": false,
+            "image": {
+              "width": 1440,
+              "height": 1000
+            },
+            "sha256": "79617b08d3e208709b46a9da79b958c8481425e10873e4d2a469bacf11311d03"
+          },
+          {
+            "file": "sidebar/remote-consent.png",
+            "route": "/mcp/oauth/authorize",
+            "mode": "light",
+            "viewport": {
+              "width": 1440,
+              "height": 1000
+            },
+            "fullPage": true,
+            "image": {
+              "width": 1440,
+              "height": 1342
+            },
+            "sha256": "160c95b81ba128e269d7618bc767c1a674b99e036d70c8b4a3ba8d91b6600347"
+          },
+          {
+            "file": "sidebar/remote-details-mobile.png",
+            "route": "/mcp/oauth/authorize",
+            "mode": "dark",
+            "viewport": {
+              "width": 390,
+              "height": 844
+            },
+            "fullPage": false,
+            "image": {
+              "width": 390,
+              "height": 844
+            },
+            "sha256": "594e755757e36e883467b929b8af418f016cc3317ceb1000a3415115588c1a28"
+          },
+          {
+            "file": "sidebar/issued-access.png",
+            "route": "/agent-connections/access",
+            "mode": "light",
+            "viewport": {
+              "width": 1440,
+              "height": 1000
+            },
+            "fullPage": false,
+            "image": {
+              "width": 1440,
+              "height": 1000
+            },
+            "sha256": "902c194c202c5e573a9519aea4159c815c0654313f0ff5c3664ac93ff26a5119"
+          }
+        ]
+      },
+      "topbar": {
+        "browser": "Firefox 156.0",
+        "locale": "en-US",
+        "captures": [
+          {
+            "file": "topbar/catalog.png",
+            "route": "/agent-connections",
+            "mode": "light",
+            "viewport": {
+              "width": 1440,
+              "height": 1000
+            },
+            "fullPage": true,
+            "image": {
+              "width": 1440,
+              "height": 1212
+            },
+            "sha256": "79e621e4d02652b8f7ed93936cdaa4da4d90a60bce6dce58042b2601d7b917cb"
+          },
+          {
+            "file": "topbar/shift-permissions.png",
+            "route": "/agent-connections/shift",
+            "mode": "light",
+            "viewport": {
+              "width": 1440,
+              "height": 1000
+            },
+            "fullPage": false,
+            "image": {
+              "width": 1440,
+              "height": 1000
+            },
+            "sha256": "952e697c1f50a3f6fb32d4fa6484f97fc4a7266d82034ee5bf24078088a22db4"
+          },
+          {
+            "file": "topbar/remote-consent.png",
+            "route": "/mcp/oauth/authorize",
+            "mode": "light",
+            "viewport": {
+              "width": 1440,
+              "height": 1000
+            },
+            "fullPage": true,
+            "image": {
+              "width": 1440,
+              "height": 1392
+            },
+            "sha256": "142a21a5566c2fcf8fb8e367e8303f21229259fd3217e3f6791a8ecd104bf065"
+          },
+          {
+            "file": "topbar/remote-details-mobile.png",
+            "route": "/mcp/oauth/authorize",
+            "mode": "dark",
+            "viewport": {
+              "width": 390,
+              "height": 844
+            },
+            "fullPage": false,
+            "image": {
+              "width": 390,
+              "height": 844
+            },
+            "sha256": "00cf6a8fda71dca2c374d7ba6bc63ad068398a55c25e9783484e8838a04bcff3"
+          },
+          {
+            "file": "topbar/issued-access.png",
+            "route": "/agent-connections/access",
+            "mode": "light",
+            "viewport": {
+              "width": 1440,
+              "height": 1000
+            },
+            "fullPage": false,
+            "image": {
+              "width": 1440,
+              "height": 1000
+            },
+            "sha256": "1bb911c36952f27cc2e0eb15690c1f9df04ab3053ca8a4abf107f306aca78e84"
+          }
+        ]
+      }
+    }
+  }
+}
