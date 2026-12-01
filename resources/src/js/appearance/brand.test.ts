@@ -4,6 +4,7 @@ import {
   deriveBrandPalette,
   emptyBrand,
   observeBrandMedia,
+  previewSurfaceBase,
   themePrimaryHex,
 } from './brand'
 import { installStockBrandStyles } from './brand.fixture'
@@ -135,6 +136,18 @@ it('keeps CSS-only colors in both modes when the host overrides only a dark acce
     expect(dark['--color-ring']).toBe('#9bc123')
     applyBrand(emptyBrand, false)
     expect(document.documentElement.style.getPropertyValue('--goadmin-primary-image')).toBe('')
+  } finally {
+    sheet.remove()
+  }
+})
+
+it('uses the card background override only in the preview theme that declares it', () => {
+  const sheet = document.createElement('style')
+  sheet.textContent = 'html.dark { --goadmin-card-bg: #345678; }'
+  document.head.append(sheet)
+  try {
+    expect(previewSurfaceBase('light')['--goadmin-card-bg']).toBe('initial')
+    expect(previewSurfaceBase('dark')['--goadmin-card-bg']).toBe('#345678')
   } finally {
     sheet.remove()
   }

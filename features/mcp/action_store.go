@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	pgstorage "github.com/assurrussa/outbox/backends/pgsql/storage"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -41,29 +43,41 @@ var (
 )
 
 type actionStore struct {
-	tx     host.StoragePgsqlTxManager
-	action Action
+	tx        host.StoragePgsqlTxManager
+	action    Action
+	transport actionTransport
 }
 
+type actionTransport uint8
+
+const (
+	actionNative actionTransport = iota
+	actionRemote
+	actionBrowserReview
+)
+
 type actionProposal struct {
-	RequestID string
-	Input     map[string]json.RawMessage
-	BindingID string
-	ExpiresAt time.Time
+	RequestID     string
+	Input         map[string]json.RawMessage
+	BindingID     string
+	ExpiresAt     time.Time
+	RemoteGrantID uuid.UUID
 }
 
 type actionRequest struct {
-	RequestID    string
-	OwnerAdminID int64
-	Key          string
-	Version      string
-	Snapshot     ActionSnapshot
-	BindingID    string
-	CreatedAt    time.Time
-	ExpiresAt    time.Time
-	DecidedAt    time.Time
-	State        string
-	Result       map[string]string
+	RequestID     string
+	OwnerAdminID  int64
+	Key           string
+	Version       string
+	Snapshot      ActionSnapshot
+	BindingID     string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	DecidedAt     time.Time
+	State         string
+	Result        map[string]string
+	RemoteGrantID uuid.UUID
+	remoteSubject string
 
 	input       json.RawMessage
 	fingerprint []byte
@@ -71,7 +85,11 @@ type actionRequest struct {
 
 const actionColumns = `request_id::text, actor_admin_id, action_key, action_version,
 	input_fingerprint, normalized_input, record_id, record_revision, review_fields,
-	binding_id, created_at, expires_at, decided_at, state, result`
+	binding_id, created_at, expires_at, decided_at, state, result, remote_grant_id, remote_actor_subject_id`
+
+// The marker keeps Remote rows inaccessible to older native-only binaries
+// that ignore the new binding columns. It does not change the shared UUID key.
+const remoteActionKeyPrefix = "remote:"
 
 const selectActionRequest = "SELECT " + actionColumns + ` FROM admin_confirmed_actions
 	WHERE namespace=$1 AND actor_admin_id=$2 AND request_id=$3`
@@ -80,17 +98,45 @@ func scanActionRequest(row pgx.Row) (actionRequest, error) {
 	var req actionRequest
 	var binding pgtype.Text
 	var decidedAt pgtype.Timestamptz
+	var remoteGrant, remoteSubject pgtype.UUID
 	err := row.Scan(
 		&req.RequestID, &req.OwnerAdminID, &req.Key, &req.Version, &req.fingerprint,
 		&req.input, &req.Snapshot.RecordID, &req.Snapshot.Revision, &req.Snapshot.Fields, &binding,
-		&req.CreatedAt, &req.ExpiresAt, &decidedAt, &req.State, &req.Result,
+		&req.CreatedAt, &req.ExpiresAt, &decidedAt, &req.State, &req.Result, &remoteGrant, &remoteSubject,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return actionRequest{}, errActionNotFound
 	}
 	req.BindingID, req.DecidedAt = binding.String, decidedAt.Time
+	req.RemoteGrantID, req.remoteSubject = uuid.UUID(remoteGrant.Bytes), remoteSubject.String()
 	return req, err
 }
+
+func remoteConfirmedStorageKey(key string) string {
+	digest := sha256.Sum256([]byte(key))
+	return remoteActionKeyPrefix + hex.EncodeToString(digest[:])
+}
+
+func (s actionStore) requestKeyMatches(req actionRequest) bool {
+	if req.isRemote() {
+		return req.Key == remoteConfirmedStorageKey(s.action.Key)
+	}
+	return req.Key == s.action.Key
+}
+
+func (s actionStore) withTransport(transport actionTransport) actionStore {
+	s.transport = transport
+	return s
+}
+
+func (s actionStore) acceptsRequest(actor host.Actor, r actionRequest) bool {
+	if !r.isRemote() {
+		return s.transport != actionRemote
+	}
+	return s.transport != actionNative && validRemoteGrantActor(actor) && r.remoteSubject == actor.SubjectID
+}
+
+func (req actionRequest) isRemote() bool { return req.RemoteGrantID != uuid.Nil }
 
 func actionRequestID(raw string) (string, error) {
 	id := strings.ToLower(strings.TrimSpace(raw))
@@ -107,6 +153,10 @@ func (s actionStore) propose(
 	if actor.AdminID <= 0 || authorize == nil {
 		return actionRequest{}, errActionUnauthorized
 	}
+	if (s.transport == actionRemote) != (proposal.RemoteGrantID != uuid.Nil) ||
+		(s.transport == actionRemote && (!validRemoteGrantActor(actor) || proposal.BindingID != proposal.RemoteGrantID.String())) {
+		return actionRequest{}, errActionInvalid
+	}
 	id, err := actionRequestID(proposal.RequestID)
 	if err != nil {
 		return actionRequest{}, err
@@ -120,6 +170,9 @@ func (s actionStore) propose(
 		}
 		req, err := scanActionRequest(tx.QueryRow(ctx, selectActionRequest+" FOR UPDATE", s.action.Namespace, actor.AdminID, id))
 		if err == nil {
+			if !s.acceptsRequest(actor, req) || req.RemoteGrantID != proposal.RemoteGrantID {
+				return actionRequest{}, errActionUnknown
+			}
 			if _, err := authorize(ctx, tx); err != nil {
 				return actionRequest{}, err
 			}
@@ -135,7 +188,7 @@ func (s actionStore) propose(
 func (s actionStore) replay(
 	ctx context.Context, tx pgx.Tx, req actionRequest, input map[string]json.RawMessage,
 ) (actionRequest, error) {
-	if req.Key != s.action.Key {
+	if !s.requestKeyMatches(req) {
 		return actionRequest{}, errActionConflict
 	}
 	_, fingerprint, err := s.normalize(req.Version, input)
@@ -172,6 +225,9 @@ func (s actionStore) create(
 	if err != nil {
 		return actionRequest{}, err
 	}
+	if err := s.guardOtherPolicy(ctx, tx, actor, id, PolicyConfirmed); err != nil {
+		return actionRequest{}, err
+	}
 	if actionRecordMissing(inspectErr) {
 		return actionRequest{}, errActionNotFound
 	}
@@ -203,15 +259,21 @@ func (s actionStore) create(
 	if expires.After(now.Add(actionMaxLifetime)) {
 		expires = now.Add(actionMaxLifetime)
 	}
+	var remoteGrant, remoteSubject any
+	key := s.action.Key
+	if proposal.RemoteGrantID != uuid.Nil {
+		remoteGrant, remoteSubject = proposal.RemoteGrantID, actor.SubjectID
+		key = remoteConfirmedStorageKey(key)
+	}
 	return scanActionRequest(tx.QueryRow(ctx, `
 		INSERT INTO admin_confirmed_actions
 			(namespace, actor_admin_id, request_id, action_key, action_version, input_fingerprint,
 			 normalized_input, record_id, record_revision, review_fields, binding_id, created_at,
-			 expires_at, state)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'pending')
+			 expires_at, remote_grant_id, remote_actor_subject_id, state)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending')
 		RETURNING `+actionColumns,
-		s.action.Namespace, actor.AdminID, id, s.action.Key, s.action.Version, fingerprint[:],
-		input, snapshot.RecordID, snapshot.Revision, snapshot.Fields, proposal.BindingID, now, expires,
+		s.action.Namespace, actor.AdminID, id, key, s.action.Version, fingerprint[:],
+		input, snapshot.RecordID, snapshot.Revision, snapshot.Fields, proposal.BindingID, now, expires, remoteGrant, remoteSubject,
 	))
 }
 
@@ -238,9 +300,14 @@ func (s actionStore) status(ctx context.Context, actor host.Actor, requestID str
 			return actionRequest{}, errActionUnknown
 		}
 		if err != nil {
+			if errors.Is(err, errActionNotFound) {
+				if previous := s.guardOtherPolicy(ctx, tx, actor, id, PolicyConfirmed); previous != nil {
+					return actionRequest{}, previous
+				}
+			}
 			return actionRequest{}, err
 		}
-		if req.Key != s.action.Key {
+		if !s.requestKeyMatches(req) || !s.acceptsRequest(actor, req) {
 			return actionRequest{}, errActionNotFound
 		}
 		if req.State == actionPending {
@@ -277,11 +344,11 @@ func (s actionStore) decide(
 		if err != nil {
 			return actionRequest{}, err
 		}
-		if req.Key != s.action.Key {
+		if !s.requestKeyMatches(req) || !s.acceptsRequest(actor, req) {
 			return actionRequest{}, errActionNotFound
 		}
 		if req.State != actionPending {
-			return req, nil
+			return authorizeTerminalAction(ctx, tx, req, authorize)
 		}
 		var current ActionSnapshot
 		var inspectErr error
@@ -298,11 +365,25 @@ func (s actionStore) decide(
 		if err != nil {
 			return actionRequest{}, err
 		}
+		if !s.acceptsRequest(actor, req) {
+			return actionRequest{}, errActionNotFound
+		}
 		if req.State != actionPending {
-			return req, nil
+			return authorizeTerminalAction(ctx, tx, req, authorize)
 		}
 		return s.decidePending(ctx, tx, actor, req, confirm, current, inspectErr, actionDecisionAuthority{authorize, recheck})
 	})
+}
+
+func authorizeTerminalAction(
+	ctx context.Context, tx ActionTx, req actionRequest, authorize func(context.Context, ActionTx, actionRequest) error,
+) (actionRequest, error) {
+	if req.isRemote() {
+		if err := authorize(ctx, tx, req); err != nil {
+			return actionRequest{}, err
+		}
+	}
+	return req, nil
 }
 
 type actionDecisionAuthority struct {

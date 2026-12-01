@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { Link } from '@inertiajs/vue3'
-import FormCheckbox from '@/components/form/FormCheckbox.vue'
+import AgentAccessHeader from '@/components/agent/AgentAccessHeader.vue'
+import OperationPermissionList from '@/components/agent/OperationPermissionList.vue'
+import { operationPolicy } from '@/components/agent/operationPresentation'
 import FormInput from '@/components/form/FormInput.vue'
 import AppHead from '@/components/layout/AppHead.vue'
+import PermissionTemplates from '@/components/agent/PermissionTemplates.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import { adminFetch } from '@/http'
@@ -14,6 +16,11 @@ interface Resource {
   title?: string
   description?: string
   confirmed?: boolean
+  operationId?: string
+  group?: string
+  version?: string
+  scope?: string
+  policy?: 'read' | 'confirmed' | 'delegated'
   tools?: { name: string; description?: string; fields?: string[] }[]
 }
 
@@ -52,19 +59,7 @@ const busy = ref<'verify' | 'approve' | 'deny' | 'status'>()
 let request: AbortController | undefined
 onBeforeUnmount(() => request?.abort())
 
-const groups = computed(() =>
-  [
-    {
-      label: 'Read',
-      resources: verification.value?.resources.filter((resource) => !resource.confirmed) ?? [],
-    },
-    {
-      label: 'Actions with confirmation',
-      resources: verification.value?.resources.filter((resource) => resource.confirmed) ?? [],
-      hint: 'Each proposal requires your confirmation in this browser.',
-    },
-  ].filter((group) => group.resources.length),
-)
+const hasOperations = computed(() => Boolean(verification.value?.resources.length))
 const selectedResources = computed(
   () => verification.value?.resources.filter(({ path }) => selected.value.includes(path)) ?? [],
 )
@@ -125,13 +120,30 @@ async function verifyCode(value: string, signal: AbortSignal, consentID?: string
     !data.consent_id ||
     (consentID !== undefined && data.consent_id !== consentID) ||
     !Array.isArray(data.resources) ||
-    !data.resources.every((resource) => typeof resource?.path === 'string')
+    !data.resources.every(
+      (resource) =>
+        typeof resource?.path === 'string' &&
+        (resource.policy === undefined ||
+          ['read', 'confirmed', 'delegated'].includes(resource.policy)) &&
+        (resource.policy !== 'delegated' || (resource.operationId && resource.version)),
+    )
   ) {
     return verificationError(0)
   }
   selected.value =
     verification.value?.consent_id === data.consent_id
-      ? selected.value.filter((path) => data.resources.some((r) => r.path === path))
+      ? selected.value.filter((path) => {
+          const before = verification.value?.resources.find((r) => r.path === path)
+          const after = data.resources.find((r) => r.path === path)
+          return (
+            before &&
+            after &&
+            operationPolicy(before) === operationPolicy(after) &&
+            before.operationId === after.operationId &&
+            before.version === after.version &&
+            before.scope === after.scope
+          )
+        })
       : []
   verification.value = data
   return ''
@@ -241,9 +253,12 @@ async function decide(decision: 'approve' | 'deny') {
   notice.value = ''
   request = new AbortController()
   const { signal } = request
+  const delegated = selectedResources.value
+    .filter((r) => r.policy === 'delegated')
+    .map((r) => r.operationId)
   const body =
     decision === 'approve'
-      ? { consent_id: consentID, paths: selected.value }
+      ? { consent_id: consentID, paths: selected.value, ...(delegated.length ? { delegated } : {}) }
       : { consent_id: consentID }
   try {
     const response = await post(decision, body, signal).catch(() => undefined)
@@ -274,14 +289,12 @@ async function checkResult() {
 
 <template>
   <AppHead :title="t(title)" />
-  <div class="min-w-0 max-w-5xl space-y-5 [overflow-wrap:anywhere]">
-    <header class="space-y-2">
-      <Link href="/agent-connections" class="goadmin-link text-sm">
-        {{ t('Agent connections') }}
-      </Link>
-      <h1 class="text-2xl font-semibold text-text-primary">{{ t(title) }}</h1>
-      <p v-if="phase === 'code'" class="text-text-secondary">{{ t(shiftLimit) }}</p>
-    </header>
+  <div class="mx-auto min-w-0 max-w-5xl space-y-5 [overflow-wrap:anywhere]">
+    <AgentAccessHeader mode="shift" :title="title" :description="shiftLimit">
+      <p v-if="phase === 'code'" class="text-sm text-text-secondary">
+        {{ t('Run an operation in your MCP client to get the connection code.') }}
+      </p>
+    </AgentAccessHeader>
 
     <AppCard v-if="phase === 'code'" class="max-w-lg p-5 sm:p-6">
       <form
@@ -320,57 +333,45 @@ async function checkResult() {
         <h2 ref="heading" tabindex="-1" class="text-lg font-semibold">
           {{ t('Choose which access to allow') }}
         </h2>
-        <p v-if="!groups.length" role="alert" class="text-sm text-text-secondary">
+        <PermissionTemplates
+          v-if="verification"
+          :resources="verification.resources"
+          :selected="selected"
+          :disabled="!!busy"
+          @select="selected = $event"
+        />
+        <p v-if="!hasOperations" role="alert" class="text-sm text-text-secondary">
           {{ t('There is no available access for this request.') }}
         </p>
         <p v-else-if="notice" role="alert" class="text-sm text-text-secondary">{{ t(notice) }}</p>
-        <fieldset
-          v-for="group in groups"
-          :key="group.label"
+        <OperationPermissionList
+          v-if="verification"
+          :operations="verification.resources"
+          :selected="selected"
           :disabled="!!busy"
-          class="min-w-0 space-y-3"
-        >
-          <legend class="font-semibold">{{ t(group.label) }}</legend>
-          <p v-if="group.hint" class="text-sm text-text-secondary">{{ t(group.hint) }}</p>
-          <div
-            v-for="resource in group.resources"
-            :key="resource.path"
-            class="space-y-2 rounded-lg border border-border-primary p-3"
-          >
-            <FormCheckbox
-              :label="resource.title || resource.path"
-              :help-text="resource.description"
-              :model-value="selected.includes(resource.path)"
-              :disabled="!!busy"
-              @update:model-value="select(resource.path, $event)"
-            />
-            <details v-if="resource.tools?.length" class="text-sm">
-              <summary class="cursor-pointer text-text-secondary">
-                {{ t('Tools and data') }}
-              </summary>
-              <ul class="mt-2 space-y-2 text-text-secondary">
-                <li v-for="tool in resource.tools" :key="tool.name" class="break-words">
-                  <code class="break-all">{{ tool.name }}</code>
-                  <p v-if="tool.description">{{ t(tool.description) }}</p>
-                  <p v-if="tool.fields?.length">{{ tool.fields.join(', ') }}</p>
-                </li>
-              </ul>
-            </details>
-          </div>
-        </fieldset>
+          group-selection
+          @select="select"
+        />
       </AppCard>
 
       <aside class="min-w-0" :aria-label="t('Access summary')">
         <AppCard class="space-y-4 p-5">
           <h2 class="font-semibold">{{ t('Access summary') }}</h2>
+          <p v-if="hasOperations" class="text-sm text-text-secondary" role="status">
+            {{
+              selectedResources.length
+                ? t('Permissions selected: {count}', '', { count: selectedResources.length })
+                : t('No resources selected.')
+            }}
+          </p>
           <ul v-if="selectedResources.length" class="list-inside list-disc space-y-1 text-sm">
             <li v-for="resource in selectedResources" :key="resource.path">
               {{ t(resource.title || resource.path) }}
+              <span v-if="resource.policy === 'delegated'">
+                · {{ t('Changes without per-action confirmation') }}</span
+              >
             </li>
           </ul>
-          <p v-else-if="groups.length" class="text-sm text-text-secondary">
-            {{ t('No resources selected.') }}
-          </p>
           <dl class="space-y-3 text-sm">
             <div v-if="selectedResources.length && verification?.expected_access_expires_at">
               <dt class="text-text-secondary">{{ t('Estimated access expiry') }}</dt>
@@ -389,7 +390,7 @@ async function checkResult() {
               </dd>
             </div>
           </dl>
-          <p v-if="groups.length" class="text-sm text-text-secondary">
+          <p v-if="hasOperations" class="text-sm text-text-secondary">
             {{ t(shiftLimit) }}
           </p>
           <p v-if="verification?.remember_client === false" class="text-sm text-text-secondary">

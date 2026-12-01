@@ -48,6 +48,10 @@ func addResourceTools(server *sdk.Server, gateway *gateway, d description) {
 }
 
 type toolProblem struct {
+	// A delegated status tool was removed after an authoritative denial.
+	// Preserve the UUID for recovery after the operator grants access again.
+	accessLost      bool
+	connectTool     string
 	Error           string `json:"error"`
 	Message         string `json:"message"`
 	VerificationURL string `json:"verification_url,omitempty"` //nolint:tagliatelle // Existing MCP response.

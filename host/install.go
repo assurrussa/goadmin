@@ -87,6 +87,7 @@ type assemblyInput struct {
 	Repositories         Repositories
 	Uploads              Uploads
 	UploadStrategies     map[string]UploadStrategy
+	UploadAuthorization  UploadResourceAuthorizer
 	URLs                 URLConfigs
 	Options              []Option
 	ClientBundle         *ClientBundleValidation
@@ -231,9 +232,10 @@ func buildDependencies(input assemblyInput) (bootstrap.Dependencies, error) {
 			JobsFailedRepo:  jobsFailedRepo,
 		},
 		Uploads: bootstrap.UploadDependencies{
-			Service:    input.Uploads.Service,
-			TusStore:   input.Uploads.TusStore,
-			Strategies: input.UploadStrategies,
+			Service:         input.Uploads.Service,
+			TusStore:        input.Uploads.TusStore,
+			Strategies:      input.UploadStrategies,
+			AuthorizeObject: input.UploadAuthorization,
 		},
 		Outbox: moduleJobs,
 		URLs:   input.URLs,

@@ -169,6 +169,16 @@ func TestConstructorValidation(t *testing.T) {
 	}
 }
 
+func TestImageFieldIsReadOnly(t *testing.T) {
+	d := definition()
+	d.Fields[0] = Field{Key: "name", Label: "Image", Type: "image", Read: true}
+	_, err := New(d)
+	require.NoError(t, err)
+	d.Fields[0].Create = true
+	_, err = New(d)
+	require.ErrorContains(t, err, "image fields are read-only")
+}
+
 func TestListAndSelectedExportProjectionAndActor(t *testing.T) {
 	d := definition()
 	listCalls := 0

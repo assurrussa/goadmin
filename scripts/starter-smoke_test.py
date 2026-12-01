@@ -20,6 +20,14 @@ loader.loader.exec_module(confirmed)
 
 
 class IsolationTests(unittest.TestCase):
+    def test_mcp_profiles_require_full_browser_smoke(self):
+        smoke.check_profile(False, False, True)
+        smoke.check_profile(True, True, False)
+        for journal, delegated, flag in ((True, False, 'SMOKE_PRODUCT_EVENTS_MCP'),
+                                         (False, True, 'SMOKE_DELEGATED_MCP')):
+            with self.assertRaisesRegex(ValueError, flag):
+                smoke.check_profile(journal, delegated, True)
+
     def test_report_redacts_fill_secrets_and_escaped_forms_without_losing_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)

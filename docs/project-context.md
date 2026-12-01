@@ -198,6 +198,20 @@ proof without refreshing it. Browser renewal in that login preserves the origina
 consent deadline. Configuration and an independent host example are in
 [CRUD resources](crud.md#offer-read-access-to-an-mcp-client).
 
+New scoped capabilities can use `mcp.ReadOperation` for a single search or
+detail tool or `mcp.DelegatedModule` for an independently authorized mutation.
+The host declares the operation ID, version, object scope and required rights.
+This registration leaves existing resource paths and tool sets intact.
+PostgreSQL permission templates remember the selected operation and policy.
+Applying a template checks current authorization and fills the consent form.
+The operator explicitly approves the grant.
+
+Delegated commands check admission immediately before dispatch and run the
+domain write and audit through the transaction that stores the receipt. A
+successful revoke prevents new admissions and token refresh. Work already
+admitted can finish. Status recovery uses the original UUID. An absent or
+inaccessible receipt leaves the outcome unknown.
+
 ## Dashboard summaries
 
 The core dashboard renders authorized descriptors immediately and reads values
@@ -322,6 +336,13 @@ and reserves `avatar`, `rich-text`, `default`, `image-uploader`. The module
 snapshots the map and makes a fresh map for each assembly; the actual strategy
 instances are borrowed and must support concurrent calls. Bootstrap validates
 again before registering built-ins and the custom contexts.
+
+`host.UploadsConfig.AuthorizeObject` can add an authenticated, object-level
+decision before selecting a strategy for the canonical `/files` routes. The
+hook receives the actual object, the actor and the requested action. It runs
+alongside the existing route permissions. The starter uses it to require the
+draft image context for product objects and to reject deletion of an attached
+file. PostgreSQL enforces the same deletion invariant against concurrent writes.
 
 The full `uploadFiles` client already accepts an open string category; `audio`
 is forwarded without narrowing that contract. HTTP responses retain GoUploads'

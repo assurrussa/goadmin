@@ -114,6 +114,8 @@ func productEventActions() []crud.Option {
 	return []crud.Option{
 		{Value: "created", Label: "Создан"},
 		{Value: "updated", Label: "Обновлён"},
+		{Value: "image-attached", Label: "Изображение прикреплено"},
+		{Value: "image-detached", Label: "Изображение откреплено"},
 		{Value: "publish", Label: "Опубликован"},
 		{Value: "unpublish", Label: "Снят с публикации"},
 		{Value: "deleted", Label: "Удалён"},

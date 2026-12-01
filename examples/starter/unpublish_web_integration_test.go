@@ -203,7 +203,7 @@ func TestProductUnpublishNativeHTTP(t *testing.T) {
 			}
 		}
 		deps := host.Dependencies{Database: client, TxManager: host.NewTxManager(client), Logger: lg, SessionRedis: redis}
-		products, err := productsModule(db)
+		products, err := productsModule(db, false)
 		if err != nil {
 			t.Fatal(err)
 		}

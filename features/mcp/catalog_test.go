@@ -15,6 +15,8 @@ import (
 	"github.com/assurrussa/goadmin/hosttest"
 )
 
+const testReadingsOwner = "crud.readings"
+
 func TestCatalogRegistrationAndRuntimeBinding(t *testing.T) {
 	const origin = "https://admin.example.test"
 	_, err := NewCatalog(origin + "/other")
@@ -25,7 +27,7 @@ func TestCatalogRegistrationAndRuntimeBinding(t *testing.T) {
 	resource := testResource()
 	_, err = Adapter(cfg, resource)
 	require.Error(t, err)
-	cfg.CatalogOwnerModule = "crud.readings"
+	cfg.CatalogOwnerModule = testReadingsOwner
 	otherOrigin := cfg
 	otherOrigin.Origin = "https://other.example.test"
 	_, err = Adapter(otherOrigin, resource)
@@ -64,6 +66,38 @@ func TestCatalogRegistrationAndRuntimeBinding(t *testing.T) {
 	require.Error(t, err)
 	_, err = adapter.Build(host.WrapApp(second), nil)
 	require.Error(t, err)
+}
+
+func TestMCPAccessMenuTracksEnabledFeatures(t *testing.T) {
+	const setupLink = "/agent-connections#remote-mcp"
+	catalog, err := NewCatalog("https://admin.example.test")
+	require.NoError(t, err)
+
+	items := func(features ...host.Feature) []host.Item {
+		t.Helper()
+		navigation := host.NewRegistry(features...).Menu()
+		require.Len(t, navigation.Sections, 1)
+		require.Equal(t, "system", navigation.Sections[0].Key)
+		return navigation.Sections[0].Items
+	}
+
+	catalogMenu := host.Item{Name: catalogTitle, Href: catalogPath, Icon: "link"}
+	issuedMenu := host.Item{Name: "Issued MCP access", Href: catalogIssued, Icon: "sessions"}
+	shiftMenu := host.Item{Name: "Shift connection", Href: shiftConsentPath, Icon: "sessions"}
+	remoteMenu := host.Item{Name: "Remote MCP setup", Href: setupLink, Icon: "access"}
+	feature := catalogFeature{catalog: catalog}
+
+	require.Equal(t, []host.Item{catalogMenu, issuedMenu}, items(feature))
+	catalog.entries["/agent/remote-only"] = &catalogEntry{remoteOnly: true}
+	require.Equal(t, []host.Item{catalogMenu, issuedMenu, remoteMenu}, items(feature, remoteFeature{}))
+	catalog.entries["/agent/reading"] = &catalogEntry{}
+	require.Equal(t, []host.Item{catalogMenu, issuedMenu, shiftMenu}, items(feature))
+	require.Equal(t, []host.Item{catalogMenu, issuedMenu, shiftMenu, remoteMenu}, items(feature, remoteFeature{}))
+
+	module, err := catalog.Module()
+	require.NoError(t, err)
+	require.Contains(t, module.Descriptor().Routes, "GET "+shiftConsentPath)
+	require.Contains(t, module.Descriptor().Routes, "GET "+catalogIssued)
 }
 
 func TestCatalogListsActualGrantDeadlines(t *testing.T) {

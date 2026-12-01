@@ -164,6 +164,22 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
   const brandTitle = 'M'.repeat(80)
   await page.getByLabel('Название админки', { exact: true }).fill(brandTitle)
   const baselineAccent = (await appearanceGeometry(page)).accent
+  const publishedCanvasImage = await page.locator('[data-ui="admin-shell"]').evaluate(shell => getComputedStyle(shell).backgroundImage)
+  const schemeContrast = []
+  const brandingEditor = page.locator('[aria-labelledby="branding-title"]')
+  for (const scheme of ['Ocean', 'Graphite', 'Emerald', 'Violet', 'Mono']) {
+    await brandingEditor.getByRole('button', { name: scheme, exact: true }).click()
+    const { panels } = await appearanceGeometry(page)
+    assert.equal(panels.length, 2)
+    for (const panel of panels) {
+      assert.equal(panel.statuses.length, 2)
+      for (const item of [panel.link, panel.button, panel.field, panel.selectedRow, ...panel.statuses])
+        assert.ok(item.contrast >= 4.5, `${name}/${scheme}/${panel.dark}: text contrast ${item.contrast}`)
+      assert.ok(panel.focus.contrast >= 3, `${name}/${scheme}/${panel.dark}: focus contrast ${panel.focus.contrast}`)
+    }
+    schemeContrast.push({ scheme, panels })
+    await brandingEditor.getByRole('button', { name: 'Вернуть цвета до выбора схемы' }).click()
+  }
   await page.getByLabel('Тип акцента', { exact: true }).selectOption('solid')
   let customPreviews
   const customContrast = []
@@ -180,10 +196,10 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
     customPreviews = geometry.panels
     customContrast.push({ accent, panels: geometry.panels })
   }
-  await expect(page.locator('[aria-labelledby="branding-title"] input[type="color"]')).toHaveCount(1)
+  await expect(page.locator('[data-picker^="accent-"] input[type="color"]')).toHaveCount(1)
   await expect(page.getByLabel('Конечный цвет градиента', { exact: true })).toHaveCount(0)
   await page.getByLabel('Тип акцента', { exact: true }).selectOption('gradient')
-  await expect(page.locator('[aria-labelledby="branding-title"] input[type="color"]')).toHaveCount(2)
+  await expect(page.locator('[data-picker^="accent-"] input[type="color"]')).toHaveCount(2)
   await page.getByLabel('Конечный цвет градиента', { exact: true }).fill('#fefefe')
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   const gradientPreview = await appearanceGeometry(page)
@@ -194,12 +210,12 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
     assert.ok(panel.button.contrast >= 4.5, 'Every sampled point of the actual gradient must meet AA')
   }
   customPreviews = gradientPreview.panels
-  const modeEditor = page.getByRole('combobox', { name: /^Редактируемая тема/ })
+  const modeEditor = page.getByRole('tablist', { name: 'Редактируемая тема' })
   const linkEditor = page.locator('[data-part="link-color"]')
   const backgroundEditor = page.locator('[data-part="canvas-mode"]')
-  await modeEditor.selectOption('light')
+  await modeEditor.getByRole('tab', { name: 'Светлая' }).click()
   await linkEditor.fill('#294468')
-  await modeEditor.selectOption('dark')
+  await modeEditor.getByRole('tab', { name: 'Тёмная' }).click()
   await linkEditor.fill('#B8D3FA')
   await backgroundEditor.selectOption('gradient')
   await page.getByLabel('Начальный цвет фона', { exact: true }).fill('#161B24')
@@ -208,7 +224,7 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
   await expect(darkPreview.locator('a')).toHaveCSS('color', 'rgb(184, 211, 250)')
   await expect(page.locator('[data-part="branding-preview"] > :not(.dark) a')).toHaveCSS('color', 'rgb(41, 68, 104)')
   await expect(darkPreview).toHaveCSS('background-image', /linear-gradient/)
-  await expect(page.locator('[data-ui="admin-shell"]')).toHaveCSS('background-image', 'none')
+  await expect(page.locator('[data-ui="admin-shell"]')).toHaveCSS('background-image', publishedCanvasImage)
   const png = Buffer.from(await page.evaluate(() => {
     const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 32
     const c = canvas.getContext('2d'); c.fillStyle = '#7c3aed'; c.fillRect(0, 0, 64, 32)
@@ -353,7 +369,7 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
     settingsNavigation: { desktopGroups: true, mobileSelect: true, brandingPermission: true },
     themeButton: { threeModeCycle: true, liveSystemAndReload: true },
     branding: { published: true, publicPNG: true, etag: true, reset: true, resetCancelAndKeyboard: true, unfinishedGradientConflict: gradientConflict,
-      customContrast, appliedLightAndDark: true },
+      schemeContrast, customContrast, appliedLightAndDark: true },
     densityGeometry: { compactRowHeight, comfortableRowHeight },
     browserZoom200Percent: true, nativeCSRF: true, nativeRBAC: true, preview: true }
 }

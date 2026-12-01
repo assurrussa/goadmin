@@ -88,13 +88,18 @@ func initServer(ctx context.Context, deps Dependencies, cfg Config, app *adminap
 	var uploadsHandler *uploadhost.FiberUploadHandler
 	if cfg.Enabled("uploads") {
 		adminFileRepo = adminfiles.NewManagerScopedFileRepository(deps.Repos.FileRepo)
-		uploadsHandler = uploadhost.NewFiberUploadHandler(uploadhost.NewUploadHandler(
+		uploadsHandler = uploadhost.NewFiberUploadHandler(uploadhost.NewUploadHandlerWithPolicy(
 			deps.Uploads.Service,
 			adminFileRepo,
 			deps.Uploads.TusStore,
 			deps.System.Logger,
 			uploadContextBuild,
 			app.ComposeFileURL,
+			uploadhost.UploadHandlerPolicy{
+				AllowDefaultStrategy: true,
+				TrustRouteGuards:     true,
+				Authorize:            deps.Uploads.AuthorizeObject,
+			},
 		))
 
 		if err := registerUploadStrategies(uploadsHandler, deps.System.AdminRepo, deps.Uploads.Strategies); err != nil {

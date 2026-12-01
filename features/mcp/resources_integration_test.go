@@ -113,6 +113,7 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 		productsTitle = "Product entry"
 		ordersTitle   = "Order entry"
 		loginPath     = "/auth/login"
+		catalogPath   = "/agent-connections"
 	)
 	catalog, err := mcp.NewCatalog(resourcesOrigin)
 	require.NoError(t, err)
@@ -157,7 +158,7 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 				req.Header.Set("X-CSRF-Token", cookie.Value)
 			}
 		}
-		if path == "/auth/logout" {
+		if path == "/auth/logout" || path == catalogPath {
 			req.Header.Set("X-Inertia", "true")
 		}
 		if method != http.MethodGet {
@@ -189,12 +190,43 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 	require.Contains(t, []int{http.StatusFound, http.StatusSeeOther}, status, string(body))
 	status, _, body = browser(http.MethodGet, orders.Path+"/connect", "")
 	require.Equal(t, http.StatusForbidden, status, string(body))
-	const catalogPath = "/agent-connections"
 	status, _, body = browser(http.MethodGet, catalogPath, "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	require.Contains(t, string(body), "search_products")
 	require.NotContains(t, string(body), "search_orders")
 	require.NotContains(t, string(body), "propose_catalog_action")
+	require.NotContains(t, string(body), `"remoteURL"`)
+	var catalogPage struct {
+		Props struct {
+			Resources []mcp.OperationDescriptor `json:"resources"`
+		} `json:"props"`
+	}
+	require.NoError(t, json.Unmarshal(body, &catalogPage))
+	require.Len(t, catalogPage.Props.Resources, 1)
+	advertised := catalogPage.Props.Resources[0]
+	require.Equal(t, "read.agent.products", advertised.ID)
+	require.Equal(t, mcp.PolicyRead, advertised.Policy)
+	require.True(t, strings.HasPrefix(advertised.Version, "legacy-"))
+
+	const templatesPath = catalogPath + "/templates"
+	status, _, _ = browser(http.MethodGet, templatesPath+"?transport=remote", "")
+	require.Equal(t, http.StatusNotFound, status)
+	status, _, _ = browser(http.MethodPost, templatesPath+"?transport=remote", "{}")
+	require.Equal(t, http.StatusNotFound, status)
+	status, _, body = browser(http.MethodGet, templatesPath, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.JSONEq(t, `{"version":0,"templates":[]}`, string(body))
+	createTemplate := func(operation, version string, want int) {
+		t.Helper()
+		const request = `{"action":"create","name":"Daily","version":0,` +
+			`"operations":[{"id":%q,"policy":"read","version":%q}]}`
+		input := fmt.Sprintf(request, operation, version)
+		code, _, result := browser(http.MethodPost, templatesPath, input)
+		require.Equal(t, want, code, string(result))
+	}
+	createTemplate("read.agent.orders", advertised.Version, http.StatusUnprocessableEntity)
+	createTemplate(advertised.ID, "1", http.StatusConflict)
+	createTemplate(advertised.ID, advertised.Version, http.StatusOK)
 	export := func(path string, want int) []byte {
 		t.Helper()
 		code, _, data := browser(http.MethodPost, catalogPath+"/export", fmt.Sprintf(`{"paths":[%q]}`, path))
@@ -326,6 +358,10 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 	jar = original
 
 	require.NoError(t, roles.SetRolePermissions(t.Context(), products.Name+"-reader", nil))
+	status, _, body = browser(http.MethodGet, templatesPath, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), `"unavailable":1`)
+	require.NotContains(t, string(body), "read.agent.products")
 	status, _, body = browser(http.MethodGet, catalogPath, "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	require.NotContains(t, string(body), "search_products")

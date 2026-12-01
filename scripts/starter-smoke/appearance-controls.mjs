@@ -89,7 +89,7 @@ export async function assertSettingsNavigation(page, expect, { branding = true }
 export async function assertBrandingLayout(page, expect) {
   const section = page.locator('[aria-labelledby="branding-title"]')
   await expect(section.getByRole('heading', { name: /^(Название|Name)$/, exact: true })).toBeVisible()
-  await expect(section.getByRole('heading', { name: /^(Цвета|Colors)$/, exact: true })).toBeVisible()
+  await expect(section.getByRole('heading', { name: /^(Цветовая схема|Color scheme)$/, exact: true })).toBeVisible()
   await expect(section.getByRole('heading', { name: /^(Логотипы|Logos)$/, exact: true })).toBeVisible()
   const form = await section.locator('fieldset').boundingBox()
   const preview = await section.locator('[data-part="branding-preview"]').boundingBox()

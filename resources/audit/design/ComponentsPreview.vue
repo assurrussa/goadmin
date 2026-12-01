@@ -3,6 +3,10 @@
     <h1 class="text-2xl font-semibold text-text-primary">Компоненты и состояния</h1>
     <a href="/__design/products" class="goadmin-link">Список товаров</a>
     <Card class="p-6 space-y-4">
+      <h2 class="text-lg font-semibold">Редактор цвета</h2>
+      <ColorPicker v-model="sampleColor" label="Цвет метки" fallback="#245EAB" />
+    </Card>
+    <Card class="p-6 space-y-4">
       <h2 class="text-lg font-semibold">Вкладки</h2>
       <Tabs default-value="details">
         <TabsList aria-label="Разделы карточки">
@@ -223,6 +227,9 @@ import {
   DialogClose,
 } from '@/components/ui/dialog'
 
+import ColorPicker from '@/components/profile/ColorPicker.vue'
+
+const sampleColor = ref('#245EAB')
 const name = ref('Анна Волкова')
 const selection = ref<string | number | bigint | null>('overview')
 const selectOptions = [

@@ -37,6 +37,16 @@ const visibleCommands = computed(() =>
   props.resource.actions.filter((action) => props.record.actions?.includes(action.key)),
 )
 const error = computed(() => (page.props.errors as Record<string, string> | undefined)?.form)
+function imageSource(key: string) {
+  const value = recordFieldValue(props.record.data, key)
+  if (typeof value !== 'string' || !value.startsWith('/uploads/')) return undefined
+  const segments = value.slice('/uploads/'.length).split('/')
+  if (segments.some((part) => !/^[\w.-]+$/.test(part) || part === '.' || part === '..'))
+    return undefined
+  if (!/\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(segments.at(-1) ?? '')) return undefined
+  return value
+}
+
 async function run(key: string) {
   if (mutating.value || confirming.value) return
   const action = props.resource.actions.find((action) => action.key === key)
@@ -140,7 +150,19 @@ async function run(key: string) {
               }}</span>
             </dt>
             <dd class="mt-1 whitespace-pre-wrap break-words">
-              {{ displayFieldValue(field, recordFieldValue(record.data, field.key)) }}
+              <template v-if="field.type === 'image'">
+                <img
+                  v-if="imageSource(field.key)"
+                  :src="imageSource(field.key)"
+                  :alt="t(field.label)"
+                  :data-crud-image="field.key"
+                  class="max-h-60 max-w-full rounded-lg object-contain"
+                />
+                <span v-else>—</span>
+              </template>
+              <template v-else>{{
+                displayFieldValue(field, recordFieldValue(record.data, field.key))
+              }}</template>
             </dd></template
           >
         </div>

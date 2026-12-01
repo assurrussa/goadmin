@@ -1,11 +1,16 @@
 package mcp
 
 import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/assurrussa/goadmin/host"
@@ -17,6 +22,7 @@ const (
 	catalogTitle  = "Agent connections"
 	catalogExport = catalogPath + "/export"
 	catalogRevoke = catalogPath + "/revoke"
+	catalogIssued = catalogPath + "/access"
 )
 
 // Catalog assembles explicitly registered capabilities for a single host runtime.
@@ -29,9 +35,13 @@ type Catalog struct {
 	app     *host.App
 	built   bool
 	shift   *shiftStore
+	remote  *remoteHandler
 }
 
 type catalogEntry struct {
+	protected   bool
+	remoteOnly  bool
+	operation   OperationDescriptor
 	owner       string
 	title       string
 	description string
@@ -57,7 +67,7 @@ func NewCatalog(origin string) (*Catalog, error) {
 	return &Catalog{origin: u, entries: make(map[string]*catalogEntry)}, nil
 }
 
-func (c *Catalog) registerRead(cfg Config, owner string, r Resource) error {
+func (c *Catalog) registerRead(cfg Config, owner string, r Resource, operation *OperationDescriptor) error {
 	if c == nil {
 		return nil
 	}
@@ -67,6 +77,17 @@ func (c *Catalog) registerRead(cfg Config, owner string, r Resource) error {
 	}
 	if entry.title == "" {
 		entry.title = r.Name
+	}
+	if operation != nil {
+		entry.operation, entry.protected = *operation, true
+	} else {
+		version, err := legacyReadVersion(r)
+		if err != nil {
+			return err
+		}
+		entry.operation = OperationDescriptor{
+			ID: "read" + strings.ReplaceAll(r.Path, "/", "."), Group: r.Name, Version: version, Policy: PolicyRead,
+		}
 	}
 	if entry.description == "" {
 		entry.description = r.Description
@@ -88,7 +109,52 @@ func (c *Catalog) registerRead(cfg Config, owner string, r Resource) error {
 	return c.register(cfg.Origin, r.Path, entry)
 }
 
-func (c *Catalog) registerAction(cfg Config, owner string, a Action) error {
+// Legacy resources have no host-supplied operation version. Compare their
+// configured permissions and tool schemas when applying a saved template.
+func legacyReadVersion(resource Resource) (string, error) {
+	r := resource.snapshot()
+	if r.Search != nil {
+		r.Search.Description = ""
+		if r.Search.Query != nil {
+			normalizeReadParameter(r.Search.Query)
+		}
+		for i := range r.Search.Filters {
+			normalizeReadParameter(&r.Search.Filters[i].Parameter)
+		}
+		slices.SortFunc(r.Search.Filters, func(a, b Filter) int { return cmp.Compare(a.Name, b.Name) })
+		normalizeReadFields(r.Search.Fields)
+	}
+	if r.Detail != nil {
+		r.Detail.Description = ""
+		normalizeReadParameter(&r.Detail.ID)
+		normalizeReadFields(r.Detail.Fields)
+	}
+	shape, err := json.Marshal(struct {
+		Permission            string  `json:"permission"`
+		AllowExternalSessions bool    `json:"allowExternalSessions"`
+		Search                *Search `json:"search"`
+		Detail                *Detail `json:"detail"`
+	}{r.Permission.String(), r.AllowExternalSessions, r.Search, r.Detail})
+	if err != nil {
+		return "", fmt.Errorf("mcp: fingerprint legacy read operation: %w", err)
+	}
+	digest := sha256.Sum256(shape)
+	return "legacy-" + base64.RawURLEncoding.EncodeToString(digest[:]), nil
+}
+
+func normalizeReadParameter(p *Parameter) {
+	p.Description = ""
+	slices.Sort(p.Enum)
+}
+
+func normalizeReadFields(fields []Field) {
+	for i := range fields {
+		fields[i].Description = ""
+	}
+	slices.SortFunc(fields, func(a, b Field) int { return cmp.Compare(a.Key, b.Key) })
+}
+
+func (c *Catalog) registerAction(cfg Config, owner string, a Action, delegated *DelegatedOperation) error {
 	if cfg.CatalogOwnerModule != "" {
 		return errors.New("mcp: CatalogOwnerModule is only valid for a CRUD adapter")
 	}
@@ -103,10 +169,17 @@ func (c *Catalog) registerAction(cfg Config, owner string, a Action) error {
 	for _, permission := range a.Permissions {
 		permissions = append(permissions, permission.String())
 	}
+	operation := OperationDescriptor{ID: a.Namespace + "." + a.Key, Group: a.Namespace, Version: a.Version, Policy: PolicyConfirmed}
+	help := a.ConfirmLabel
+	if delegated != nil {
+		operation.Policy, operation.Group, operation.Scope = PolicyDelegated, delegated.Group, delegated.Scope
+		help = a.Description
+	}
 	return c.register(cfg.Origin, a.Path, &catalogEntry{
-		owner: owner, title: a.Title, description: a.Description, confirmed: true,
+		operation: operation, protected: delegated != nil, remoteOnly: delegated != nil && delegated.RemoteOnly, owner: owner,
+		title: a.Title, description: a.Description, confirmed: delegated == nil,
 		permissions: permissions, proxy: cfg.TrustedProxy,
-		tools: []catalogTool{{Name: a.ProposeTool, Description: a.ConfirmLabel}, {Name: a.StatusTool, Fields: fields}},
+		tools: []catalogTool{{Name: a.ProposeTool, Description: help}, {Name: a.StatusTool, Fields: fields}},
 	})
 }
 
@@ -127,6 +200,9 @@ func (c *Catalog) register(origin, path string, entry *catalogEntry) error {
 			if slices.ContainsFunc(existing.tools, func(t catalogTool) bool { return t.Name == tool.Name }) {
 				return fmt.Errorf("mcp: duplicate catalog tool %q", tool.Name)
 			}
+		}
+		if entry.operation.ID != "" && existing.operation.ID == entry.operation.ID {
+			return fmt.Errorf("mcp: duplicate catalog operation %q", entry.operation.ID)
 		}
 	}
 	c.entries[path] = entry
@@ -150,6 +226,37 @@ func (c *Catalog) bind(app *host.App, path, owner string, h catalogAccess) error
 	return nil
 }
 
+// The Remote feature depends on the catalog, so it binds after the catalog's
+// own extension is built but before either route can serve requests.
+func (c *Catalog) bindRemote(app *host.App, remote *remoteHandler) error {
+	if c == nil || app == nil || remote == nil {
+		return errors.New("mcp: remote connections require a catalog runtime")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.built || c.app == nil || c.app.Unwrap() != app.Unwrap() || c.remote != nil {
+		return errors.New("mcp: unexpected or duplicate remote catalog binding")
+	}
+	c.remote = remote
+	return nil
+}
+
+func (c *Catalog) isProtected(path string) bool {
+	return c != nil && c.entries[path] != nil && c.entries[path].protected
+}
+
+// A paths-only consent from an older browser cannot grant delegated writes.
+func (c *Catalog) acceptsDelegatedConsent(paths, selected []string) bool {
+	var required []string
+	for _, path := range paths {
+		if entry := c.entries[path]; entry != nil && entry.operation.Policy == PolicyDelegated {
+			required = append(required, entry.operation.ID)
+		}
+	}
+	slices.Sort(required)
+	return slices.Equal(required, slices.Sorted(slices.Values(selected)))
+}
+
 // Module freezes registrations and mounts the operator's connection catalog.
 // The host builds every declared owner before mounting the catalog.
 func (c *Catalog) Module() (host.Module, error) {
@@ -161,13 +268,21 @@ func (c *Catalog) Module() (host.Module, error) {
 	if c.origin == nil || c.frozen || c.app != nil {
 		return host.Module{}, errors.New("mcp: catalog must be initialized and frozen once")
 	}
+	if _, ok := c.shiftProxy(); !ok {
+		for _, entry := range c.entries {
+			if entry.protected && !entry.remoteOnly {
+				return host.Module{}, errors.New("mcp: protected operations require a common trusted proxy policy for shift consent")
+			}
+		}
+	}
 	c.frozen = true
 	owners := make([]string, 0, len(c.entries))
 	for _, e := range c.entries {
 		owners = append(owners, e.owner)
 	}
 	slices.Sort(owners)
-	routes := []string{"GET " + catalogPath, "POST " + catalogExport, "POST " + catalogRevoke}
+	routes := []string{"GET " + catalogPath, "GET " + catalogIssued, "POST " + catalogExport, "POST " + catalogRevoke}
+	routes = append(routes, "GET "+catalogTemplates, "POST "+catalogTemplates)
 	if _, ok := c.shiftProxy(); ok {
 		routes = append(routes, shiftRoutes()...)
 	}
@@ -182,6 +297,9 @@ func (c *Catalog) shiftProxy() (netip.Addr, bool) {
 	var proxy netip.Addr
 	first := true
 	for _, entry := range c.entries {
+		if entry.remoteOnly {
+			continue
+		}
 		if first {
 			proxy, first = entry.proxy, false
 		} else if proxy != entry.proxy {
@@ -200,9 +318,16 @@ func (c *Catalog) describe(d description) description {
 
 type catalogFeature struct{ catalog *Catalog }
 
-func (catalogFeature) Descriptor() host.FeatureDescriptor {
+func (f catalogFeature) Descriptor() host.FeatureDescriptor {
+	items := []host.Item{
+		{Name: catalogTitle, Href: catalogPath, Icon: "link"},
+		{Name: "Issued MCP access", Href: catalogIssued, Icon: "sessions"},
+	}
+	if _, ok := f.catalog.shiftProxy(); ok {
+		items = append(items, host.Item{Name: "Shift connection", Href: shiftConsentPath, Icon: "sessions"})
+	}
 	return host.FeatureDescriptor{Key: catalogKey, Menu: host.Menu{Sections: []host.Section{{
-		Key: "system", Items: []host.Item{{Name: catalogTitle, Href: catalogPath, Icon: "link"}},
+		Key: "system", Items: items,
 	}}}}
 }
 

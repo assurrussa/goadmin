@@ -1,5 +1,97 @@
 # Implementation Notes
 
+## v0.35.0 implementation
+
+The release starts from master `308b709`. The remote listed `v0.33.0` as the
+latest published release on November 30, 2026. The disposable starter smoke
+passed for Sidebar and Topbar at the clean baseline. The release gate checks
+forward upgrades from `v0.33.0` and any distinct deployed source revision, plus
+the existing branding rollback smoke.
+The local two-binary rehearsal preserved an active session, saved branding
+HEX, a draft and its audit entry when the candidate started on a database
+created by `v0.33.0`. The candidate installed the attachment and receipt schema.
+
+The starter draft pilot separates optional draft detail and edit permissions
+from the old Products read grant. The edit accepts only name and description,
+requires the current revision, and scopes the SQL mutation to the owner and
+draft status. The effect and product event use the same transaction as the
+request receipt. A confirmed revocation closes new admission and refresh.
+An admitted command may finish. Status recovery uses the original UUID.
+Confirmed and delegated operations reserve the same namespace and command
+UUID. A policy change preserves that reservation. Status under another policy
+reports an unknown outcome and the UUID cannot execute again.
+
+The explicitly confirmed development reset removes the delegated receipt table
+with the other admin projections. PostgreSQL tests reapply migrations after
+reset and verify that GoUploads records, audit entries and host-owned data survive.
+
+Remote acceptance targets ChatGPT Web and Codex CLI. The planned Remote MCP
+grant defaults to eight hours and survives ordinary logout and restart. The
+planned browser review can resume from a new login of the original
+administrator. The starter's stdio pilot permits a separately granted
+attachment of a finalized image to an owned draft. Local file delivery checks
+the current owner and finalization before serving bytes.
+The owner selected Ocean 2.0 after comparing real starter captures of both
+designs. It is the default for Sidebar and Topbar.
+
+The isolation probes verified resource and issuer discovery, authorization
+code with PKCE S256, and tool calls with Codex CLI `0.171.0-alpha.13.2` and
+ChatGPT Web. The CLI used a pre-registered public client, refreshed after expiry,
+and lost refresh and MCP access after revocation. ChatGPT Web used dynamic
+registration and stateless Streamable HTTP for MCP `2026-07-28`. The hosted probe
+downloaded 115 PNG bytes from the native ChatGPT attachment and verified their
+SHA-256. See the [client runs and file receipt](design-mcp-acceptance.md#remote-mcp-client-compatibility).
+
+The follow-up review closed three access and consistency gaps. A fresh
+`tools/list` checks the cached bearer before returning private schemas.
+The starter's object authorization requires the dedicated image context before
+GoUploads selects a strategy, including on resume and completion. Attached
+images are protected against ordinary deletion and concurrent soft or hard
+deletion. The browser suite exercises the operator's create and publish
+actions around the delegated edit, TUS transfer and attachment.
+
+The expanded design capture compares three presentations on ten screens,
+including permission selection, verified consent and a real pending review.
+Both starter shells were captured at five viewport and theme combinations.
+The published GoUploads v0.13.0 S3 multipart TUS test passed on LocalStack
+and SeaweedFS 4.07. On an isolated SeaweedFS private bucket, unsigned GET and
+HEAD returned 403 for staged and finalized keys, and unsigned listing also
+returned 403. Signed reads matched the test PNG checksum. The GoUploads
+presigned source test passed against the same backend. The portable-media
+test still needs an S3 backend that accepts its scoped public-media bucket
+policy. SeaweedFS rejected that policy during setup.
+
+The follow-up review preserves the original UUID and browser recovery step
+when protected tools disappear, retires a delegated grant on a terminal
+denial at transaction admission, and invalidates saved legacy permissions
+when a read declaration expands. The starter records dedicated upload
+provenance per file, shows its protected preview on the product card and
+preserves v1 attachment receipts under the stricter v2 admission policy.
+
+On December 1, 2026, the Dokploy starter returned HTTP 204 from `/healthz` and
+served embedded JS and CSS matching both `6b0d925` and `7ec8896`. A signed-in
+operator loaded the branding preview on that deployment. The deployment returned
+no protected-resource metadata JSON and its source configuration selects local
+file delivery. The agreed S3 check for this candidate uses the isolated
+private-bucket results above. See the
+[deployment record](design-mcp-acceptance.md#deployment-and-publication).
+
+The hosted client observations informed the [Remote MCP decision](remote-mcp-architecture.md).
+The combined source candidate uses an opt-in Fosite issuer backed by
+PostgreSQL, binds confirmed reviews to the original grant and administrator,
+and implements the starter's private browser TUS transfer. The combined
+candidate, exact Dokploy deployment and published module each have their own
+[release gate](design-mcp-acceptance.md#deployment-and-publication).
+
+Geometry research found two useful ownership boundaries. Density remains an
+administrator preference and already controls table and form spacing. Content
+width, navigation width and card radius are installation presentation decisions
+and already have documented CSS overrides. The v0.35.0 editor keeps those
+settings with their current owners. If hosts later need a visual geometry
+control, card radius and maximum content width are the smallest candidates.
+Keep sidebar width coupled to shell offsets and keep the existing minimum
+mobile interaction targets. See [Shell variables](theme-customization.md#shell-variables).
+
 ## MCP shift access
 
 One catalog consent can authorize a subset of the resources configured in the

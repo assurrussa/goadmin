@@ -77,8 +77,11 @@ def read_manifest(run_id):
     return data
 
 
-def case_modules(layout, enable_mcp):
-    return MODULES + (',product-events-mcp' if enable_mcp and layout == 'default' else '')
+def case_modules(layout, enable_mcp, enable_delegated=False):
+    modules = MODULES + (',product-events-mcp' if enable_mcp and layout == 'default' else '')
+    if enable_delegated:
+        modules += ',mcp-connections,products-mcp,product-draft-mcp,product-image-mcp,product-unpublish-mcp'
+    return modules
 
 
 def spec(project, port, manifest, modules=MODULES):
@@ -247,11 +250,21 @@ def down(data):
         raise RuntimeError('cleanup failed; inspect *.down.log and rerun starter-smoke-down')
 
 
+def check_profile(enable_mcp, enable_delegated, records_only):
+    if not records_only:
+        return
+    for enabled, flag in ((enable_mcp, 'SMOKE_PRODUCT_EVENTS_MCP'),
+                          (enable_delegated, 'SMOKE_DELEGATED_MCP')):
+        if enabled:
+            raise ValueError(f'{flag} requires the full starter smoke profile')
+
+
 def run():
     os.umask(0o077)
     enable_mcp = os.environ.get('SMOKE_PRODUCT_EVENTS_MCP') == '1'
-    if enable_mcp and os.environ.get('SMOKE_RECORDS_ONLY') == '1':
-        raise ValueError('SMOKE_PRODUCT_EVENTS_MCP requires the full starter smoke profile')
+    enable_delegated = os.environ.get('SMOKE_DELEGATED_MCP') == '1'
+    records_only = os.environ.get('SMOKE_RECORDS_ONLY') == '1'
+    check_profile(enable_mcp, enable_delegated, records_only)
     run_id = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dt%H%M%Sz-') + secrets.token_hex(4)
     folder = manifest_path(run_id).parent
     folder.mkdir(parents=True, mode=0o700)
@@ -275,7 +288,7 @@ def run():
         env_path = folder / f'{name}.env'
         protected_write(env_path, ''.join(f'{key}={value}\n' for key, value in env.items()))
         compose_path = folder / f'{name}.compose.json'
-        modules = case_modules(name, enable_mcp)
+        modules = case_modules(name, enable_mcp, enable_delegated)
         protected_write(compose_path, json.dumps(spec(project, port,
             'examples/theme-topbar/extension.json' if name == 'topbar' else '', modules), indent=2))
         data['cases'][name] = {'project': project, 'env': str(env_path), 'compose': str(compose_path), 'url': url,
@@ -290,6 +303,9 @@ def run():
         if enable_mcp:
             command(['go', 'build', '-o', str(folder / 'product-events-mcp'), './cmd/product-events-mcp'],
                     cwd=REPO / 'examples/starter', output=folder / 'mcp-build.log')
+        if enable_delegated:
+            command(['go', 'build', '-o', str(folder / 'goadmin-mcp'), './cmd/goadmin-mcp'],
+                    output=folder / 'delegated-mcp-build.log')
         for name, case in data['cases'].items():
             print(f'Building and starting {name}: {case["url"]}', flush=True)
             compose(case, 'up', '--build', '-d', output=folder / f'{name}.build.log')
@@ -299,7 +315,7 @@ def run():
                 output=folder / 'browser-install.log')
         command(['npm', 'exec', '--', 'playwright', 'install', 'chromium'], cwd=harness,
                 output=folder / 'chromium-install.log')
-        command(['node', 'run.mjs', str(folder), *(['--records-only'] if os.environ.get('SMOKE_RECORDS_ONLY') == '1' else [])],
+        command(['node', 'run.mjs', str(folder), *(['--records-only'] if records_only else [])],
                 cwd=harness, output=folder / 'browser.log')
         data['result'] = 'passed'
     except BaseException as error:

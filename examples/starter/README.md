@@ -5,21 +5,21 @@ This is an independent host module using only supported goadmin imports.
 ## Start with the published library
 
 This mode needs Git, Docker Engine with Docker Compose, and OpenSSL to generate
-local secrets. After **GoAdmin v0.34.0** is published, use the starter from that
+local secrets. After **GoAdmin v0.35.0** is published, use the starter from that
 tag with the published library and embedded UI. Until then, use the
 [current source](#run-the-current-source).
 
 ```sh
-git clone --branch v0.34.0 --depth 1 https://github.com/assurrussa/goadmin.git
+git clone --branch v0.35.0 --depth 1 https://github.com/assurrussa/goadmin.git
 cd goadmin/examples/starter
 cp .env.example .env
 # Fill the required values below before starting.
-GOADMIN_VERSION=v0.34.0 docker compose up --build
+GOADMIN_VERSION=v0.35.0 docker compose up --build
 ```
 
 Keep the Git tag and `GOADMIN_VERSION` in your private `.env` in sync when
 upgrading. Read the release notes and run
-`make externalconsumer-published VERSION=v0.34.0` from the repository root
+`make externalconsumer-published VERSION=v0.35.0` from the repository root
 with its Go toolchain. Then verify the selected starter modules in a browser.
 
 For either mode, copy `.env.example` to `.env` in the checkout you will run.
@@ -45,13 +45,16 @@ administrator exists. Enter the setup token from `.env` in that form.
 `ADMIN_MODULES` accepts a comma-separated selection from `users`, `access`,
 `jobs`, `uploads`, `queues`, `notifications`, `realtime`, `authmail`, `products`,
 `product-events`, [`requests`](#review-a-request), `products-mcp`, `requests-mcp`,
-`product-events-mcp`, `product-unpublish-mcp` and `mcp-connections`. Empty means
+`product-events-mcp`, `product-unpublish-mcp`, `product-draft-mcp`,
+`product-image-mcp`, `product-image-remote-mcp`, `mcp-connections`, and `remote-mcp`. Empty means
 core only. Select `products`
 for [your first CRUD resource](../../docs/first-crud.md). Select `product-events`
 for the [product event journal](#product-event-journal). [Confirmed product
 withdrawal](#confirmed-product-withdrawal) requires both `products` and
 `product-unpublish-mcp`.
 Uploads, queues and notifications require jobs.
+Draft and image editing are explicit opt-in operations in the agent connection
+catalog. See [draft product editing](#draft-product-editing).
 For notifications or authmail, set `NOTIFYHUB_URL` and `NOTIFYHUB_PROJECT_KEY`
 for an existing NotifyHub gateway. Both modules reuse one client and project key;
 no second SMTP connection is needed. Use the gateway origin or deployment prefix,
@@ -276,8 +279,8 @@ Set `ADMIN_MODULES=requests` in `examples/starter/.env`, then run the command fo
 your checkout from `examples/starter`.
 
 - Current source: `bash ../../scripts/starter-local.sh up --build`.
-- After v0.34.0 is published: check out the v0.34.0 tag and run
-  `GOADMIN_VERSION=v0.34.0 docker compose up --build`.
+- After v0.35.0 is published: check out the v0.35.0 tag and run
+  `GOADMIN_VERSION=v0.35.0 docker compose up --build`.
 
 The normal starter migration installs a shared PostgreSQL queue and six demo
 requests. The explicit `migrate` command also applies it with `requests` selected.
@@ -420,9 +423,119 @@ To run browser and real stdio acceptance together, use
 default instance enables the pilot and the topbar instance checks the disabled
 configuration.
 
+## Draft product editing
+
+Select `products,mcp-connections,product-draft-mcp` in current source mode or in the v0.35.0 starter after publication, then apply
+the starter migrations. Add `/agent/draft-products` and
+`/agent/products-edit-draft` as separate resource paths in the standard
+`goadmin-mcp` configuration. In the browser, select draft reading and
+explicitly approve editing. Permission templates can prefill that selection.
+
+Create a draft product in the admin UI. The client reads its text and revision
+with `get_draft_product` and sends `edit_draft_product` with the product ID,
+revision, a new request UUID and at least one of `name` and `description`.
+An empty string clears the description. Other product properties and
+publication are separate operations. For an uncertain response use
+`get_draft_product_edit` with the original UUID. If the operation is replayed,
+use the original UUID and the same input.
+
+Select `jobs,uploads,product-image-mcp` in addition to the draft modules to
+enable the separate image attachment permission. The attachment tool accepts
+an image ID from the `starter_product` GoUploads context for the target
+product ID. It checks that the operator owns the draft and the finalized
+PNG or JPEG image, limits it to 5 MiB, and asks for the current draft revision.
+The product detail page shows the attachment through the owner-authorized
+uploads route. Check the preview before publishing. Previously linked files
+remain visible. Unlinked uploads from before the provenance migration require
+retrying completion of the original dedicated TUS session while it is still
+active, or uploading again after it expires.
+
+Run `SMOKE_DELEGATED_MCP=1 make starter-smoke KEEP=1` for browser acceptance
+in both shells. To rerun the draft scenario on a retained starter, execute
+`node scripts/starter-smoke/draft-product-mcp.mjs <run-directory> default`
+from the repository root or pass `topbar` for that shell.
+
+## Remote MCP source candidate
+
+Select `mcp-connections,remote-mcp` alongside the resource modules you want to
+offer, for example `products,product-draft-mcp`. Set `ADMIN_URL` to the public
+HTTPS origin, apply the PostgreSQL migrations and use one web process. Connect
+the client to `<ADMIN_URL>/mcp`. GoAdmin serves its issuer under `/mcp/oauth`
+and publishes the protected-resource and issuer metadata at the standard
+well-known URLs. A compatible client supports Streamable HTTP, public-client
+OAuth with PKCE S256, and sends the exact MCP resource URL on authorization
+and token requests.
+
+Set `MCP_REMOTE_HMAC_KEY` to a dedicated random 32-byte key encoded as 64 hex
+characters. Supply it through the host's secret environment and keep it stable
+across restarts. Select at least one registration method:
+
+- Set `MCP_REMOTE_CHATGPT_DCR=1` to accept public ChatGPT dynamic client
+  registration with its supported HTTPS callbacks. Repeating a registration
+  for the same callback returns the existing client. Unclaimed registrations
+  are eligible for cleanup after 24 hours.
+- Set `MCP_REMOTE_CLIENT_ID` and `MCP_REMOTE_CLIENT_CALLBACK` to the exact
+  pre-registered public client and callback your client uses. A loopback HTTP
+  callback requires its explicit address, port and path.
+  The starter has one manual registration slot. A host embedding GoAdmin can
+  configure multiple manual registrations through `mcp.RemoteConfig.Clients`.
+
+For Codex CLI `0.171.0-alpha.13.2`, set a fixed top-level
+`mcp_oauth_callback_port`. In `[mcp_servers.<name>.oauth]`, set `callback_url`
+to the loopback base path, for example `http://127.0.0.1:35486/callback`.
+The CLI adds a suffix derived from the canonical MCP URL. Set the starter's
+`MCP_REMOTE_CLIENT_CALLBACK` to the resulting `redirect_uri`, including the
+suffix. Keep the authorization request's state and PKCE parameters private. [Codex callback configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration-and-callbacks)
+
+Open **Remote MCP setup** from the admin menu to find the server address.
+Start OAuth in the client, then sign in to GoAdmin and choose the operations
+to allow. The access token lasts five minutes. If the client requests
+`offline_access` and you allow it, the client can rotate the token until the
+grant expires or is revoked. The grant lasts up to eight hours from consent.
+For a native shift, request a code in the client and open
+**Shift connection** from the same menu.
+
+**Issued MCP access** lists the owner's active native and Remote connections
+with their permitted operations and expiry. Revoke a connection from its row.
+Templates are personal and scoped to native or Remote access. Applying a
+template fills in the selection. The client still needs explicit consent.
+Existing templates with no recorded transport remain in the native catalog.
+
+A confirmed proposal carries a browser review URL. The original
+administrator can open it in a fresh native login while the original OAuth
+grant and current permissions still allow the action. Repeat the same request
+UUID to recover the proposal or its result. Stdio keeps its native session
+binding. The [release record](../../docs/design-mcp-acceptance.md#deployment-and-publication)
+tracks hosted client and published-consumer acceptance.
+
+### Transfer a Remote MCP draft image through the starter
+
+Set `ADMIN_MODULES=jobs,uploads,products,mcp-connections,product-draft-mcp,product-image-mcp,remote-mcp,product-image-remote-mcp`
+and apply the starter migrations. The operator approves **Prepare a draft image
+transfer** and **Attach a draft image** separately in Remote MCP consent.
+
+1. The client calls `prepare_draft_product_image_upload` with a new request UUID,
+   the draft ID and revision, the original file's MIME type, exact byte count as
+   a decimal string, and SHA-256 as lowercase hexadecimal. A PNG or JPEG can
+   be up to 5 MiB and 4,194,304 pixels. After an uncertain response, reuse the same inputs and UUID,
+   or query `get_draft_product_image_upload_receipt` with that UUID.
+2. Open the returned `handoff_path` on the starter origin, sign in as the grant
+   owner, and choose the original image. The page resumes an interrupted upload
+   while the intent is valid for up to 15 minutes. The server checks the signed
+   browser proof, the original Remote grant, the current draft revision, and
+   the file's SHA-256 before accepting it for GoUploads processing.
+3. When the page reports **Image ready**, give its file ID to the client. The
+   client invokes `attach_draft_product_image` with a separate request UUID,
+   the current draft revision, and that file ID. Preview and publish the draft
+   in the signed-in admin UI.
+
+The handoff uses the starter's private local storage and a browser file picker.
+The [synthetic probe](../../docs/design-mcp-acceptance.md#remote-mcp-client-compatibility)
+records the separate ChatGPT native attachment test.
+
 ## Confirmed product withdrawal
 
-Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. After v0.34.0 is published, install the matching client using `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.34.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
+Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. After v0.35.0 is published, install the matching client using `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.35.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
 
 1. Before the first call, generate and save a lowercase UUID for this proposal. Call `propose_unpublish` with `request_id`, a decimal `product_id` string and a required `reason` of up to 500 Unicode characters. The first call returns a verification URL and a code.
 2. In your native admin login, enter the code and select **Подключить**. You need the `products:unpublish` permission. The connection lasts up to 15 minutes. Repeat the same call to get the proposal's review URL.
@@ -445,8 +558,8 @@ and removes them on exit.
 ```sh
 python3 scripts/starter-smoke/confirmed-https.py --candidate
 python3 scripts/starter-smoke/confirmed-https.py --candidate --sessions redis
-# Run after v0.34.0 is published.
-python3 scripts/starter-smoke/confirmed-https.py --published v0.34.0
+# Run after v0.35.0 is published.
+python3 scripts/starter-smoke/confirmed-https.py --published v0.35.0 --draft-mcp
 ```
 
 Published mode downloads dependencies from the public Go proxy into a fresh

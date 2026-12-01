@@ -25,7 +25,7 @@ def run(*cmd, cwd=None, env=None, capture=False):
 
 def release_tag(value):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", value):
-        raise argparse.ArgumentTypeError("expected an exact release tag such as v0.34.0")
+        raise argparse.ArgumentTypeError("expected an exact release tag such as v0.35.0")
     return value
 
 
@@ -97,6 +97,8 @@ def exercise(work, root, args):
                  ADMIN_MODULES="access,users,products,requests,product-events,products-mcp,requests-mcp,product-events-mcp,product-unpublish-mcp,mcp-connections", STARTER_MIGRATE="1",
                  APP_ADMIN_CANONICAL_SESSION_BACKEND=args.sessions, REDIS_DSN="redis://redis:6379/0",
                  MCP_PAIRING_TRUSTED_PROXY_IP="${QA_EDGE_IP:-}", UPLOAD_ROOT="/tmp/uploads")
+    if args.draft_mcp:
+        admin["ADMIN_MODULES"] += ",jobs,uploads,product-draft-mcp,product-image-mcp"
     for key in ("GOAUTH_SIGNING_KEY", "GOAUTH_TOKEN_KEY", "GOAUTH_ENVELOPE_KEY"):
         admin[key] = base64.b64encode(secrets.token_bytes(32)).decode()
     # The operator browser fills this mounted file with its actual catalog download.
@@ -104,10 +106,13 @@ def exercise(work, root, args):
     def mount(name):
         return f"{work / name}:/qa/{name}:ro"
     image = "postgres:17-alpine"
+    edge_args = ["/qa/edge", "-listen", f":{port}"]
+    if args.draft_mcp:
+        edge_args.append("-drop-draft-reply")
     services = {
         "postgres": {"image": image, "environment": database, "healthcheck": {
             "test": ["CMD", "pg_isready", "-U", "fixture", "-d", "fixture"], "interval": "2s", "retries": 30}},
-        "edge": {"image": image, "entrypoint": ["/qa/edge", "-listen", f":{port}"],
+        "edge": {"image": image, "entrypoint": edge_args,
                  "ports": [f"127.0.0.1:{port}:{port}"],
                  "volumes": [mount(n) for n in ("edge", "leaf.pem", "leaf.key", "ca.pem", "goadmin-mcp", "goadmin-mcp.json")]},
         "admin": {"image": image, "entrypoint": ["/qa/admin"], "volumes": [mount("admin")], "environment": admin,
@@ -128,6 +133,8 @@ def exercise(work, root, args):
                    MULTI_RESOURCE_QA_CONFIG=str(work / "goadmin-mcp.json"))
         if args.candidate:
             env["QA_REQUIRE_COMPACT_CATALOG"] = "1"
+        if args.draft_mcp:
+            env["QA_DRAFT_MCP"] = "1"
         if args.artifacts:
             args.artifacts.mkdir(parents=True, exist_ok=True)
             env["MCP_QA_SCREENSHOTS"] = str(args.artifacts.resolve())
@@ -159,6 +166,7 @@ if __name__ == "__main__":
     source.add_argument("--candidate", action="store_true")
     source.add_argument("--published", metavar="TAG", type=release_tag)
     parser.add_argument("--sessions", choices=("pgsql", "redis"), default="pgsql")
+    parser.add_argument("--draft-mcp", action="store_true", help="also exercise the delegated Products pilot over standard stdio")
     parser.add_argument("--artifacts", type=Path, help="save screenshots of the synthetic operator workflow")
     with tempfile.TemporaryDirectory(prefix="confirmed-https-") as workspace:
         exercise(Path(workspace), Path(__file__).resolve().parents[2], parser.parse_args())

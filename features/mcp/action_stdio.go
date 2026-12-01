@@ -12,20 +12,35 @@ import (
 )
 
 func addActionTools(server *sdk.Server, g *gateway, d description) {
+	call := func(ctx context.Context, route string, in map[string]json.RawMessage) (any, *toolProblem) {
+		return g.actionCall(ctx, route, in, d.Action)
+	}
+	registerActionTools(server, d, g.shift, call)
+}
+
+func registerActionTools(
+	server *sdk.Server, d description, shift *shiftClient,
+	call func(context.Context, string, map[string]json.RawMessage) (any, *toolProblem),
+) {
 	a := d.Action
 	id := Parameter{
 		Name: fieldRequestID, Kind: Text, Required: true,
-		Description: "Canonical UUID. Generate it once and reuse it for retries of the same proposal.",
+		Description: "Canonical UUID. Save it before the first call and reuse it for the same operation.",
 	}
 	output := objectSchema()
 	addParameter(output, id)
+	states := []string{actionPending, actionSucceeded, actionDeclined, actionExpired, actionConflict}
+	if a.Policy == PolicyDelegated {
+		states = []string{actionSucceeded}
+	} else {
+		addParameter(output, Parameter{Name: fieldReviewURL, Kind: Text, Description: "Open in the approving native browser login."})
+		addParameter(output, Parameter{Name: fieldExpiresAt, Kind: Text, Description: "Original deadline of a pending proposal."})
+	}
 	addParameter(output, Parameter{
 		Name: fieldStatus, Kind: Text, Required: true,
 		Description: "State of the saved request.",
-		Enum:        []string{actionPending, actionSucceeded, actionDeclined, actionExpired, actionConflict},
+		Enum:        states,
 	})
-	addParameter(output, Parameter{Name: fieldReviewURL, Kind: Text, Description: "Open in the approving native browser login."})
-	addParameter(output, Parameter{Name: fieldExpiresAt, Kind: Text, Description: "Original deadline of a pending proposal."})
 	// Both output kinds are JSON strings. If a field changed kind, publish
 	// the broader string schema and validate the specific receipt below.
 	for _, version := range slices.Sorted(maps.Keys(a.PreviousFields)) {
@@ -46,7 +61,7 @@ func addActionTools(server *sdk.Server, g *gateway, d description) {
 		for _, p := range fields {
 			addParameter(input, p)
 		}
-		addAdminTool(server, name, help, input, output, toolRecovery{statusTool: a.Status, shift: g.shift},
+		addAdminTool(server, name, help, input, output, toolRecovery{statusTool: a.Status, shift: shift},
 			func(in map[string]json.RawMessage) bool {
 				var rawID string
 				if json.Unmarshal(in[fieldRequestID], &rawID) != nil || !canonicalActionID(rawID) {
@@ -54,11 +69,16 @@ func addActionTools(server *sdk.Server, g *gateway, d description) {
 				}
 				return validActionParameters(fields, in, 1)
 			}, func(ctx context.Context, in map[string]json.RawMessage) (any, *toolProblem) {
-				return g.actionCall(ctx, route, in, a)
+				return call(ctx, route, in)
 			})
 	}
-	help := d.Description + " An operator confirms in the admin browser. Save the UUID before proposing."
-	add(a.Propose, help, "propose", a.Parameters)
+	if a.Policy == PolicyDelegated {
+		help := d.Description + " Executes immediately within the granted scope. Save the UUID before submitting."
+		add(a.Propose, help, "execute", a.Parameters)
+	} else {
+		help := d.Description + " An operator confirms in the admin browser. Save the UUID before proposing."
+		add(a.Propose, help, "propose", a.Parameters)
+	}
 	add(a.Status, "Retrieve the original request using its UUID, including after a lost response.", fieldStatus, nil)
 }
 
@@ -67,30 +87,20 @@ func (g *gateway) actionCall(
 ) (any, *toolProblem) {
 	token, problem := g.credential(ctx)
 	if problem != nil {
-		if route == fieldStatus && problem.Error == problemUnavailable {
-			return nil, unknownActionOutcome()
+		if action.Policy == PolicyDelegated && route == fieldStatus && problem.Error == problemDenied {
+			problem = deniedLookup()
+		} else if route == fieldStatus && problem.Error == problemUnavailable {
+			problem = unknownActionOutcome()
 		}
-		return nil, problem
+		return nil, g.recoverProtectedTools(problem)
 	}
 	var out map[string]json.RawMessage
 	status, err := g.post(ctx, route, token, in, &out)
 	if err != nil || status >= 500 {
 		return nil, unknownActionOutcome()
 	}
-	switch status {
-	case http.StatusOK:
-	case http.StatusUnauthorized:
-		return nil, g.expiredCredential(ctx, token)
-	case http.StatusForbidden:
-		return nil, &toolProblem{Error: problemDenied, Message: "The operator lacks access to this action."}
-	case http.StatusNotFound:
-		return nil, &toolProblem{Error: problemNotFound, Message: "The request or eligible record was not found."}
-	case http.StatusConflict:
-		return nil, &toolProblem{Error: "conflict", Message: "This UUID belongs to another proposal."}
-	case http.StatusUnprocessableEntity, http.StatusBadRequest:
-		return nil, &toolProblem{Error: problemInvalidInput, Message: "Check the declared parameters."}
-	default:
-		return nil, unknownActionOutcome()
+	if status != http.StatusOK {
+		return nil, g.actionProblem(ctx, token, status, action.Policy == PolicyDelegated && route == fieldStatus)
 	}
 	var requested, id, state string
 	if json.Unmarshal(in[fieldRequestID], &requested) != nil || json.Unmarshal(out[fieldRequestID], &id) != nil ||
@@ -98,6 +108,9 @@ func (g *gateway) actionCall(
 		return nil, unknownActionOutcome()
 	}
 	result := map[string]any{fieldRequestID: id, fieldStatus: state}
+	if action.Policy == PolicyDelegated && state != actionSucceeded {
+		return nil, unknownActionOutcome()
+	}
 	switch state {
 	case actionPending:
 		var review string
@@ -116,6 +129,29 @@ func (g *gateway) actionCall(
 		return nil, unknownActionOutcome()
 	}
 	return result, nil
+}
+
+func (g *gateway) actionProblem(ctx context.Context, token string, status int, lookup bool) *toolProblem {
+	switch status {
+	case http.StatusUnauthorized:
+		return g.recoverProtectedTools(g.expiredCredential(ctx, token))
+	case http.StatusForbidden:
+		if lookup {
+			return g.recoverProtectedTools(deniedLookup())
+		}
+		return g.recoverProtectedTools(&toolProblem{Error: problemDenied, Message: "The operator lacks access to this action."})
+	case http.StatusNotFound:
+		if lookup {
+			return unknownActionOutcome()
+		}
+		return &toolProblem{Error: problemNotFound, Message: "The request or eligible record was not found."}
+	case http.StatusConflict:
+		return &toolProblem{Error: "conflict", Message: "The revision or request UUID conflicts with the submitted command."}
+	case http.StatusUnprocessableEntity, http.StatusBadRequest:
+		return &toolProblem{Error: problemInvalidInput, Message: "Check the declared parameters."}
+	default:
+		return unknownActionOutcome()
+	}
 }
 
 func (a *actionDescription) decodeReceipt(out map[string]json.RawMessage, result map[string]any) bool {
@@ -147,7 +183,14 @@ func (a *actionDescription) decodeReceipt(out map[string]json.RawMessage, result
 
 func unknownActionOutcome() *toolProblem {
 	return &toolProblem{
-		Error:   "outcome_unknown",
+		Error:   problemOutcomeUnknown,
 		Message: "Check the original UUID using the status tool once the server is reachable.",
+	}
+}
+
+func deniedLookup() *toolProblem {
+	return &toolProblem{
+		accessLost: true, Error: problemOutcomeUnknown,
+		Message: "Receipt access was denied. Keep the original UUID. Reconnect with permission before checking its status again.",
 	}
 }

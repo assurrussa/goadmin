@@ -12,6 +12,7 @@ import { tableWorkflowAcceptance } from './table-workflow.mjs'
 import { appearanceAcceptance } from './appearance.mjs'
 import { crudAcceptance } from './crud.mjs'
 import { journalMCPAcceptance, journalMCPDisabled } from './mcp-acceptance.mjs'
+import { draftProductMCP, withDraftClient } from './draft-product-mcp.mjs'
 import { requestsAcceptance, requestsReaderAcceptance, productsLegacyViewAcceptance } from './requests.mjs'
 import { productEventsAcceptance } from './product-events.mjs'
 import { productPublicationViewAcceptance } from './product-publication-view.mjs'
@@ -589,6 +590,11 @@ async function runCase(name, config) {
     check('table workflows: view CRUD/dirty/relogin, native CSRF/RBAC/preview/owner isolation, both CSV modes on six grids, cross-page cap100, real conflict, bulk results and server queue counters')
     await appearanceAcceptance({ page, context, browser, config, credentials, folder, name, expect, login, logout, result })
     check('appearance: account/history/owner fences, branding/public assets/reset, native guards, full theme/locale/density screen matrix, contrast, touch and browser zoom200')
+    if (config.modules.includes('product-image-mcp')) {
+      await withDraftClient(config.url, path.join(folder, 'goadmin-mcp'), client =>
+        draftProductMCP({ page, context, config, ownedSQL, client }))
+      check('MCP stdio consent, recovery, replay and revoke, resumable TUS, private attachment preview and operator publish')
+    }
     assert.deepEqual(result.pageErrors, [], 'uncaught browser errors')
     assert.deepEqual(result.consoleErrors, [], 'browser console errors')
     result.result = 'passed'

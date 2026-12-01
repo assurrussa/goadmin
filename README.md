@@ -61,15 +61,17 @@ For appearance, notifications and custom Inertia pages, use the
 
 The [standalone starter](examples/starter/README.md) runs the embedded admin,
 PostgreSQL with Docker Compose. Redis is an optional profile. Mail modules use
-NotifyHub when explicitly enabled. Once v0.34.0 is published, check out that
+NotifyHub when explicitly enabled. Once v0.35.0 is published, check out that
 tag. In its `examples/starter`, copy `.env.example` to
 `.env`, fill the required values, and run
-`GOADMIN_VERSION=v0.34.0 docker compose up --build`. This uses the release's
+`GOADMIN_VERSION=v0.35.0 docker compose up --build`. This uses the release's
 embedded UI and requires no sibling checkouts. For a local release candidate, use source mode below. Open
 `http://localhost:8080`. The login page offers first-admin registration until
 an administrator exists. No administrator password is bundled.
 
 The [confirmed action guide](docs/confirmed-actions.md) covers operator consent, proposal replay and host-owned transactions.
+The [Remote MCP starter guide](examples/starter/README.md#remote-mcp-source-candidate)
+covers the optional HTTPS OAuth connection and private draft image workflow.
 
 For source candidates, run `bash ../../scripts/starter-local.sh up --build` from
 `examples/starter` to build this checkout and its embedded UI together.

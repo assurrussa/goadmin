@@ -30,6 +30,7 @@ type shiftHandler struct {
 }
 
 type shiftConsentResource struct {
+	OperationDescriptor
 	Path        string        `json:"path"`
 	Title       string        `json:"title"`
 	Description string        `json:"description"`
@@ -163,7 +164,8 @@ func (h shiftHandler) verify(c fiber.Ctx) error {
 		}
 		eligible = append(eligible, path)
 		resources = append(resources, shiftConsentResource{
-			Path: path, Title: entry.title, Description: entry.description, Confirmed: entry.confirmed, Tools: entry.tools,
+			OperationDescriptor: entry.operation,
+			Path:                path, Title: entry.title, Description: entry.description, Confirmed: entry.confirmed, Tools: entry.tools,
 		})
 	}
 	if len(eligible) == 0 && in.ConsentID == "" {
@@ -190,9 +192,13 @@ func (h shiftHandler) approve(c fiber.Ctx) error {
 	var in struct {
 		ConsentID string   `json:"consent_id"` //nolint:tagliatelle // Browser consent protocol.
 		Paths     []string `json:"paths"`
+		Delegated []string `json:"delegated,omitempty"`
 	}
 	if !readJSONObject(c, &in, shiftMaxRequest) || !validShiftID(in.ConsentID) || !h.validPaths(in.Paths) {
 		return agentJSON(c, http.StatusUnprocessableEntity, "invalid_request")
+	}
+	if !h.catalog.acceptsDelegatedConsent(in.Paths, in.Delegated) {
+		return agentJSON(c, http.StatusConflict, problemDenied)
 	}
 	session, err := h.session(c)
 	if err != nil {
@@ -272,7 +278,7 @@ func (h shiftHandler) approveGrants(paths []string, session *catalogSession) (ma
 				return nil, nil, host.ErrReadSessionDenied
 			}
 		}
-		grants[path] = &shiftGrant{binding: login.binding, confirmed: entry.confirmed}
+		grants[path] = &shiftGrant{binding: login.binding, confirmed: entry.confirmed, operation: entry.operation}
 	}
 	return grants, actions, nil
 }
@@ -538,9 +544,17 @@ func (h *actionHandler) shiftBinding(s *catalogSession) catalogLogin {
 	return s.login(false)
 }
 
-func (h *actionHandler) shiftAvailable(s *catalogSession) (bool, error) { return h.available(s) }
+func (h *actionHandler) shiftAvailable(s *catalogSession) (bool, error) {
+	if h.delegated != nil && h.delegated.RemoteOnly {
+		return false, nil
+	}
+	return h.available(s)
+}
 
 func (h *actionHandler) renewShift(ctx context.Context, authorization shiftRenewal) error {
+	if !h.acceptsGrant(authorization.operation) {
+		return host.ErrReadSessionDenied
+	}
 	err := h.checkSession(ctx, authorization.binding)
 	if errors.Is(err, host.ErrReadSessionDenied) {
 		if revokeErr := h.revoke(ctx, authorization.owner.browser, authorization.grantID); revokeErr != nil {

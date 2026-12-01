@@ -20,6 +20,7 @@ const (
 	fieldDate     = "date"
 	fieldSelect   = "select"
 	fieldCustom   = "custom"
+	fieldImage    = "image"
 )
 
 func scalarType(t reflect.Type) reflect.Type {
@@ -40,7 +41,7 @@ func fieldTypeAllowed(kind string, t reflect.Type) bool {
 	}
 	k := t.Kind()
 	switch kind {
-	case fieldText, fieldTextArea, fieldDate, fieldSelect:
+	case fieldText, fieldTextArea, fieldDate, fieldSelect, fieldImage:
 		return k == reflect.String
 	case fieldBoolean:
 		return k == reflect.Bool

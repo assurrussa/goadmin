@@ -19,26 +19,29 @@ import (
 )
 
 const (
-	propTitle            = "title"
-	fieldRequestID       = "request_id"
-	fieldStatus          = "status"
-	fieldReviewURL       = "review_url"
-	fieldExpiresAt       = "expires_at"
-	fieldError           = "error"
-	fieldCode            = "code"
-	fieldVerificationURL = "verification_url"
-	fieldDeviceSecret    = "device_secret"
-	fieldExpiresIn       = "expires_in"
-	decisionApprove      = "approve"
-	propGrants           = "grants"
-	propDescription      = "description"
-	propConnectPath      = "connectPath"
-	problemExpired       = "authorization_expired"
-	problemDenied        = "denied"
-	problemNotFound      = "not_found"
-	problemInvalidInput  = "invalid_input"
-	problemUnavailable   = "unavailable"
+	propTitle             = "title"
+	fieldRequestID        = "request_id"
+	fieldStatus           = "status"
+	fieldReviewURL        = "review_url"
+	fieldExpiresAt        = "expires_at"
+	fieldError            = "error"
+	fieldCode             = "code"
+	fieldVerificationURL  = "verification_url"
+	fieldDeviceSecret     = "device_secret"
+	fieldExpiresIn        = "expires_in"
+	decisionApprove       = "approve"
+	propGrants            = "grants"
+	propDescription       = "description"
+	propConnectPath       = "connectPath"
+	problemExpired        = "authorization_expired"
+	problemDenied         = "denied"
+	problemNotFound       = "not_found"
+	problemInvalidInput   = "invalid_input"
+	problemUnavailable    = "unavailable"
+	problemOutcomeUnknown = "outcome_unknown"
 )
+
+var errInvalidReadResult = errors.New("mcp: invalid resource read result")
 
 type resourceHandler struct {
 	app          *host.App
@@ -88,6 +91,14 @@ func (h *resourceHandler) registerDevice(app *fiber.App) {
 func (h *resourceHandler) describe(c fiber.Ctx) error {
 	if len(c.Body()) != 0 && !readAgentJSON(c, &struct{}{}) {
 		return agentJSON(c, http.StatusBadRequest, "invalid_request")
+	}
+	if h.catalog.isProtected(h.resource.Path) {
+		if len(c.Request().Header.PeekAll("Authorization")) == 0 {
+			return c.JSON(h.catalog.describe(protectedDescription(h.resource.Path)))
+		}
+		if _, _, err := h.actor(c); err != nil {
+			return agentFailure(c, err)
+		}
 	}
 	return c.JSON(h.catalog.describe(h.resource.description()))
 }
@@ -291,26 +302,36 @@ func (h *resourceHandler) search(c fiber.Ctx) error {
 	if !readAgentJSON(c, &request) {
 		return agentJSON(c, http.StatusUnprocessableEntity, "invalid_request")
 	}
-	filters, ok := h.resource.Search.filters(request)
-	if !ok {
-		return agentJSON(c, http.StatusUnprocessableEntity, "invalid_request")
-	}
-	rows, total, err := h.reader.List(ctx, actor, filters)
+	result, err := h.searchRecords(ctx, actor, request)
 	if err != nil {
 		return agentFailure(c, err)
 	}
+	return c.JSON(result)
+}
+
+func (h *resourceHandler) searchRecords(
+	ctx context.Context, actor host.Actor, request map[string]json.RawMessage,
+) (searchOutput, error) {
+	filters, ok := h.resource.Search.filters(request)
+	if !ok {
+		return searchOutput{}, crud.ErrInvalidQuery
+	}
+	rows, total, err := h.reader.List(ctx, actor, filters)
+	if err != nil {
+		return searchOutput{}, err
+	}
 	if len(rows) > filters.Limit || total < len(rows) {
-		return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+		return searchOutput{}, errInvalidReadResult
 	}
 	items := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		item, ok := project(row, h.resource.Search.Fields)
 		if !ok {
-			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+			return searchOutput{}, errInvalidReadResult
 		}
 		items = append(items, item)
 	}
-	return c.JSON(searchOutput{Rows: items, Total: total})
+	return searchOutput{Rows: items, Total: total}, nil
 }
 
 func (h *resourceHandler) get(c fiber.Ctx) error {
@@ -322,19 +343,29 @@ func (h *resourceHandler) get(c fiber.Ctx) error {
 	if !readAgentJSON(c, &request) {
 		return agentJSON(c, http.StatusUnprocessableEntity, "invalid_request")
 	}
-	id, ok := h.resource.Detail.recordID(request)
-	if !ok {
-		return agentJSON(c, http.StatusUnprocessableEntity, "invalid_request")
-	}
-	row, err := h.reader.Get(ctx, actor, id)
+	result, err := h.getRecord(ctx, actor, request)
 	if err != nil {
 		return agentFailure(c, err)
 	}
+	return c.JSON(result)
+}
+
+func (h *resourceHandler) getRecord(
+	ctx context.Context, actor host.Actor, request map[string]json.RawMessage,
+) (map[string]any, error) {
+	id, ok := h.resource.Detail.recordID(request)
+	if !ok {
+		return nil, crud.ErrInvalidQuery
+	}
+	row, err := h.reader.Get(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
 	result, ok := project(row, h.resource.Detail.Fields)
 	if !ok || row.ID != id {
-		return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+		return nil, errInvalidReadResult
 	}
-	return c.JSON(result)
+	return result, nil
 }
 
 // Projection validates each declared JSON scalar. Other Data values are never

@@ -57,7 +57,10 @@ test('uses readable dark-theme semantic tokens', () => {
     })
   const luminance = (name) => {
     assert.ok(tokens[name], `missing token ${name}`)
-    const value = resolve(tokens[name])
+    const value = resolve(tokens[name]).replace(
+      /calc\(\s*([\d.]+)\s*\+\s*([\d.]+)\s*\)/g,
+      (_, hue, offset) => String(Number(hue) + Number(offset)),
+    )
     const hsl = value.match(/^hsl\(\s*([\d.]+)[,\s]+([\d.]+)%[,\s]+([\d.]+)%\s*\)$/)
     assert.ok(hsl, `${name} must resolve to an opaque HSL color, got ${value}`)
     const [, hue, saturation, lightness] = hsl.map(Number)

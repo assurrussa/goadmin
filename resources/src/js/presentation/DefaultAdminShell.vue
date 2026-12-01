@@ -12,7 +12,7 @@ defineSlots<AdminShellSlots>()
   >
     <aside
       id="admin-sidebar"
-      class="fixed inset-y-0 left-0 z-30 hidden lg:block bg-card border-r border-border-primary shadow-[var(--goadmin-sidebar-shadow,var(--goadmin-default-sidebar-shadow))] transition-[width] duration-200 motion-reduce:transition-none"
+      class="fixed inset-y-0 left-0 z-30 hidden lg:block goadmin-shell-surface border-r border-border-primary shadow-[var(--goadmin-sidebar-shadow,var(--goadmin-default-sidebar-shadow))] transition-[width] duration-200 motion-reduce:transition-none"
       :class="
         collapsed
           ? 'w-[var(--goadmin-sidebar-collapsed-width,5rem)]'
@@ -31,7 +31,7 @@ defineSlots<AdminShellSlots>()
       "
     >
       <slot name="header" />
-      <main class="py-6">
+      <main class="goadmin-page-content">
         <div
           class="max-w-[var(--goadmin-content-max-width,80rem)] mx-auto w-full px-4 sm:px-6 lg:px-8 space-y-6"
         >

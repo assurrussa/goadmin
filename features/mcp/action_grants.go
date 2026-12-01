@@ -19,12 +19,14 @@ const (
 )
 
 type actionGrant struct {
-	id       string
-	shiftID  string
-	actor    host.Actor
-	browser  string
-	session  host.ReadSessionBinding
-	deadline time.Time
+	operation   OperationDescriptor
+	tokenDigest [32]byte
+	id          string
+	shiftID     string
+	actor       host.Actor
+	browser     string
+	session     host.ReadSessionBinding
+	deadline    time.Time
 }
 
 type actionPairing struct {

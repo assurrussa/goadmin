@@ -3,11 +3,12 @@
 The default presentation and build-time packs share page logic and interaction
 behavior. Packs can replace the admin/auth shells and style documented component
 parts; they do not replace business pages, authorization or runtime services.
-The default Ocean accent runs from sky blue (`#38BDF8`) to navy (`#1E3A8A`).
-Light surfaces stay neutral and dark surfaces stay graphite. Primary actions use
-the gradient, while links and focus rings use a single readable accent.
-The shell, shared controls and static cards have no shadows; floating menus retain
-subtle elevation. Auth, permissions, CSRF and navigation semantics are unchanged.
+Ocean 2.0 is the default visual design for the sidebar and topbar layouts. It
+pairs cool light surfaces with deep blue dark cards, responsive page titles and
+a subtle gradient on the inherited canvas. The default Ocean accent runs from
+sky blue (`#38BDF8`) to navy (`#1E3A8A`). Primary actions use the gradient.
+Links and focus rings use a single readable accent. The header has a fine lower
+edge and floating menus use subtle elevation.
 
 ## Account settings and installation branding
 
@@ -23,7 +24,11 @@ selected while the effective operating-system theme changes.
 
 Settings use a grouped desktop sidebar and a compact mobile section selector.
 Personal settings and installation-wide branding remain distinct. Branding groups
-name, colors, per-mode links/background and logos with isolated light/dark previews and one Apply operation.
+name, colors, per-mode links/background and logos with isolated light/dark previews
+and one Apply operation. Choosing a scheme fills the existing color fields for
+both modes. The editor compares the draft with saved colors and can undo a scheme
+selection. Reopening the editor shows the saved color values. Recent picker
+swatches stay in the current browser.
 An unfinished gradient keeps its selected mode and both color drafts during
 conflict refresh and same-user recovery. Clearing its second input does not
 silently switch the editor to Solid; complete the color or choose Solid explicitly.
@@ -131,11 +136,11 @@ rolling back the application and bundle preserves the newer color columns.
 | `--goadmin-record-max-width` | `52rem` | Short record forms and detail cards |
 | `--goadmin-content-max-width` | `80rem` | Header row and main content |
 | `--goadmin-menu-radius` | Control radius, then `4px` | Profile dropdown trigger; an explicit menu override takes priority |
-| `--goadmin-header-shadow` | `none` | Header shadow |
+| `--goadmin-header-shadow` | `0 1px 0 #183c6410` | Header shadow |
 | `--goadmin-sidebar-shadow` | `none` | Sidebar shadow |
 
-Override the documented shell shadow variables to add elevation. Their internal
-fallbacks default to `none`; floating-menu elevation remains independent. Existing
+Override the documented shell shadow variables to adjust elevation.
+Floating-menu elevation remains independent. Existing
 utility classes and internal fallback variable names are not a stable customization
 API.
 
@@ -157,7 +162,7 @@ fit. Custom colors are not automatically contrast-certified.
 | `--goadmin-control-radius` | `4px` for buttons; other controls retain their `--radius-md` fallback |
 | `--goadmin-control-radius-xs` | `0.25rem` (4px), xs buttons |
 | `--goadmin-textarea-min-height` | `60px` |
-| `--goadmin-card-radius` | Existing `--radius-xl` (currently 12px); final fallback `0.75rem` |
+| `--goadmin-card-radius` | Existing `--radius-xl` (currently 16px), then `0.75rem` |
 | `--goadmin-card-padding` | `1.5rem` (24px) |
 
 The original dimension contract applies to shared `Button`/`AppButton`, `Input`/`AppInput`/
@@ -170,8 +175,8 @@ horizontal padding, colors, shadows, error/readonly/disabled states or transitio
 FormInput icon/loading rows follow its selected sm/md/lg height. Icon buttons stay
 square. `AppButton rounded=true` remains a pill; explicit class overrides retain
 priority through the existing `cn`/Tailwind merge behavior. CardContent/Footer keep
-zero top padding, unless an explicit host class overrides it. Theme radius variables remain the fallback: default controls use 8px corners and
-cards use 12px corners. The documented `--goadmin-*` radius variables and explicit
+zero top padding, unless an explicit host class overrides it. Default controls
+use 8px corners and cards use 16px corners. The documented `--goadmin-*` radius variables and explicit
 classes retain priority over these defaults.
 
 ## Opt-in example
