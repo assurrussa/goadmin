@@ -7,8 +7,8 @@ second toy implementation. It needs no custom Vue, Redis, uploads or mail servic
 
 ## 1. Start the published example
 
-Follow the [starter prerequisites and secret setup](../examples/starter/README.md#start-with-the-published-library)
-to clone the v0.35.0 tag once published. In that checkout's private `.env`, select the example:
+Clone the published `v0.35.0` tag and configure the required secrets. In that
+checkout's private `.env`, select the Products example. [Starter setup](../examples/starter/README.md#start-with-the-published-library)
 
 ```dotenv
 GOADMIN_VERSION=v0.35.0

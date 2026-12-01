@@ -44,11 +44,13 @@ required = [
     "docs/embedding-client.md", "docs/browser-auth-sessions.md",
     "docs/assisted-recovery.md", "docs/local-mfa-policy.md",
     "docs/theme-customization.md", "docs/sso-adapter.md",
+    "docs/remote-mcp-architecture.md",
     "examples/starter/README.md", "toolkit/datagrid/README.md",
 ]
 blocked = [
     "audit/datagrid/backend-report.md", "docs/implementation-notes.md",
     "docs/ci.md", "docs/project-context.md", "docs/security-ux-notes.md",
+    "docs/design-mcp-acceptance.md",
     "docs/design/admin-authorization-snapshot.md",
     "docs/admin-ux-verification-20261017.md", "docs/presentation-packs-qa.md",
     "docs/auth-cookie-client-followup.md", "docs/auth-session-hardening-followup.md",

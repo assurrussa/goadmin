@@ -20,6 +20,9 @@ release tag to the version the consumer is running.
 - Exact filenames exclude historical implementation/review/follow-up notes,
   repository CI instructions and the fixture-only presentation demo. Consumer
   recovery, session, MFA, SSO, localization and theme contracts remain included.
+- The design and MCP acceptance report remains a record of verification. The
+  index uses the starter README and Remote MCP architecture for setup and
+  supported behavior.
 - `project-context.md` remains available for maintainers but is not a second
   consumer entrypoint. `AGENTS.md` is development policy, not an SDK tutorial.
 - Both exclusion arrays retain the documented Context7 defaults as checked on
@@ -52,9 +55,8 @@ The test does not access the network, change the dashboard, or trigger refresh.
 
 ## Activation after approval
 
-1. Record the effective dashboard configuration and indexed revision. The
-   observed source was `dashboard`; a repository file alone is not evidence of
-   activation. Inspect which source is effective before changing anything.
+1. Use the library's **Configuration** page to identify the effective settings
+   source. Record the indexed revision and configuration before the refresh.
 2. Publish the reviewed configuration together with consumer documentation
    through the approved Git process. Reconcile the dashboard with this policy
    only when separately authorized; do not assume an undocumented precedence.
@@ -65,6 +67,11 @@ The test does not access the network, change the dashboard, or trigger refresh.
    does not. Use the [fixed question set, rubric and evidence template](context7-evaluation.md).
    Compare its unchanged before/after questions and benchmark explanations; fewer
    snippets is acceptable when irrelevant snippets were removed.
+
+For the v0.35.0 refresh, check that the starter answer pins both the clone and
+`GOADMIN_VERSION` to `v0.35.0`. Ask separately how to enable Remote MCP in the
+published starter. The answer should include the opt-in module, OAuth setup,
+the HTTPS `/mcp` endpoint and discovery commands from the starter README.
 
 A refresh is asynchronous and subject to limits. It is not proof of a new
 benchmark score or a retroactive regrade. Do not add automatic CI or refresh
