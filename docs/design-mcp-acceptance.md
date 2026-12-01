@@ -207,12 +207,26 @@ same combined candidate with real clients through Dokploy.
 
 ## Deployment and publication
 
-The deployed Dokploy starter returned HTTP 204 from `/healthz` on December 1,
-2026. A signed-in operator loaded the branding preview. The public embedded JS
-and CSS hashes matched both PR revisions `6b0d925` and `7ec8896`. The check
-identified the served assets. The image digest and exact source revision remain
-unverified. The route `/.well-known/oauth-protected-resource/mcp` returned no
-protected-resource metadata JSON.
+The first Dokploy check on December 1, 2026 matched the embedded JS and CSS
+from `6b0d925` and `7ec8896`. A signed-in operator loaded the branding preview.
+The Remote MCP metadata was unavailable on that deployment.
+
+The next deployment at `https://admin-starter.apps.makegold.ru` served the
+embedded JavaScript from `558338b` and returned 204 from `/healthz`. Public
+discovery returned the expected `/mcp` resource and `/mcp/oauth` issuer. ChatGPT Web
+discovered the endpoints, registered a client and opened GoAdmin consent.
+The browser completion page for Codex CLI preceded a failed token exchange.
+The image digest and exact source revision still need confirmation.
+
+The installed Codex CLI reproduced the failure over trusted local HTTPS. The
+token endpoint combined Fiber's default media type with Fosite's JSON media
+type. The fix in `4c40e8e` returns a single JSON media type. With this binary,
+Codex CLI `0.171.0-alpha.13.2` completed PKCE, discovered only the selected
+tools and read a synthetic owned draft. It then requested a private handoff.
+Firefox uploaded the original 115-byte PNG. The server returned `ready` with
+SHA-256 `e28bb70f737d2662be89742cadca40614716d6c0b8df30077ad12c687d519178`.
+Anonymous requests for the handoff and its status redirected to sign-in. The
+starter integration test also passed resumed upload and attachment.
 
 The deployed source configuration selects local file delivery. On an isolated
 SeaweedFS 4.07 private bucket, signed reads matched the test PNG checksum.
@@ -223,21 +237,22 @@ for this candidate. The starter remains on local storage.
 
 **Dokploy acceptance remains open.** Record the external HTTPS origin, commit,
 image digest, directly trusted proxy peer, session backend, one active web
-process, test roles and operator client/version. On that route, verify that
+process, test roles and operator client/version. Repeat client authorization,
+refresh and revocation, plus the PNG handoff, after deploying the token-response
+fix. On that route, verify that
 the proxy overwrites the forwarded client address and preserves the public
 host and HTTPS scheme. Exercise cookie/CSRF checks, direct denied operations,
 independent consent and revoke, review and original-UUID recovery. Run the main
 flow in the default pack and check the topbar pack. [Operator workflow][actions]
 
-**Combined candidate acceptance remains open.** Run
-`make publish-readiness VERSION=v0.35.0` and record the exact candidate's
-upgrade and rollback rehearsal and both session-backend smoke results before
-tagging. [Release gates][release]
-
-The trusted HTTPS suite passed on the `7ec8896` branch revision with PostgreSQL
-and Redis browser sessions. It covered the delegated draft edit, original UUID
-recovery, private upload, browser preview and revocation. Re-run it on the
-combined candidate once the product Remote adapter is included.
+**Combined candidate checks passed on `4c40e8e`.**
+`make publish-readiness VERSION=v0.35.0` passed, including the npm audit and
+the anonymous consumer with public dependencies. The trusted HTTPS suite
+passed with PostgreSQL and Redis browser sessions, covering the delegated
+draft edit, original UUID recovery, private upload, browser preview and
+revocation. The two-binary rehearsal upgraded a v0.33.0 database, rolled back
+and returned to the candidate while retaining the active login, branding
+values, draft and revision. [Release gates][release]
 
 **Published consumption remains open.** When the tag is publicly available,
 run `make release-readiness VERSION=v0.35.0` and
