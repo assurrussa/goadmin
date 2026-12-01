@@ -209,6 +209,10 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 	require.True(t, strings.HasPrefix(advertised.Version, "legacy-"))
 
 	const templatesPath = catalogPath + "/templates"
+	status, _, _ = browser(http.MethodGet, templatesPath+"?transport=remote", "")
+	require.Equal(t, http.StatusNotFound, status)
+	status, _, _ = browser(http.MethodPost, templatesPath+"?transport=remote", "{}")
+	require.Equal(t, http.StatusNotFound, status)
 	status, _, body = browser(http.MethodGet, templatesPath, "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	require.JSONEq(t, `{"version":0,"templates":[]}`, string(body))

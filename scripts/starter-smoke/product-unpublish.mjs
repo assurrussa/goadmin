@@ -359,7 +359,15 @@ async function shiftConsent(page, start, selection, { loseReply = false, scope =
   assert.equal(resources.some(resource => resource.policy === 'read'), scope !== 'action')
   assert.equal(resources.some(resource => resource.policy === 'confirmed'), scope !== 'reads')
   const groups = page.locator('fieldset').filter({ has: page.locator('[data-operation-path]') })
-  await expect(groups).toHaveCount(new Set(resources.map(resource => resource.group)).size)
+  const groupedList = await page.locator('[data-agent-permission-list]').count() > 0
+  const expectedGroups = resources.map((resource) => {
+    if (!groupedList) return resource.group
+    const name = resource.group?.toLowerCase()
+    if (resource.operationId === 'starter.product-unpublish' || ['products', 'product-events'].includes(name))
+      return 'Products'
+    return resource.group
+  })
+  await expect(groups).toHaveCount(new Set(expectedGroups).size)
   const boxes = page.locator('[data-operation-path]').getByRole('checkbox')
   await expect(boxes).toHaveCount({ action: 1, reads: 2, mixed: 2, all: 4 }[scope])
   const allow = page.getByRole('button', { name: /^(Allow selected access|Разрешить выбранные доступы)$/ })

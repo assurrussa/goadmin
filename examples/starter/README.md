@@ -483,9 +483,18 @@ The CLI adds a suffix derived from the canonical MCP URL. Set the starter's
 `MCP_REMOTE_CLIENT_CALLBACK` to the resulting `redirect_uri`, including the
 suffix. Keep the authorization request's state and PKCE parameters private. [Codex callback configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration-and-callbacks)
 
-Sign in as a native administrator and select the operations on the consent
-page. The Agent connections page displays the owner's Remote grants and can
-revoke them. A confirmed proposal carries a browser review URL. The original
+Open **Remote MCP setup** from the admin menu to find the server address.
+Start OAuth in the client, then sign in to GoAdmin and choose the operations
+to allow. For a native shift, request a code in the client and open
+**Shift connection** from the same menu.
+
+**Issued MCP access** lists the owner's active native and Remote connections
+with their permitted operations and expiry. Revoke a connection from its row.
+Templates are personal and scoped to native or Remote access. Applying a
+template fills in the selection. The client still needs explicit consent.
+Existing templates with no recorded transport remain in the native catalog.
+
+A confirmed proposal carries a browser review URL. The original
 administrator can open it in a fresh native login while the original OAuth
 grant and current permissions still allow the action. Repeat the same request
 UUID to recover the proposal or its result. Stdio keeps its native session

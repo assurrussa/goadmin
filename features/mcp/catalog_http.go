@@ -136,6 +136,7 @@ func (h catalogHandler) register(app *fiber.App) {
 	app.Post(catalogExport, h.sameOrigin, h.exportConfig)
 	app.Post(catalogRevoke, h.sameOrigin, h.revoke)
 	app.Get(catalogTemplates, h.templates)
+	app.Get(catalogIssued, h.issued)
 	app.Post(catalogTemplates, h.sameOrigin, h.templates)
 }
 
@@ -156,10 +157,19 @@ func (h catalogHandler) session(c fiber.Ctx) (*catalogSession, error) {
 
 // Only browser-visible connection metadata crosses the grant store boundary.
 type catalogConnection struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
-	ExpiresAt time.Time `json:"expiresAt"`
-	Shift     bool      `json:"shift,omitempty"`
+	ID          string             `json:"id"`
+	Kind        string             `json:"kind"`
+	ExpiresAt   time.Time          `json:"expiresAt"`
+	Shift       bool               `json:"shift,omitempty"`
+	ClientID    string             `json:"clientId,omitempty"`
+	Operations  []catalogGrantedOp `json:"operations,omitempty"`
+	Unavailable int                `json:"unavailable,omitempty"`
+}
+
+type catalogGrantedOp struct {
+	ID     string          `json:"id"`
+	Title  string          `json:"title"`
+	Policy OperationPolicy `json:"policy"`
 }
 
 func sortedConnections(connections []catalogConnection) []catalogConnection {
@@ -189,23 +199,63 @@ type catalogCard struct {
 }
 
 func (h catalogHandler) page(c fiber.Ctx) error {
+	return h.renderCatalog(c, false)
+}
+
+func (h catalogHandler) issued(c fiber.Ctx) error {
+	return h.renderCatalog(c, true)
+}
+
+func (h catalogHandler) renderCatalog(c fiber.Ctx, activeOnly bool) error {
 	session, err := h.session(c)
 	if err != nil {
 		return err
 	}
+	cards, err := h.nativeCatalogCards(session, activeOnly)
+	if err != nil {
+		return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+	}
+	props := map[string]any{"shiftAvailable": h.catalog.shift != nil}
+	if remote := h.catalog.remote; remote != nil {
+		if !activeOnly {
+			props["remoteURL"] = remote.resource
+		}
+		list := remote.catalogConnections
+		if activeOnly {
+			list = remote.issuedConnections
+		}
+		connections, err := list(c.Context(), session.actor)
+		if err != nil && !errors.Is(err, errRemoteGrantUnavailable) {
+			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+		}
+		if len(connections) > 0 {
+			cards = append(cards, catalogCard{Path: remoteResourcePath, Title: "Remote MCP", Remote: true, Connections: connections})
+		}
+	}
+	if activeOnly {
+		return h.app.Render(c, "agent/IssuedAccess", map[string]any{"resources": cards})
+	}
+	props["resources"] = cards
+	return h.app.Render(c, "agent/ConnectionCatalog", props)
+}
+
+func (h catalogHandler) nativeCatalogCards(session *catalogSession, activeOnly bool) ([]catalogCard, error) {
 	cards := []catalogCard{}
 	for _, path := range slices.Sorted(maps.Keys(h.catalog.entries)) {
 		entry := h.catalog.entries[path]
 		if entry.remoteOnly {
 			continue
 		}
-		allowed, authErr := entry.handler.available(session)
-		if authErr != nil && !catalogDenied(authErr) {
-			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
-		}
 		connections, listErr := entry.handler.connections(session)
 		if listErr != nil && !catalogDenied(listErr) {
-			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+			return nil, listErr
+		}
+		if activeOnly && len(connections) == 0 {
+			continue
+		}
+		allowed, authErr := entry.handler.available(session)
+		if authErr != nil && !catalogDenied(authErr) {
+			return nil, authErr
 		}
 		if !allowed && len(connections) == 0 {
 			continue
@@ -218,19 +268,7 @@ func (h catalogHandler) page(c fiber.Ctx) error {
 		}
 		cards = append(cards, card)
 	}
-	props := map[string]any{"shiftAvailable": h.catalog.shift != nil}
-	if remote := h.catalog.remote; remote != nil {
-		props["remoteURL"] = remote.resource
-		connections, err := remote.catalogConnections(c.Context(), session.actor)
-		if err != nil && !errors.Is(err, errRemoteGrantUnavailable) {
-			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
-		}
-		if len(connections) > 0 {
-			cards = append(cards, catalogCard{Path: remoteResourcePath, Title: "Remote MCP", Remote: true, Connections: connections})
-		}
-	}
-	props["resources"] = cards
-	return h.app.Render(c, "agent/ConnectionCatalog", props)
+	return cards, nil
 }
 
 func (h catalogHandler) exportConfig(c fiber.Ctx) error {

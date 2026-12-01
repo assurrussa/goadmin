@@ -169,18 +169,34 @@ func (p *permissionTemplates) edit(change templateChange, available map[string]O
 	return nil
 }
 
+type templateTransport uint8
+
+const (
+	templateNative templateTransport = iota
+	templateRemote
+)
+
 type permissionTemplateStore struct {
-	prefs  *adminpreferences.Store
-	origin string
+	prefs     *adminpreferences.Store
+	origin    string
+	transport templateTransport
 }
 
-func newPermissionTemplateStore(db outbox.StoragePgsqlDBEngine, origin string) permissionTemplateStore {
-	return permissionTemplateStore{prefs: adminpreferences.NewStore(db), origin: origin}
+func newPermissionTemplateStore(
+	db outbox.StoragePgsqlDBEngine, origin string, transport templateTransport,
+) permissionTemplateStore {
+	return permissionTemplateStore{prefs: adminpreferences.NewStore(db), origin: origin, transport: transport}
 }
 
 func (s permissionTemplateStore) namespace(actor host.Actor) string {
+	// The legacy namespace belongs to native connections. Remote preferences
+	// use a separate document and version for the same owner and origin.
 	key := sha256.Sum256([]byte(s.origin + "\x00" + actor.SubjectID))
-	return "mcp.templates." + hex.EncodeToString(key[:])
+	prefix := "mcp.templates."
+	if s.transport == templateRemote {
+		prefix += "remote."
+	}
+	return prefix + hex.EncodeToString(key[:])
 }
 
 func (s permissionTemplateStore) load(ctx context.Context, actor host.Actor) (permissionTemplates, error) {

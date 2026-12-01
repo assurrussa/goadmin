@@ -115,7 +115,9 @@ func validRemoteCallback(raw string) bool {
 type remoteFeature struct{ cfg RemoteConfig }
 
 func (remoteFeature) Descriptor() host.FeatureDescriptor {
-	return host.FeatureDescriptor{Key: remoteModuleKey}
+	return host.FeatureDescriptor{Key: remoteModuleKey, Menu: host.Menu{Sections: []host.Section{{
+		Key: "system", Items: []host.Item{{Name: "Remote MCP setup", Href: catalogPath + "#remote-mcp", Icon: "access"}},
+	}}}}
 }
 
 func (f remoteFeature) Build(host.Menu) host.ExtensionBuilder {

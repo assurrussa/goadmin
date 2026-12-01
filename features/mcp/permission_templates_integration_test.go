@@ -4,6 +4,8 @@ package mcp //nolint:testpackage // Exercise PostgreSQL CAS and the authenticate
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -28,17 +30,36 @@ func TestPermissionTemplatePostgresIsolationAndCAS(t *testing.T) {
 	}
 	actor, other := owner(), owner()
 	const origin = "https://admin.example.test"
-	s := newPermissionTemplateStore(db.DB(), origin)
+	s := newPermissionTemplateStore(db.DB(), origin, templateNative)
 	read := OperationDescriptor{ID: "catalog.read", Policy: PolicyRead, Version: "1"}
 	available := map[string]OperationDescriptor{read.ID: read}
 	change := templateChange{Action: "create", Name: "Daily", Operations: []templateOperation{snapshotOperation(read)}}
 	p, err := s.change(t.Context(), actor, change, available)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, p.Version)
-	storeAfterRestart := newPermissionTemplateStore(db.DB(), origin)
+	storeAfterRestart := newPermissionTemplateStore(db.DB(), origin, templateNative)
 	stored, err := storeAfterRestart.load(t.Context(), actor)
 	require.NoError(t, err)
 	require.Equal(t, p, stored)
+	legacyDigest := sha256.Sum256([]byte(origin + "\x00" + actor.SubjectID))
+	require.Equal(t, fmt.Sprintf("mcp.templates.%x", legacyDigest), s.namespace(actor))
+
+	remote := newPermissionTemplateStore(db.DB(), origin, templateRemote)
+	emptyRemote, err := remote.load(t.Context(), actor)
+	require.NoError(t, err)
+	require.Zero(t, emptyRemote.Version)
+	require.Empty(t, emptyRemote.Templates)
+	remoteSaved, err := remote.change(t.Context(), actor, change, available)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, remoteSaved.Version)
+	remoteAfterRestart := newPermissionTemplateStore(db.DB(), origin, templateRemote)
+	remoteStored, err := remoteAfterRestart.load(t.Context(), actor)
+	require.NoError(t, err)
+	require.Equal(t, remoteSaved, remoteStored)
+	stored, err = storeAfterRestart.load(t.Context(), actor)
+	require.NoError(t, err)
+	require.Equal(t, p, stored)
+
 	id := p.Templates[0].ID
 	_, err = s.change(t.Context(), other, templateChange{Action: "delete", ID: id}, available)
 	require.ErrorIs(t, err, errTemplateMissing)
@@ -48,7 +69,7 @@ func TestPermissionTemplatePostgresIsolationAndCAS(t *testing.T) {
 	}{
 		{s, other},
 		{s, host.Actor{AdminID: actor.AdminID, SubjectID: uuid.NewString()}},
-		{newPermissionTemplateStore(db.DB(), "https://another.example.test"), actor},
+		{newPermissionTemplateStore(db.DB(), "https://another.example.test", templateNative), actor},
 	} {
 		empty, err := isolated.store.load(t.Context(), isolated.actor)
 		require.NoError(t, err)

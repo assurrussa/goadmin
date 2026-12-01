@@ -22,6 +22,7 @@ const (
 	catalogTitle  = "Agent connections"
 	catalogExport = catalogPath + "/export"
 	catalogRevoke = catalogPath + "/revoke"
+	catalogIssued = catalogPath + "/access"
 )
 
 // Catalog assembles explicitly registered capabilities for a single host runtime.
@@ -280,7 +281,7 @@ func (c *Catalog) Module() (host.Module, error) {
 		owners = append(owners, e.owner)
 	}
 	slices.Sort(owners)
-	routes := []string{"GET " + catalogPath, "POST " + catalogExport, "POST " + catalogRevoke}
+	routes := []string{"GET " + catalogPath, "GET " + catalogIssued, "POST " + catalogExport, "POST " + catalogRevoke}
 	routes = append(routes, "GET "+catalogTemplates, "POST "+catalogTemplates)
 	if _, ok := c.shiftProxy(); ok {
 		routes = append(routes, shiftRoutes()...)
@@ -317,9 +318,16 @@ func (c *Catalog) describe(d description) description {
 
 type catalogFeature struct{ catalog *Catalog }
 
-func (catalogFeature) Descriptor() host.FeatureDescriptor {
+func (f catalogFeature) Descriptor() host.FeatureDescriptor {
+	items := []host.Item{
+		{Name: catalogTitle, Href: catalogPath, Icon: "link"},
+		{Name: "Issued MCP access", Href: catalogIssued, Icon: "sessions"},
+	}
+	if _, ok := f.catalog.shiftProxy(); ok {
+		items = append(items, host.Item{Name: "Shift connection", Href: shiftConsentPath, Icon: "sessions"})
+	}
 	return host.FeatureDescriptor{Key: catalogKey, Menu: host.Menu{Sections: []host.Section{{
-		Key: "system", Items: []host.Item{{Name: catalogTitle, Href: catalogPath, Icon: "link"}},
+		Key: "system", Items: items,
 	}}}}
 }
 

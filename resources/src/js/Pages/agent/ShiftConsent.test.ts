@@ -102,9 +102,13 @@ it('checks one code then submits only the explicitly selected read and action ac
   page.check('Products').click()
   page.check('Unpublish').click()
   await nextTick()
-  expect(
-    document.getElementById(page.check('Products').getAttribute('aria-describedby')!)?.textContent,
-  ).toContain(resources[0].description)
+  const descriptions = page
+    .check('Products')
+    .getAttribute('aria-describedby')
+    ?.split(' ')
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(' ')
+  expect(descriptions).toContain(resources[0].description)
   expect(summary.textContent).toContain('Estimated access expiry')
   expect(summary.querySelector('[role="status"]')?.textContent).toContain('Permissions selected: 2')
   expect(Array.from(summary.querySelectorAll('time'), (time) => time.dateTime)).toEqual([

@@ -1,18 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { Link } from '@inertiajs/vue3'
-import {
-  Cable,
-  CircleHelp,
-  Eye,
-  LockKeyhole,
-  Network,
-  Pencil,
-  Plug,
-  TriangleAlert,
-} from 'lucide-vue-next'
+import { Cable, CircleHelp, LockKeyhole, Network, Plug } from 'lucide-vue-next'
 import AppHead from '@/components/layout/AppHead.vue'
 import PermissionTemplates from '@/components/agent/PermissionTemplates.vue'
+import {
+  operationAppearance,
+  operationGroupLabel,
+  type OperationPolicy,
+} from '@/components/agent/operationPresentation'
 import AppButton from '@/components/ui/AppButton.vue'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -37,7 +33,7 @@ interface Resource {
   group?: string
   version?: string
   scope?: string
-  policy?: 'read' | 'confirmed' | 'delegated'
+  policy?: OperationPolicy
   permissions?: string[]
   tools?: { name: string; description: string; fields?: string[] }[]
   connections: {
@@ -61,31 +57,16 @@ watch(
 )
 const visible = computed(() => cards.value.filter((r) => r.available || r.connections.length))
 const hasAvailable = computed(() => visible.value.some((card) => card.available))
-const catalogGroupLabels = new Map([
-  ['products', 'Products'],
-  ['product-events', 'Products'],
-  ['requests', 'Requests'],
-])
-const accessAppearance = {
-  read: { icon: Eye, tone: 'bg-info/10 text-info' },
-  confirmed: { icon: TriangleAlert, tone: 'bg-warning/10 text-warning' },
-  delegated: { icon: Pencil, tone: 'bg-error/10 text-error' },
-} as const
 const groups = computed(() => {
   const byGroup = new Map<
     string,
     {
       label: string
-      items: { card: Resource; policy: keyof typeof accessAppearance; href?: string }[]
+      items: { card: Resource; policy: OperationPolicy; href?: string }[]
     }
   >()
   for (const card of visible.value) {
-    const declared = card.available ? card.group?.trim() : undefined
-    // Display aliases leave operation identities and saved permissions untouched.
-    const label =
-      card.available && card.operationId === 'starter.product-unpublish'
-        ? 'Products'
-        : declared && (catalogGroupLabels.get(declared.toLowerCase()) ?? declared)
+    const label = card.available ? operationGroupLabel(card.group, card.operationId) : undefined
     const key = card.remote ? 'remote' : label ? `operation:${label}` : 'other'
     const group = byGroup.get(key) ?? {
       label: card.remote ? 'Remote connections' : label || 'Other connections',
@@ -163,13 +144,8 @@ function focusDetailsBody(event: Event) {
   detailsBody.value?.focus()
 }
 
-function accessType(confirmed?: boolean, policy?: Resource['policy']) {
-  if (policy === 'delegated') return t('Changes without per-action confirmation')
-  return t(
-    (policy ?? (confirmed ? 'confirmed' : 'read')) === 'confirmed'
-      ? 'Operator-confirmed action'
-      : 'Read access',
-  )
+function accessType(confirmed?: boolean, policy?: OperationPolicy) {
+  return t(operationAppearance[policy ?? (confirmed ? 'confirmed' : 'read')].label)
 }
 
 function connectionType(connection: Resource['connections'][number]) {
@@ -318,8 +294,9 @@ async function revoke(path: string, id: string, event: MouseEvent) {
     <p v-if="error" role="alert" class="text-error">{{ t(error) }}</p>
     <section
       v-if="remoteURL"
+      id="remote-mcp"
       aria-labelledby="agent-remote-heading"
-      class="flex min-w-0 items-start gap-3 rounded-xl border border-border-primary bg-card px-4 py-3.5 sm:px-5"
+      class="flex min-w-0 scroll-mt-20 items-start gap-3 rounded-xl border border-border-primary bg-card px-4 py-3.5 sm:px-5"
     >
       <span
         aria-hidden="true"
@@ -397,10 +374,10 @@ async function revoke(path: string, id: string, event: MouseEvent) {
                         type="button"
                         :aria-label="accessType(card.confirmed, policy)"
                         class="grid size-7 shrink-0 place-items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-9"
-                        :class="accessAppearance[policy].tone"
+                        :class="operationAppearance[policy].tone"
                       >
                         <component
-                          :is="accessAppearance[policy].icon"
+                          :is="operationAppearance[policy].icon"
                           class="size-4"
                           aria-hidden="true"
                         />

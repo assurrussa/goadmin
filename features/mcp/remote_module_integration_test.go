@@ -38,6 +38,7 @@ const (
 	remoteTestCallback      = "http://127.0.0.1:35285/callback"
 	remoteTestLogin         = "/auth/login"
 	remoteTestCatalog       = "/agent-connections"
+	remoteTestIssued        = remoteTestCatalog + "/access"
 	remoteTestVerifier      = "remote-integration-test-pkce-verifier-0123456789abcdef"
 	remoteTestState         = "goadmin-integration-oauth-state"
 	remoteTestParamClient   = "client_id"
@@ -98,7 +99,7 @@ func (r remoteIntegrationClient) browser(method, path, body string, csrf bool) r
 			require.NotEmpty(r.t, request.Header.Get("X-CSRF-Token"))
 		}
 	}
-	inertiaPage := strings.HasPrefix(path, remoteTestAuthorize) || path == remoteTestCatalog
+	inertiaPage := strings.HasPrefix(path, remoteTestAuthorize) || path == remoteTestCatalog || path == remoteTestIssued
 	if path == "/auth/logout" || method == http.MethodGet && inertiaPage {
 		request.Header.Set("X-Inertia", "true")
 	}
@@ -388,6 +389,37 @@ func (r remoteIntegrationClient) requireRead(token string) {
 	require.Equal(r.t, "Product over Remote MCP", called.Result.Content.Rows[0].Title)
 }
 
+func (r remoteIntegrationClient) requireIssuedAccess() {
+	r.t.Helper()
+	response := r.browser(http.MethodGet, remoteTestIssued, "", false)
+	require.Equal(r.t, http.StatusOK, response.status, string(response.body))
+	var page struct {
+		Component string `json:"component"`
+		Props     struct {
+			Resources []struct {
+				Connections []struct {
+					ClientID   string `json:"clientId"`
+					Operations []struct {
+						ID     string `json:"id"`
+						Title  string `json:"title"`
+						Policy string `json:"policy"`
+					} `json:"operations"`
+				} `json:"connections"`
+			} `json:"resources"`
+		} `json:"props"`
+	}
+	require.NoError(r.t, json.Unmarshal(response.body, &page))
+	require.Equal(r.t, "agent/IssuedAccess", page.Component)
+	require.Len(r.t, page.Props.Resources, 1)
+	require.Len(r.t, page.Props.Resources[0].Connections, 1)
+	connection := page.Props.Resources[0].Connections[0]
+	require.Equal(r.t, remoteTestClient, connection.ClientID)
+	require.Len(r.t, connection.Operations, 1)
+	require.Equal(r.t, "read.agent.products", connection.Operations[0].ID)
+	require.Equal(r.t, "read", connection.Operations[0].Policy)
+	require.NotEmpty(r.t, connection.Operations[0].Title)
+}
+
 func TestRemoteModuleNativeConsentAndBearerLifecycle(t *testing.T) {
 	client, password := newRemoteIntegrationClient(t)
 	client.checkMetadata()
@@ -416,6 +448,7 @@ func TestRemoteModuleNativeConsentAndBearerLifecycle(t *testing.T) {
 	}
 	tokens := client.exchange(values)
 	client.requireRead(tokens.Access)
+	client.requireIssuedAccess()
 	logout := client.browser(http.MethodDelete, "/auth/logout", "", true)
 	require.Contains(t, []int{http.StatusFound, http.StatusSeeOther}, logout.status, string(logout.body))
 	client.requireRead(tokens.Access)
