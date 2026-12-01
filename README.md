@@ -7,6 +7,7 @@ facade instead of copying admin internals.
 ![GoAdmin Ocean theme on the users page with a status filter next to search](docs/screenshots/ocean-users-light.png)
 
 [Compare the default light/dark themes and run the local UI demos](docs/presentation-demo.md).
+[See the v0.35.0 screenshot gallery](docs/screenshots/v0.35.0/).
 
 - **Embed in your Go host:** use the [supported host facade](docs/consumer-guide.md), with [prebuilt UI assets](host/assets.go) embedded in the module; no separate Node server is needed in production.
 - **Choose your capabilities:** enable [explicit optional modules](docs/consumer-guide.md#know-which-parts-are-required) and adapt the UI through [theme extensions](docs/theme-customization.md).

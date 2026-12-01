@@ -11,6 +11,10 @@ hosted Remote MCP client checks use an isolated synthetic probe.
 
 ## Review the visual evidence
 
+The [v0.35.0 screenshot gallery](screenshots/v0.35.0/) shows the merged
+catalog, shift permissions, Remote OAuth consent and issued access in Ocean
+and Topbar. The galleries below record the original design and stdio checks.
+
 Compare the same filename in each pair of galleries. The synthetic product,
 English locale, reduced motion and viewports match. Each pack shows the
 Products list, detail, edit, unpublish dialog and branding settings at
