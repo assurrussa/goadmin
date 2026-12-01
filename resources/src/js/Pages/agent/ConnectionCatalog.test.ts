@@ -166,6 +166,60 @@ it('shows and revokes a durable OAuth connection without offering stdio export',
   }
 })
 
+it('groups built-in operations, labels custom groups and shows descriptions beside the policy', () => {
+  applyLocale('ru')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const resources = [
+    { path: '/agent/products', title: 'Catalog list', group: 'products', policy: 'read' },
+    {
+      path: '/agent/product-events',
+      title: 'Journal',
+      group: 'product-events',
+      description: 'Journal description.',
+      policy: 'read',
+    },
+    {
+      path: '/agent/product-unpublish',
+      title: 'Unpublish',
+      operationId: 'starter.product-unpublish',
+      group: 'starter',
+      policy: 'confirmed',
+    },
+    {
+      path: '/agent/products-edit',
+      title: 'Edit draft',
+      group: 'Products',
+      policy: 'delegated',
+      tools: [{ name: 'edit_draft', description: 'Internal tool' }],
+    },
+    { path: '/agent/requests', title: 'Read requests', group: 'requests' },
+    { path: '/agent/logs', title: 'Audit log', group: 'Host operations' },
+  ].map((card) => ({ ...card, available: true, connections: [] }))
+  const app = createApp(Connections, { resources })
+  app.mount(root)
+  try {
+    const groups = [...root.querySelectorAll('[role="group"]')]
+    expect(groups.map((group) => group.firstElementChild?.textContent?.trim())).toEqual([
+      'Товары',
+      'Заявки',
+      'Host operations',
+    ])
+    expect(
+      [...groups[0].querySelectorAll('h2')].map((heading) => heading.textContent?.trim()),
+    ).toEqual(['Catalog list', 'Journal', 'Unpublish', 'Edit draft'])
+    expect(groups[0].textContent).toContain('Journal description.')
+    expect(groups[0].textContent).toContain('Действие с подтверждением оператора')
+    expect(groups[0].textContent).toContain('Изменения без подтверждения каждого действия')
+    expect(groups[0].textContent).not.toContain('edit_draft')
+    expect(root.querySelectorAll('[role="checkbox"]')).toHaveLength(resources.length)
+  } finally {
+    app.unmount()
+    root.remove()
+    applyLocale('en')
+  }
+})
+
 it('keeps resource permissions and the individual connection in its own Details dialog', async () => {
   applyLocale('en')
   const root = document.createElement('div')

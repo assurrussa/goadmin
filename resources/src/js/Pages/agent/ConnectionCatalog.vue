@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { Link } from '@inertiajs/vue3'
+import { Cable, Eye, LockKeyhole, Network, Pencil, ShieldCheck } from 'lucide-vue-next'
 import AppHead from '@/components/layout/AppHead.vue'
 import PermissionTemplates from '@/components/agent/PermissionTemplates.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
@@ -50,6 +51,39 @@ watch(
   { immediate: true },
 )
 const visible = computed(() => cards.value.filter((r) => r.available || r.connections.length))
+const catalogGroupLabels = new Map([
+  ['products', 'Products'],
+  ['product-events', 'Products'],
+  ['requests', 'Requests'],
+])
+const accessAppearance = {
+  read: { icon: Eye, tone: 'bg-info/10 text-info', badge: 'info' },
+  confirmed: { icon: ShieldCheck, tone: 'bg-warning/10 text-warning', badge: 'warning' },
+  delegated: { icon: Pencil, tone: 'bg-error/10 text-error', badge: 'outline' },
+} as const
+const groups = computed(() => {
+  const byGroup = new Map<
+    string,
+    { label: string; items: { card: Resource; policy: keyof typeof accessAppearance }[] }
+  >()
+  for (const card of visible.value) {
+    const declared = card.available ? card.group?.trim() : undefined
+    // Display aliases leave operation identities and saved permissions untouched.
+    const label =
+      card.available && card.operationId === 'starter.product-unpublish'
+        ? 'Products'
+        : declared && (catalogGroupLabels.get(declared.toLowerCase()) ?? declared)
+    const key = card.remote ? 'remote' : label ? `operation:${label}` : 'other'
+    const group = byGroup.get(key) ?? {
+      label: card.remote ? 'Remote connections' : label || 'Other connections',
+      items: [],
+    }
+    group.items.push({ card, policy: card.policy ?? (card.confirmed ? 'confirmed' : 'read') })
+    byGroup.set(key, group)
+  }
+  return Array.from(byGroup, ([key, group]) => ({ key, ...group }))
+})
+
 const exporting = ref(false)
 const revoking = ref(new Set<string>())
 const failedRevocations = ref(new Set<string>())
@@ -94,7 +128,11 @@ function focusDetailsBody(event: Event) {
 
 function accessType(confirmed?: boolean, policy?: Resource['policy']) {
   if (policy === 'delegated') return t('Changes without per-action confirmation')
-  return t(confirmed ? 'Operator-confirmed action' : 'Read access')
+  return t(
+    (policy ?? (confirmed ? 'confirmed' : 'read')) === 'confirmed'
+      ? 'Operator-confirmed action'
+      : 'Read access',
+  )
 }
 
 function connectionType(connection: Resource['connections'][number]) {
@@ -197,20 +235,28 @@ async function revoke(path: string, id: string, event: MouseEvent) {
 <template>
   <AppHead :title="t('Agent connections')" />
   <div class="mx-auto max-w-4xl space-y-5">
-    <header class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-      <div class="max-w-[46ch] space-y-1">
-        <h1 ref="title" tabindex="-1" class="text-xl font-semibold text-text-primary">
-          {{ t('Agent connections') }}
-        </h1>
-        <p v-if="visible.some((card) => card.available)" class="text-sm text-text-secondary">
-          {{
-            t(
-              shiftAvailable
-                ? 'Shift access lasts up to 8 hours and ends when you sign out.'
-                : 'Access lasts up to 15 minutes and ends when you sign out.',
-            )
-          }}
-        </p>
+    <header class="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+      <div class="flex min-w-0 items-start gap-3">
+        <span
+          aria-hidden="true"
+          class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary sm:size-12"
+        >
+          <Network class="size-5 sm:size-6" />
+        </span>
+        <div class="max-w-[46ch] space-y-1">
+          <h1 ref="title" tabindex="-1" class="text-xl font-semibold text-text-primary sm:text-2xl">
+            {{ t('Agent connections') }}
+          </h1>
+          <p v-if="visible.some((card) => card.available)" class="text-sm text-text-secondary">
+            {{
+              t(
+                shiftAvailable
+                  ? 'Shift access lasts up to 8 hours and ends when you sign out.'
+                  : 'Access lasts up to 15 minutes and ends when you sign out.',
+              )
+            }}
+          </p>
+        </div>
       </div>
       <div class="flex flex-wrap gap-2">
         <AppButton v-if="shiftAvailable" as-child>
@@ -234,113 +280,165 @@ async function revoke(path: string, id: string, event: MouseEvent) {
     <p v-if="message" role="status">{{ t(message) }}</p>
     <p v-if="error" role="alert" class="text-error">{{ t(error) }}</p>
     <p v-if="!visible.length" class="text-text-secondary">{{ t('No connections available.') }}</p>
-    <div
-      v-else
-      class="divide-y divide-border-primary rounded-xl border border-border-primary bg-card"
-    >
-      <section
-        v-for="card in visible"
-        :key="card.path"
-        :aria-labelledby="resourceHeading(card.path)"
-        class="space-y-3 px-4 py-3 sm:px-5"
+    <div v-else class="space-y-4">
+      <div
+        v-for="group in groups"
+        :key="group.key"
+        role="group"
+        :aria-labelledby="`agent-group-${encodeURIComponent(group.key)}`"
+        class="overflow-hidden rounded-xl border border-border-primary bg-card"
       >
-        <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-          <div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-            <h2
-              :id="resourceHeading(card.path)"
-              class="min-w-0 break-words text-sm font-semibold text-text-primary"
-            >
-              {{ resourceTitle(card) }}
-            </h2>
-            <AppBadge
-              v-if="card.available"
-              :variant="card.confirmed || card.policy === 'delegated' ? 'warning' : 'secondary'"
-            >
-              {{ accessType(card.confirmed, card.policy) }}
-            </AppBadge>
-            <span v-else-if="!card.remote" class="text-sm text-text-secondary">{{
-              t('Access unavailable')
-            }}</span>
-          </div>
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <FormCheckbox
-              v-if="card.available"
-              :label="t('Include in configuration')"
-              :model-value="paths.includes(card.path)"
-              :disabled="exporting || (paths.length >= 32 && !paths.includes(card.path))"
-              @update:model-value="select(card.path, $event)"
-            />
-            <Link
-              v-if="card.available && !shiftAvailable"
-              :href="card.path + '/connect'"
-              class="goadmin-link text-sm"
-            >
-              {{ t('Open connection') }}
-            </Link>
-            <AppButton
-              size="sm"
-              variant="outline"
-              aria-haspopup="dialog"
-              :aria-label="detailsLabel(card)"
-              @click="showDetails(card, $event)"
-            >
-              {{ t('Details') }}
-            </AppButton>
-          </div>
-        </div>
-        <ul
-          v-if="card.connections.length"
-          :aria-label="t('Active connections')"
-          class="divide-y divide-border-primary rounded-lg border border-border-primary"
+        <div
+          :id="`agent-group-${encodeURIComponent(group.key)}`"
+          class="border-b border-border-primary bg-secondary/50 px-4 py-2.5 text-sm font-semibold text-text-primary [overflow-wrap:anywhere] sm:px-5"
         >
-          <li v-for="connection in card.connections" :key="connection.id" class="px-3 py-1.5">
-            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <div
-                :id="connectionKey(card.path, connection.id)"
-                class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 break-words text-sm"
-              >
-                <span class="font-medium">
-                  {{ connectionType(connection) }}
-                </span>
+          {{ t(group.label) }}
+        </div>
+        <div class="divide-y divide-border-primary">
+          <section
+            v-for="{ card, policy } in group.items"
+            :key="card.path"
+            :aria-labelledby="resourceHeading(card.path)"
+            class="space-y-3 px-4 py-3.5 sm:px-5"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+              <div class="flex min-w-0 flex-[1_1_18rem] items-start gap-3">
                 <span
-                  v-if="!card.available && connection.kind !== 'oauth'"
-                  class="text-text-secondary"
+                  aria-hidden="true"
+                  class="grid size-9 shrink-0 place-items-center rounded-lg"
+                  :class="
+                    card.available
+                      ? accessAppearance[policy].tone
+                      : 'bg-secondary text-text-secondary'
+                  "
                 >
-                  {{ accessType(connection.kind === 'confirmed', connection.kind) }}
+                  <component
+                    :is="
+                      card.remote
+                        ? Cable
+                        : card.available
+                          ? accessAppearance[policy].icon
+                          : LockKeyhole
+                    "
+                    class="size-4"
+                  />
                 </span>
-                <span class="text-text-secondary">
-                  {{ t('Expires') }}
-                  <time :datetime="connection.expiresAt">{{
-                    formatDateTime(connection.expiresAt)
-                  }}</time>
-                </span>
-                <code
-                  v-if="card.connections.length > 1"
-                  class="text-xs text-text-secondary [overflow-wrap:anywhere]"
-                >
-                  {{ shortConnectionID(card, connection.id) }}
-                </code>
+                <div class="min-w-0 space-y-1">
+                  <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <h2
+                      :id="resourceHeading(card.path)"
+                      class="min-w-0 text-sm font-semibold text-text-primary [overflow-wrap:anywhere]"
+                    >
+                      {{ resourceTitle(card) }}
+                    </h2>
+                    <AppBadge
+                      v-if="card.available"
+                      :variant="accessAppearance[policy].badge"
+                      :class="
+                        policy === 'delegated'
+                          ? 'border-error/30 bg-error/10 text-error'
+                          : undefined
+                      "
+                    >
+                      {{ accessType(card.confirmed, policy) }}
+                    </AppBadge>
+                    <span v-else-if="!card.remote" class="text-sm text-text-secondary">
+                      {{ t('Access unavailable') }}
+                    </span>
+                  </div>
+                  <p
+                    v-if="card.remote || (card.available && card.description)"
+                    class="text-sm text-text-secondary [overflow-wrap:anywhere]"
+                  >
+                    {{
+                      card.remote
+                        ? t('Revoke this OAuth grant to end access before it expires.')
+                        : t(card.description || '')
+                    }}
+                  </p>
+                </div>
               </div>
-              <AppButton
-                size="sm"
-                variant="ghost"
-                :aria-describedby="`${resourceHeading(card.path)} ${connectionKey(card.path, connection.id)}`"
-                :loading="revoking.has(connectionKey(card.path, connection.id))"
-                @click="revoke(card.path, connection.id, $event)"
-              >
-                {{ t('Revoke') }}
-              </AppButton>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <FormCheckbox
+                  v-if="card.available"
+                  :label="t('Include in configuration')"
+                  :model-value="paths.includes(card.path)"
+                  :disabled="exporting || (paths.length >= 32 && !paths.includes(card.path))"
+                  @update:model-value="select(card.path, $event)"
+                />
+                <Link
+                  v-if="card.available && !shiftAvailable"
+                  :href="card.path + '/connect'"
+                  class="goadmin-link text-sm"
+                >
+                  {{ t('Open connection') }}
+                </Link>
+                <AppButton
+                  size="sm"
+                  variant="outline"
+                  aria-haspopup="dialog"
+                  :aria-label="detailsLabel(card)"
+                  @click="showDetails(card, $event)"
+                >
+                  {{ t('Details') }}
+                </AppButton>
+              </div>
             </div>
-            <p
-              v-if="failedRevocations.has(connectionKey(card.path, connection.id))"
-              role="alert"
-              class="mt-2 text-sm text-error"
+            <ul
+              v-if="card.connections.length"
+              :aria-label="t('Active connections')"
+              class="divide-y divide-border-primary rounded-lg border border-border-primary"
             >
-              {{ t('Reload this page to check connection status.') }}
-            </p>
-          </li>
-        </ul>
-      </section>
+              <li v-for="connection in card.connections" :key="connection.id" class="px-3 py-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div
+                    :id="connectionKey(card.path, connection.id)"
+                    class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 break-words text-sm"
+                  >
+                    <span class="font-medium">
+                      {{ connectionType(connection) }}
+                    </span>
+                    <span
+                      v-if="!card.available && connection.kind !== 'oauth'"
+                      class="text-text-secondary"
+                    >
+                      {{ accessType(connection.kind === 'confirmed', connection.kind) }}
+                    </span>
+                    <span class="text-text-secondary">
+                      {{ t('Expires') }}
+                      <time :datetime="connection.expiresAt">{{
+                        formatDateTime(connection.expiresAt)
+                      }}</time>
+                    </span>
+                    <code
+                      v-if="card.connections.length > 1"
+                      class="text-xs text-text-secondary [overflow-wrap:anywhere]"
+                    >
+                      {{ shortConnectionID(card, connection.id) }}
+                    </code>
+                  </div>
+                  <AppButton
+                    size="sm"
+                    variant="ghost"
+                    :aria-describedby="`${resourceHeading(card.path)} ${connectionKey(card.path, connection.id)}`"
+                    :loading="revoking.has(connectionKey(card.path, connection.id))"
+                    @click="revoke(card.path, connection.id, $event)"
+                  >
+                    {{ t('Revoke') }}
+                  </AppButton>
+                </div>
+                <p
+                  v-if="failedRevocations.has(connectionKey(card.path, connection.id))"
+                  role="alert"
+                  class="mt-2 text-sm text-error"
+                >
+                  {{ t('Reload this page to check connection status.') }}
+                </p>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </div>
     </div>
 
     <Dialog v-model:open="detailsOpen">
