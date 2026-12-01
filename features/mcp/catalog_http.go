@@ -218,8 +218,10 @@ func (h catalogHandler) page(c fiber.Ctx) error {
 		}
 		cards = append(cards, card)
 	}
-	if h.catalog.remote != nil {
-		connections, err := h.catalog.remote.catalogConnections(c.Context(), session.actor)
+	props := map[string]any{"shiftAvailable": h.catalog.shift != nil}
+	if remote := h.catalog.remote; remote != nil {
+		props["remoteURL"] = remote.resource
+		connections, err := remote.catalogConnections(c.Context(), session.actor)
 		if err != nil && !errors.Is(err, errRemoteGrantUnavailable) {
 			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
 		}
@@ -227,7 +229,8 @@ func (h catalogHandler) page(c fiber.Ctx) error {
 			cards = append(cards, catalogCard{Path: remoteResourcePath, Title: "Remote MCP", Remote: true, Connections: connections})
 		}
 	}
-	return h.app.Render(c, "agent/ConnectionCatalog", map[string]any{"resources": cards, "shiftAvailable": h.catalog.shift != nil})
+	props["resources"] = cards
+	return h.app.Render(c, "agent/ConnectionCatalog", props)
 }
 
 func (h catalogHandler) exportConfig(c fiber.Ctx) error {

@@ -195,6 +195,7 @@ func TestReadOnlyResourcesKeepIndependentGrantsUntilBrowserLogout(t *testing.T) 
 	require.Contains(t, string(body), "search_products")
 	require.NotContains(t, string(body), "search_orders")
 	require.NotContains(t, string(body), "propose_catalog_action")
+	require.NotContains(t, string(body), `"remoteURL"`)
 	var catalogPage struct {
 		Props struct {
 			Resources []mcp.OperationDescriptor `json:"resources"`

@@ -1,1 +1,0 @@
-import{t as e,ai as o}from"./app.js";import{d as s,x as i,V as l,W as n,C as d,B as t}from"./editor-BGrGOLTf.js";const m=s({__name:"AppHead",props:{title:String},setup(a){return(r,f)=>(i(),l(t(o),{title:a.title?`${t(e)(a.title)} — ${t(e)("Админка")}`:t(e)("Админка")},{default:n(()=>[d(r.$slots,"default")]),_:3},8,["title"]))}});export{m as _};

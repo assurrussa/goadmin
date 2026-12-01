@@ -166,7 +166,27 @@ it('shows and revokes a durable OAuth connection without offering stdio export',
   }
 })
 
-it('groups built-in operations, labels custom groups and shows descriptions beside the policy', () => {
+it('explains how to start a Remote connection before the first grant', () => {
+  applyLocale('en')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp(Connections, {
+    resources: [],
+    remoteURL: 'https://admin.example.test/mcp',
+  })
+  app.mount(root)
+  try {
+    expect(root.textContent).toContain('Add this address in ChatGPT or Codex CLI')
+    expect(root.querySelector('code')?.textContent).toBe('https://admin.example.test/mcp')
+    expect(root.textContent).not.toContain('No connections available.')
+    expect(root.querySelector('[role="checkbox"]')).toBeNull()
+  } finally {
+    app.unmount()
+    root.remove()
+  }
+})
+
+it('groups operations and exposes distinct access routes and named policy icons', () => {
   applyLocale('ru')
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -196,7 +216,7 @@ it('groups built-in operations, labels custom groups and shows descriptions besi
     { path: '/agent/requests', title: 'Read requests', group: 'requests' },
     { path: '/agent/logs', title: 'Audit log', group: 'Host operations' },
   ].map((card) => ({ ...card, available: true, connections: [] }))
-  const app = createApp(Connections, { resources })
+  const app = createApp(Connections, { resources, shiftAvailable: true })
   app.mount(root)
   try {
     const groups = [...root.querySelectorAll('[role="group"]')]
@@ -209,8 +229,20 @@ it('groups built-in operations, labels custom groups and shows descriptions besi
       [...groups[0].querySelectorAll('h2')].map((heading) => heading.textContent?.trim()),
     ).toEqual(['Catalog list', 'Journal', 'Unpublish', 'Edit draft'])
     expect(groups[0].textContent).toContain('Journal description.')
-    expect(groups[0].textContent).toContain('Действие с подтверждением оператора')
-    expect(groups[0].textContent).toContain('Изменения без подтверждения каждого действия')
+    expect(
+      groups[0].querySelector('button[aria-label="Действие с подтверждением оператора"]'),
+    ).not.toBeNull()
+    expect(
+      groups[0].querySelector('button[aria-label="Изменения без подтверждения каждого действия"]'),
+    ).not.toBeNull()
+    expect(groups[0].querySelector('button[aria-label="Доступ для чтения"]')).not.toBeNull()
+    expect(groups[0].querySelector('a[href="/agent/product-unpublish/connect"]')).not.toBeNull()
+    expect(groups[0].querySelector('a[href="/agent/products-edit/connect"]')).toBeNull()
+    const delegatedRow = groups[0].querySelector('section[aria-labelledby$="products-edit"]')
+    expect(delegatedRow?.querySelector('a[href="/agent-connections/shift"]')).not.toBeNull()
+    expect(delegatedRow?.querySelector('[role="checkbox"]')?.getAttribute('aria-label')).toBe(
+      'Добавить «Edit draft» в конфигурацию',
+    )
     expect(groups[0].textContent).not.toContain('edit_draft')
     expect(root.querySelectorAll('[role="checkbox"]')).toHaveLength(resources.length)
   } finally {
@@ -220,7 +252,7 @@ it('groups built-in operations, labels custom groups and shows descriptions besi
   }
 })
 
-it('keeps resource permissions and the individual connection in its own Details dialog', async () => {
+it('keeps permission details in the dialog and exposes the individual connection in the row', async () => {
   applyLocale('en')
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -249,7 +281,9 @@ it('keeps resource permissions and the individual connection in its own Details 
   try {
     expect(root.textContent).not.toContain('products:read')
     expect(root.textContent).not.toContain('search_products')
-    expect(root.querySelector('a[href="/agent/products/connect"]')).toBeNull()
+    expect(
+      root.querySelector('a[href="/agent/products/connect"]')?.getAttribute('aria-label'),
+    ).toBe('Connect Products individually')
     const trigger = root.querySelector<HTMLButtonElement>(
       'button[aria-label="Details for Products"]',
     )!
@@ -266,7 +300,8 @@ it('keeps resource permissions and the individual connection in its own Details 
     expect(dialog.textContent).toContain('search_products')
     expect(dialog.textContent).toContain('15 minutes')
     expect(dialog.textContent).not.toContain('requests:read')
-    expect(dialog.querySelector('a[href="/agent/products/connect"]')).not.toBeNull()
+    expect(dialog.textContent).toContain('Read access')
+    expect(dialog.querySelector('a[href="/agent/products/connect"]')).toBeNull()
     dialog.querySelector<HTMLButtonElement>('button[data-part="close"]')!.click()
     await vi.waitFor(() => {
       expect(document.querySelector('[role="dialog"]')).toBeNull()

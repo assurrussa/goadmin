@@ -37,6 +37,7 @@ const (
 	remoteTestClient        = "goadmin-integration-codex"
 	remoteTestCallback      = "http://127.0.0.1:35285/callback"
 	remoteTestLogin         = "/auth/login"
+	remoteTestCatalog       = "/agent-connections"
 	remoteTestVerifier      = "remote-integration-test-pkce-verifier-0123456789abcdef"
 	remoteTestState         = "goadmin-integration-oauth-state"
 	remoteTestParamClient   = "client_id"
@@ -97,7 +98,8 @@ func (r remoteIntegrationClient) browser(method, path, body string, csrf bool) r
 			require.NotEmpty(r.t, request.Header.Get("X-CSRF-Token"))
 		}
 	}
-	if (method == http.MethodGet && strings.HasPrefix(path, remoteTestAuthorize)) || path == "/auth/logout" {
+	inertiaPage := strings.HasPrefix(path, remoteTestAuthorize) || path == remoteTestCatalog
+	if path == "/auth/logout" || method == http.MethodGet && inertiaPage {
 		request.Header.Set("X-Inertia", "true")
 	}
 	result := r.send(request)
@@ -391,6 +393,22 @@ func TestRemoteModuleNativeConsentAndBearerLifecycle(t *testing.T) {
 	client.checkMetadata()
 	client.checkDynamicRegistration()
 	client.login(password)
+	catalog := client.browser(http.MethodGet, remoteTestCatalog, "", false)
+	require.Equal(t, http.StatusOK, catalog.status, string(catalog.body))
+	var page struct {
+		Props struct {
+			RemoteURL string `json:"remoteURL"`
+			Resources []struct {
+				Remote bool `json:"remote"`
+			} `json:"resources"`
+		} `json:"props"`
+	}
+	require.NoError(t, json.Unmarshal(catalog.body, &page))
+	require.Equal(t, resourcesOrigin+remoteTestResourcePath, page.Props.RemoteURL)
+	require.NotEmpty(t, page.Props.Resources)
+	for _, card := range page.Props.Resources {
+		require.False(t, card.Remote)
+	}
 	code := client.consent()
 	values := url.Values{
 		remoteTestParamGrant: {"authorization_code"}, remoteTestParamURI: {remoteTestCallback},
