@@ -31,7 +31,13 @@ func remoteFormRequest(c fiber.Ctx) (*http.Request, error) {
 }
 
 func remoteOAuthResponse(c fiber.Ctx, response *httptest.ResponseRecorder) error {
-	for key, values := range response.Header() {
+	header := response.Header()
+	for key, values := range header {
+		if key == fiber.HeaderContentType {
+			// Replace Fiber's default media type with Fosite's response type.
+			c.Set(key, header.Get(key))
+			continue
+		}
 		for _, value := range values {
 			c.Append(key, value)
 		}

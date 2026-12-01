@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"mime"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -354,6 +355,11 @@ func (r remoteIntegrationClient) exchange(values url.Values) remoteIntegrationTo
 	values.Set(remoteTestParamResource, resourcesOrigin+remoteTestResourcePath)
 	response := r.form(remoteTestToken, values)
 	require.Equal(r.t, http.StatusOK, response.status, string(response.body))
+	contentTypes := response.header.Values("Content-Type")
+	require.Len(r.t, contentTypes, 1)
+	mediaType, _, err := mime.ParseMediaType(contentTypes[0])
+	require.NoError(r.t, err)
+	require.Equal(r.t, "application/json", mediaType)
 	var tokens remoteIntegrationTokens
 	require.NoError(r.t, json.Unmarshal(response.body, &tokens))
 	require.Equal(r.t, "bearer", strings.ToLower(tokens.Type))
