@@ -13,6 +13,10 @@ async function call(client, tool, input, error) {
 
 export async function issuedAccessDiagnosisAcceptance({ page, expect }) {
   await page.goto('/agent-connections/access')
+  if (await page.locator('html').getAttribute('lang') !== 'en') {
+    await page.getByRole('button', { name: /^(Язык|Language)$/ }).click()
+    await page.getByRole('menuitemradio', { name: 'English', exact: true }).click()
+  }
   await expect(page.getByRole('heading', { name: 'Check operation access' })).toBeVisible()
   const select = name => page.locator('label').filter({
     has: page.getByText(name, { exact: true }),

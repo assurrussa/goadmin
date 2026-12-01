@@ -598,11 +598,11 @@ async function runCase(name, config) {
     await appearanceAcceptance({ page, context, browser, config, credentials, folder, name, expect, login, logout, result })
     check('appearance: account/history/owner fences, branding/public assets/reset, native guards, full theme/locale/density screen matrix, contrast, touch and browser zoom200')
     if (config.modules.includes('product-image-mcp')) {
+      await issuedAccessDiagnosisAcceptance({ page, expect })
+      check('issued MCP diagnosis finds a visible operation before a shift connection and explains the next step')
       await withDraftClient(config.url, path.join(folder, 'goadmin-mcp'), client =>
         draftProductMCP({ page, context, config, ownedSQL, client }))
       check('MCP stdio consent, recovery, replay and revoke, resumable TUS, private attachment preview and operator publish')
-      await issuedAccessDiagnosisAcceptance({ page, expect })
-      check('issued MCP diagnosis finds a visible operation before a shift connection and explains the next step')
       await confirmedReviewAcceptance({ page, config, folder, name, ownedSQL, expect,
         expectTransportFailure: url => { expectedReviewFailure = url } })
       check('two confirmed MCP actions share the review UI, keyboard order, narrow layouts and UUID status')
