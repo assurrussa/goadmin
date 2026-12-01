@@ -135,7 +135,7 @@ it('groups operations and keeps policy details accessible without selecting acce
     'Товары',
     'Заявки',
   ])
-  expect(groups[0].querySelectorAll('[role="checkbox"]')).toHaveLength(5)
+  expect(groups[0].querySelectorAll('[role="checkbox"]')).toHaveLength(6)
   expect(groups[1].querySelectorAll('[role="checkbox"]')).toHaveLength(1)
 
   const read = page.checkbox('Читать текст черновика товара')!
@@ -185,10 +185,72 @@ it('groups operations and keeps policy details accessible without selecting acce
   })
 
   const checkboxes = Array.from(page.root.querySelectorAll('[role="checkbox"]'))
-  expect(checkboxes).toHaveLength(operations.length + 1)
+  expect(checkboxes).toHaveLength(operations.length + 2)
   expect(checkboxes.every((element) => element.getAttribute('aria-checked') === 'false')).toBe(true)
   expect(page.button('Разрешить доступ')?.disabled).toBe(true)
   expect(http).not.toHaveBeenCalled()
+})
+
+it('selects only the requested group and submits the final choice after approval', async () => {
+  const page = setup()
+  const group = page.checkbox('Select all in this group')!
+  const draft = page.checkbox('Read draft product text')!
+  const requests = page.checkbox('Read requests')!
+  const summary = page.root.querySelector('aside')!
+  const approval = page.button('Allow access')!
+
+  expect(approval.disabled).toBe(true)
+  draft.click()
+  requests.click()
+  await nextTick()
+  expect(group.getAttribute('aria-checked')).toBe('false')
+
+  group.click()
+  await nextTick()
+  expect(group.getAttribute('aria-checked')).toBe('true')
+  expect(summary.textContent).toContain('Permissions selected: 6')
+
+  group.click()
+  await nextTick()
+  expect(group.getAttribute('aria-checked')).toBe('false')
+  expect(draft.getAttribute('aria-checked')).toBe('false')
+  expect(requests.getAttribute('aria-checked')).toBe('true')
+  expect(summary.textContent).toContain('Permissions selected: 1')
+
+  requests.click()
+  group.click()
+  await nextTick()
+  expect(Array.from(summary.querySelectorAll('li'), (item) => item.textContent?.trim())).toEqual([
+    'Read draft product text',
+    'Read catalog',
+    'Read product journal',
+    'Review withdrawal',
+    'Edit draft product text',
+  ])
+  expect(http).not.toHaveBeenCalled()
+
+  http.mockResolvedValueOnce(new Response(null, { status: 503 }))
+  approval.click()
+  await vi.waitFor(() => {
+    expect(http).toHaveBeenCalledExactlyOnceWith(
+      submitURL,
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          intent,
+          operations: [
+            'starter.products-read-draft',
+            'read.agent.products',
+            'read.agent.product-events',
+            'starter.product-unpublish',
+            'starter.products-edit-draft',
+          ],
+          offline: false,
+          decline: false,
+        }),
+      }),
+    )
+  })
 })
 
 it('loads templates against the Remote operation catalog', async () => {
@@ -261,6 +323,7 @@ it('directs the operator to restart from the MCP client when the request is stal
     expect(alert).not.toContain('Check your access and try again')
     expect(page.button('Allow access')?.disabled).toBe(true)
     expect(page.button('Deny access')?.disabled).toBe(true)
+    expect(page.checkbox('Select all in this group')?.hasAttribute('disabled')).toBe(true)
   })
   expect(http).toHaveBeenCalledTimes(1)
 })
