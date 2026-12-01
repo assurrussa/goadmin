@@ -19,9 +19,13 @@ export async function confirmedReviewAcceptance({ page, config, folder, name, ow
   const owner = await page.locator('#app').evaluate(root => JSON.parse(root.dataset.page).props.authuser.idExact)
   assert.match(owner, /^[1-9]\d*$/)
   const sql = statement => ownedSQL(config, statement)
-  const product = sql(`INSERT INTO starter_products(owner_admin_id,name,description,stock,active,available,status)
-    VALUES(${owner},'Published review fixture','',0,true,'','published') RETURNING id`)
-  const request = sql("INSERT INTO starter_requests(subject) VALUES('Archive access fixture') RETURNING id")
+  const product = sql(`WITH inserted AS (
+    INSERT INTO starter_products(owner_admin_id,name,description,stock,active,available,status)
+    VALUES(${owner},'Published review fixture','',0,true,'','published') RETURNING id
+  ) SELECT id FROM inserted`)
+  const request = sql(`WITH inserted AS (
+    INSERT INTO starter_requests(subject) VALUES('Archive access fixture') RETURNING id
+  ) SELECT id FROM inserted`)
   assert.match(product, /^[1-9]\d*$/)
   assert.match(request, /^[1-9]\d*$/)
   const examples = [
