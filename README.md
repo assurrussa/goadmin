@@ -31,8 +31,13 @@ Deployed dependency versions and binary sizes were not verified. Frontend asset
 sizes are not whole-application footprints; these observations do not establish
 minimum requirements or performance guarantees.
 
-Choose a version from the [published releases](https://github.com/assurrussa/goadmin/releases/latest)
-and run `go get github.com/assurrussa/goadmin@<tag>`.
+Install the published [GoAdmin v0.35.0 release](https://github.com/assurrussa/goadmin/releases/tag/v0.35.0)
+in your Go module.
+
+```sh
+go get github.com/assurrussa/goadmin@v0.35.0
+```
+
 The current module selects GoAuth v0.18.0, gossoclient v0.6.1,
 GoNotify v0.6.0, GoUploads v0.13.0 and GoWebSocket v0.2.1 without sibling
 replacements. See the [release notes](RELEASING.md) for verification and
@@ -60,19 +65,31 @@ For a journal or directory, follow [Connect a read-only section](docs/crud.md#co
 For appearance, notifications and custom Inertia pages, use the
 [integration recipes](docs/integration-recipes.md) before selecting dependencies.
 
-The [standalone starter](examples/starter/README.md) runs the embedded admin,
-PostgreSQL with Docker Compose. Redis is an optional profile. Mail modules use
-NotifyHub when explicitly enabled. Once v0.35.0 is published, check out that
-tag. In its `examples/starter`, copy `.env.example` to
-`.env`, fill the required values, and run
-`GOADMIN_VERSION=v0.35.0 docker compose up --build`. This uses the release's
-embedded UI and requires no sibling checkouts. For a local release candidate, use source mode below. Open
-`http://localhost:8080`. The login page offers first-admin registration until
-an administrator exists. No administrator password is bundled.
+### Run the published starter
+
+The GoAdmin v0.35.0 starter uses PostgreSQL, Docker Compose and the release's
+embedded UI. Use the matching Git tag and Go module version. Redis and mail
+are opt-in. Mail modules use NotifyHub.
+
+```sh
+git clone --branch v0.35.0 --depth 1 https://github.com/assurrussa/goadmin.git
+cd goadmin/examples/starter
+cp .env.example .env
+# Set the required PostgreSQL values and secrets in .env before starting.
+GOADMIN_VERSION=v0.35.0 docker compose up --build
+```
+
+Follow the [starter environment setup](examples/starter/README.md#start-with-the-published-library)
+for the required values. On a fresh database, open
+`http://localhost:8080/auth/register`, enter `FIRST_ADMIN_SETUP_TOKEN` and
+create the first administrator. Then sign in at `http://localhost:8080`.
 
 The [confirmed action guide](docs/confirmed-actions.md) covers operator consent, proposal replay and host-owned transactions.
-The [Remote MCP starter guide](examples/starter/README.md#remote-mcp-source-candidate)
-covers the optional HTTPS OAuth connection and private draft image workflow.
+The [Remote MCP starter guide](examples/starter/README.md#enable-remote-mcp)
+covers the opt-in modules, HTTPS deployment, OAuth client registration,
+discovery checks and private draft image workflow.
+
+### Build the current source
 
 For source candidates, run `bash ../../scripts/starter-local.sh up --build` from
 `examples/starter` to build this checkout and its embedded UI together.

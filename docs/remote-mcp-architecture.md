@@ -1,11 +1,9 @@
 # Remote MCP for GoAdmin v0.35.0
 
-This decision covers the product implementation of MCP-04 and MCP-05. The
-[client acceptance record](design-mcp-acceptance.md#remote-mcp-client-compatibility)
-documents the HTTPS probe. The source candidate implements the opt-in issuer,
-shared read and delegated operations, durable confirmed review, and the
-starter's browser file transfer. External acceptance tracks a deployed build
-of the combined candidate.
+GoAdmin v0.35.0 includes the opt-in OAuth issuer, shared read and delegated
+operations, durable confirmed review and the starter's private browser file
+transfer. [Starter setup](../examples/starter/README.md#enable-remote-mcp)
+· [Client compatibility evidence](design-mcp-acceptance.md#remote-mcp-client-compatibility)
 
 ## Transport and authorization server
 

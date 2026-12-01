@@ -68,6 +68,7 @@
     "auth-session-hardening-followup.md",
     "ci.md",
     "dependency-advisory-review.md",
+    "design-mcp-acceptance.md",
     "implementation-notes.md",
     "presentation-demo.md",
     "presentation-packs-qa.md",

@@ -4,28 +4,33 @@ This is an independent host module using only supported goadmin imports.
 
 ## Start with the published library
 
-This mode needs Git, Docker Engine with Docker Compose, and OpenSSL to generate
-local secrets. After **GoAdmin v0.35.0** is published, use the starter from that
-tag with the published library and embedded UI. Until then, use the
-[current source](#run-the-current-source).
+Run the starter from the published **GoAdmin v0.35.0** tag with the matching
+library and its embedded UI. Install Git, Docker Engine with Docker Compose,
+and OpenSSL to generate local secrets.
 
 ```sh
 git clone --branch v0.35.0 --depth 1 https://github.com/assurrussa/goadmin.git
 cd goadmin/examples/starter
 cp .env.example .env
-# Fill the required values below before starting.
+# Set the required PostgreSQL values and secrets in .env before starting.
 GOADMIN_VERSION=v0.35.0 docker compose up --build
 ```
+
+Set `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` in `.env`. Generate
+separate values for `CSRF_SECRET` and `FIRST_ADMIN_SETUP_TOKEN` with
+`openssl rand -hex 32`. Generate `GOAUTH_SIGNING_KEY`, `GOAUTH_TOKEN_KEY` and
+`GOAUTH_ENVELOPE_KEY` with three separate `openssl rand -base64 32` calls.
+Keep `.env` private and untracked.
+
+On a fresh database, open `http://localhost:8080/auth/register`, enter
+`FIRST_ADMIN_SETUP_TOKEN` and create the first administrator. Then sign in
+at `http://localhost:8080`. The default starter uses PostgreSQL sessions and
+runs the selected migrations on startup.
 
 Keep the Git tag and `GOADMIN_VERSION` in your private `.env` in sync when
 upgrading. Read the release notes and run
 `make externalconsumer-published VERSION=v0.35.0` from the repository root
 with its Go toolchain. Then verify the selected starter modules in a browser.
-
-For either mode, copy `.env.example` to `.env` in the checkout you will run.
-Set PostgreSQL credentials, a unique CSRF secret, a first-admin setup token of
-at least 32 bytes, and three distinct 32-byte keys encoded with standard base64.
-Generate each key with `openssl rand -base64 32`. Keep `.env` private and untracked.
 
 ### Run the current source
 
@@ -33,8 +38,8 @@ The helper requires Bash and Docker Compose. The starter's `go.mod` uses
 this GoAdmin checkout and downloads its other Go dependencies at their
 declared versions.
 
-In `examples/starter`, configure `.env` as above, set
-`ADMIN_MODULES=products,product-events`, and run
+In `examples/starter`, copy `.env.example` to `.env` and set the same required
+values. Set `ADMIN_MODULES=products,product-events` and run
 `bash ../../scripts/starter-local.sh up --build`. This builds the checkout's
 server and embedded UI together.
 
@@ -279,7 +284,7 @@ Set `ADMIN_MODULES=requests` in `examples/starter/.env`, then run the command fo
 your checkout from `examples/starter`.
 
 - Current source: `bash ../../scripts/starter-local.sh up --build`.
-- After v0.35.0 is published: check out the v0.35.0 tag and run
+- Published v0.35.0: check out the v0.35.0 tag and run
   `GOADMIN_VERSION=v0.35.0 docker compose up --build`.
 
 The normal starter migration installs a shared PostgreSQL queue and six demo
@@ -425,11 +430,12 @@ configuration.
 
 ## Draft product editing
 
-Select `products,mcp-connections,product-draft-mcp` in current source mode or in the v0.35.0 starter after publication, then apply
-the starter migrations. Add `/agent/draft-products` and
-`/agent/products-edit-draft` as separate resource paths in the standard
-`goadmin-mcp` configuration. In the browser, select draft reading and
-explicitly approve editing. Permission templates can prefill that selection.
+Select `products,mcp-connections,product-draft-mcp` in current source mode or
+the published v0.35.0 starter, then apply the starter migrations. Add
+`/agent/draft-products` and `/agent/products-edit-draft` as separate resource
+paths in the standard `goadmin-mcp` configuration. In the browser, select
+draft reading and explicitly approve editing. Permission templates can
+prefill that selection.
 
 Create a draft product in the admin UI. The client reads its text and revision
 with `get_draft_product` and sends `edit_draft_product` with the product ID,
@@ -455,20 +461,29 @@ in both shells. To rerun the draft scenario on a retained starter, execute
 `node scripts/starter-smoke/draft-product-mcp.mjs <run-directory> default`
 from the repository root or pass `topbar` for that shell.
 
-## Remote MCP source candidate
+<a name="remote-mcp-source-candidate"></a>
 
-Select `mcp-connections,remote-mcp` alongside the resource modules you want to
-offer, for example `products,product-draft-mcp`. Set `ADMIN_URL` to the public
-HTTPS origin, apply the PostgreSQL migrations and use one web process. Connect
-the client to `<ADMIN_URL>/mcp`. GoAdmin serves its issuer under `/mcp/oauth`
-and publishes the protected-resource and issuer metadata at the standard
-well-known URLs. A compatible client supports Streamable HTTP, public-client
-OAuth with PKCE S256, and sends the exact MCP resource URL on authorization
-and token requests.
+## Enable Remote MCP
 
-Set `MCP_REMOTE_HMAC_KEY` to a dedicated random 32-byte key encoded as 64 hex
-characters. Supply it through the host's secret environment and keep it stable
-across restarts. Select at least one registration method:
+Remote MCP in GoAdmin v0.35.0 is opt-in. Start with the required
+[starter environment](#start-with-the-published-library). Add these
+values to `.env` for a draft-products example with ChatGPT Web.
+
+```dotenv
+ADMIN_URL=https://admin.example.com
+ADMIN_MODULES=products,mcp-connections,product-draft-mcp,remote-mcp
+MCP_REMOTE_CHATGPT_DCR=1
+```
+
+Use your public HTTPS origin without a path or trailing slash. Apply the
+PostgreSQL migrations and keep one active admin web process. The MCP endpoint
+is `<ADMIN_URL>/mcp`. The OAuth issuer is `<ADMIN_URL>/mcp/oauth`. A compatible
+client uses Streamable HTTP and public-client OAuth with PKCE S256, and sends
+the exact MCP endpoint as `resource` on authorization and token requests.
+
+Generate a dedicated `MCP_REMOTE_HMAC_KEY` with `openssl rand -hex 32` and
+store the 64-character hex value in the host's secret environment. Keep the
+key stable across restarts. Select at least one registration method.
 
 - Set `MCP_REMOTE_CHATGPT_DCR=1` to accept public ChatGPT dynamic client
   registration with its supported HTTPS callbacks. Repeating a registration
@@ -487,9 +502,60 @@ The CLI adds a suffix derived from the canonical MCP URL. Set the starter's
 `MCP_REMOTE_CLIENT_CALLBACK` to the resulting `redirect_uri`, including the
 suffix. Keep the authorization request's state and PKCE parameters private. [Codex callback configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration-and-callbacks)
 
-Open **Remote MCP setup** from the admin menu to find the server address.
-Start OAuth in the client, then sign in to GoAdmin and choose the operations
-to allow. The access token lasts five minutes. If the client requests
+### Start the published starter with Remote MCP
+
+Run the HTTPS reverse proxy on the Docker host and forward the public origin
+to the starter's loopback port, `127.0.0.1:8080` by default. Preserve the public
+Host header. In `examples/starter`, create `compose.remote.yaml` to pass the
+Remote MCP settings from `.env` to `admin`.
+
+```yaml
+services:
+  admin:
+    environment:
+      MCP_REMOTE_HMAC_KEY: ${MCP_REMOTE_HMAC_KEY:?set MCP_REMOTE_HMAC_KEY}
+      MCP_REMOTE_CHATGPT_DCR: ${MCP_REMOTE_CHATGPT_DCR:-0}
+      MCP_REMOTE_CLIENT_ID: ${MCP_REMOTE_CLIENT_ID:-}
+      MCP_REMOTE_CLIENT_CALLBACK: ${MCP_REMOTE_CLIENT_CALLBACK:-}
+```
+
+Run the following command from `examples/starter` in the v0.35.0 checkout.
+
+```sh
+GOADMIN_VERSION=v0.35.0 docker compose -f compose.yaml -f compose.remote.yaml up --build
+```
+
+For the [Dokploy source starter](#deploy-the-source-starter-on-dokploy), set the
+same Remote MCP values in Environment. `compose.dokploy.yaml` already forwards
+those values to `admin`.
+
+### Verify Remote MCP discovery and consent
+
+Query the deployed HTTPS origin before connecting a client.
+
+```sh
+origin=https://admin.example.com
+curl -fsS "$origin/.well-known/oauth-protected-resource/mcp"
+curl -fsS "$origin/.well-known/oauth-authorization-server/mcp/oauth"
+curl -sS -o /dev/null -w '%{http_code}\n' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  --data-binary '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "$origin/mcp"
+```
+
+Expect the exact `$origin/mcp` resource, the `$origin/mcp/oauth` issuer and
+`S256` in the issuer's `code_challenge_methods_supported`. The `tools/list`
+POST returns `401` without an OAuth access token.
+
+Create a draft you own in GoAdmin for a read-only smoke test. Connect the client
+to `https://admin.example.com/mcp`, start OAuth and approve only **Read draft
+product text**. In the client, list the allowed tools, then call
+`get_draft_product` with the draft's `product_id`. The result includes its
+name, description and revision. Revoke the connection from **Issued MCP
+access** and verify the client loses access. The **Remote MCP setup** page
+shows the address used by the client.
+
+The access token lasts five minutes. If the client requests
 `offline_access` and you allow it, the client can rotate the token until the
 grant expires or is revoked. The grant lasts up to eight hours from consent.
 For a native shift, request a code in the client and open
@@ -537,7 +603,7 @@ records the separate ChatGPT native attachment test.
 
 ## Confirmed product withdrawal
 
-Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. After v0.35.0 is published, install the matching client using `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.35.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
+Enable `ADMIN_MODULES=products,product-unpublish-mcp` and run the starter migration. The example requires a single starter process. Use the standard `goadmin-mcp -admin-url <origin> -resource-path /agent/product-unpublish` command. Install the matching client with `GOWORK=off go install github.com/assurrussa/goadmin/cmd/goadmin-mcp@v0.35.0`. The original `./cmd/product-unpublish-mcp` command still selects this action automatically. Use HTTPS for remote connections.
 
 1. Before the first call, generate and save a lowercase UUID for this proposal. Call `propose_unpublish` with `request_id`, a decimal `product_id` string and a required `reason` of up to 500 Unicode characters. The first call returns a verification URL and a code.
 2. In your native admin login, enter the code and select **Подключить**. You need the `products:unpublish` permission. The connection lasts up to 15 minutes. Repeat the same call to get the proposal's review URL.
@@ -560,7 +626,6 @@ and removes them on exit.
 ```sh
 python3 scripts/starter-smoke/confirmed-https.py --candidate
 python3 scripts/starter-smoke/confirmed-https.py --candidate --sessions redis
-# Run after v0.35.0 is published.
 python3 scripts/starter-smoke/confirmed-https.py --published v0.35.0 --draft-mcp
 ```
 
