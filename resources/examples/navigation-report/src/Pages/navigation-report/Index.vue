@@ -4,6 +4,7 @@ import { Link } from '@inertiajs/vue3'
 import AppHead from '@admin-core/components/layout/AppHead.vue'
 import { withNavigationReturn, type NavigationSource } from '@admin-core/navigation'
 
+defineOptions({ name: 'NavigationReportIndex' })
 const props = defineProps<{ period: string }>()
 const source: NavigationSource = {
   path: '/navigation-report',

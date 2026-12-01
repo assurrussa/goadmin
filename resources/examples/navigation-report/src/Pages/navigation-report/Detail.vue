@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import AppHead from '@admin-core/components/layout/AppHead.vue'
 
+defineOptions({ name: 'NavigationReportDetail' })
 defineProps<{ returnHref: string }>()
 </script>
 

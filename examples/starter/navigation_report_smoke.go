@@ -31,7 +31,7 @@ func (navigationReport) Descriptor() host.FeatureDescriptor {
 		ClientRequirements: []host.ClientExtensionRequirement{{
 			Key:         navigationReportKey,
 			APIVersion:  host.ClientExtensionAPIVersion,
-			Fingerprint: "sha256:502a9c1a5ed4ec1aa89f05f7d9f454297fec20c9abde3dc15eeb8118cf67e421",
+			Fingerprint: "sha256:d42610177f8288350b0006204479cae95caeca2b5e22a473e6df252e1fc7b985",
 		}},
 	}
 }
