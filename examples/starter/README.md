@@ -476,12 +476,12 @@ across restarts. Select at least one registration method:
   pre-registered public client and callback your client uses. A loopback HTTP
   callback requires its explicit address, port and path.
 
-For Codex CLI `0.171.0-alpha.13.2`, configure a fixed `oauth.callback_port`
-and the full `oauth.callback_url`, including the suffix specific to the
-canonical MCP URL. Store the exact same callback in the starter. A bare
-`/callback` path is insufficient for this client profile. Use only the
-`redirect_uri` field when comparing a login request. Keep its state and PKCE
-parameters private. [Codex callback configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration-and-callbacks)
+For Codex CLI `0.171.0-alpha.13.2`, set a fixed top-level
+`mcp_oauth_callback_port`. In `[mcp_servers.<name>.oauth]`, set `callback_url`
+to the loopback base path, for example `http://127.0.0.1:35486/callback`.
+The CLI adds a suffix derived from the canonical MCP URL. Set the starter's
+`MCP_REMOTE_CLIENT_CALLBACK` to the resulting `redirect_uri`, including the
+suffix. Keep the authorization request's state and PKCE parameters private. [Codex callback configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration-and-callbacks)
 
 Sign in as a native administrator and select the operations on the consent
 page. The Agent connections page displays the owner's Remote grants and can
