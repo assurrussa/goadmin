@@ -28,12 +28,12 @@ export async function withDraftClient(origin, binary, exercise) {
   }
 }
 
-async function mcpResult(client, name, input, expectedError) {
+async function mcpResult(client, name, input, expectedErrors = []) {
   const reply = await client.callTool(name, input)
-  assert.equal(reply.isError === true, Boolean(expectedError), name)
+  assert.equal(reply.isError === true, expectedErrors.length > 0, name)
   const { $goadmin, ...data } = reply.structuredContent
-  if (expectedError) {
-    assert.equal(data.error, expectedError, name)
+  if (expectedErrors.length > 0) {
+    assert.ok(expectedErrors.includes(data.error), `${name}: ${data.error}, expected ${expectedErrors.join(' or ')}`)
     return { ...data, routing: $goadmin }
   }
   return data
@@ -68,7 +68,8 @@ export async function draftProductMCP({ page, context: browserSession, config, o
     'goadmin_connect_' + createHash('sha256').update(resource).digest('hex').slice(0, 16),
   )
   assert.deepEqual(await listed(), [...bootstrap].sort(), 'private tools must be invisible before consent')
-  const pairing = await mcpResult(client, bootstrap[0], {}, 'authorization_required')
+  // A repeated smoke run can use the same origin with a saved shift from an earlier server.
+  const pairing = await mcpResult(client, bootstrap[0], {}, ['authorization_required', 'authorization_expired'])
   assert.equal(pairing.routing.next_action.kind, 'open_connection')
   assert.equal(pairing.verification_url, origin + '/agent-connections/shift')
   await page.goto(pairing.verification_url)
@@ -88,7 +89,7 @@ export async function draftProductMCP({ page, context: browserSession, config, o
   const record = await mcpResult(client, 'get_draft_product', { product_id: productID })
   const command = { request_id: randomUUID(), product_id: productID, revision: record.revision, name: 'Edited draft' }
   if (config.dropDraftReply) {
-    const lost = await mcpResult(client, 'edit_draft_product', command, 'outcome_unknown')
+    const lost = await mcpResult(client, 'edit_draft_product', command, ['outcome_unknown'])
     assert.deepEqual(lost.routing.next_action, {
       kind: 'get_status', tool: 'get_draft_product_edit', request_id: command.request_id,
     })
