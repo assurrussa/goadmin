@@ -26,7 +26,20 @@ interface TemplateList {
 }
 type Change = 'create' | 'copy' | 'rename' | 'replace' | 'delete'
 
-const props = defineProps<{ resources: Resource[]; selected: string[]; disabled?: boolean }>()
+const props = defineProps<{
+  resources: Resource[]
+  selected: string[]
+  disabled?: boolean
+  transport?: 'native' | 'remote'
+}>()
+const templatesTitle = computed(() =>
+  props.transport === 'remote' ? 'Remote MCP templates' : 'Agent connection templates',
+)
+const templatesEndpoint = computed(() =>
+  props.transport === 'remote'
+    ? '/agent-connections/templates?transport=remote'
+    : '/agent-connections/templates',
+)
 const emit = defineEmits<{ select: [paths: string[]] }>()
 const data = ref<TemplateList>()
 const id = ref('')
@@ -63,7 +76,7 @@ async function fetchTemplates(change?: Change) {
           }))
         : undefined,
   }
-  const response = await adminFetch('/agent-connections/templates', {
+  const response = await adminFetch(templatesEndpoint.value, {
     method: body ? 'POST' : 'GET',
     headers: body
       ? { 'Content-Type': 'application/json', Accept: 'application/json' }
@@ -71,6 +84,7 @@ async function fetchTemplates(change?: Change) {
     body: body ? JSON.stringify(body) : undefined,
     signal: request.signal,
     mode: 'same-origin',
+    referrerPolicy: body && props.transport === 'remote' ? 'strict-origin' : undefined,
     cache: 'no-store',
     redirect: 'error',
     handlesTransportFailure: true,
@@ -154,7 +168,10 @@ function chooseTemplate() {
 
 <template>
   <details class="space-y-3 rounded-lg border border-border-primary p-3" @toggle="toggle">
-    <summary class="cursor-pointer font-medium">{{ t('Personal permission templates') }}</summary>
+    <summary class="cursor-pointer font-medium">{{ t(templatesTitle) }}</summary>
+    <p class="text-sm text-text-secondary">
+      {{ t('A template fills in your selection. Confirm the client request to grant access.') }}
+    </p>
     <fieldset v-if="data" class="space-y-3" :disabled="busy || disabled">
       <label v-if="data.templates.length" class="block space-y-1 text-sm">
         <span>{{ t('Saved template') }}</span>

@@ -64,7 +64,7 @@ func shiftProof(origin, shiftID, path, challenge string) []byte {
 
 func canonicalShiftOrigin(origin *url.URL) string {
 	host, port := origin.Hostname(), origin.Port()
-	if (origin.Scheme == "https" && port == "443") || (origin.Scheme == "http" && port == "80") {
+	if (origin.Scheme == schemeHTTPS && port == "443") || (origin.Scheme == schemeHTTP && port == "80") {
 		port = ""
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {

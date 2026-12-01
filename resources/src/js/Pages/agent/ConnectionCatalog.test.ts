@@ -125,7 +125,135 @@ it('opens shift consent when enabled and revokes only the selected connection ro
   }
 })
 
-it('keeps resource permissions and the individual connection in its own Details dialog', async () => {
+it('shows and revokes a durable OAuth connection without offering stdio export', async () => {
+  applyLocale('en')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp(Connections, {
+    resources: [
+      {
+        path: '/mcp',
+        title: 'Remote MCP',
+        remote: true,
+        available: false,
+        connections: [{ id: 'remote-grant', kind: 'oauth', expiresAt: '2026-12-01T12:00:00Z' }],
+      },
+    ],
+  })
+  app.mount(root)
+  try {
+    expect(root.textContent).toContain('Remote MCP')
+    expect(root.textContent).toContain('OAuth')
+    expect(root.textContent).not.toContain('Access unavailable')
+    expect(root.querySelector('[role="checkbox"]')).toBeNull()
+    expect(root.querySelector('time')?.dateTime).toBe('2026-12-01T12:00:00Z')
+    const revoke = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Revoke',
+    )!
+    vi.mocked(adminFetch).mockResolvedValueOnce(new Response(null, { status: 204 }))
+    revoke.click()
+    await vi.waitFor(() => expect(root.querySelector('time')).toBeNull())
+    expect(adminFetch).toHaveBeenLastCalledWith(
+      '/agent-connections/revoke',
+      expect.objectContaining({
+        body: JSON.stringify({ path: '/mcp', connectionId: 'remote-grant' }),
+      }),
+    )
+  } finally {
+    app.unmount()
+    root.remove()
+    vi.mocked(adminFetch).mockReset()
+  }
+})
+
+it('explains how to start a Remote connection before the first grant', () => {
+  applyLocale('en')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp(Connections, {
+    resources: [],
+    remoteURL: 'https://admin.example.test/mcp',
+  })
+  app.mount(root)
+  try {
+    expect(root.textContent).toContain('MCP client that supports Streamable HTTP and OAuth')
+    expect(root.textContent).toContain('A registered client opens GoAdmin for consent.')
+    expect(root.querySelector('code')?.textContent).toBe('https://admin.example.test/mcp')
+    expect(root.textContent).not.toContain('No connections available.')
+    expect(root.querySelector('[role="checkbox"]')).toBeNull()
+  } finally {
+    app.unmount()
+    root.remove()
+  }
+})
+
+it('groups operations and exposes distinct access routes and named policy icons', () => {
+  applyLocale('ru')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const resources = [
+    { path: '/agent/products', title: 'Catalog list', group: 'products', policy: 'read' },
+    {
+      path: '/agent/product-events',
+      title: 'Journal',
+      group: 'product-events',
+      description: 'Journal description.',
+      policy: 'read',
+    },
+    {
+      path: '/agent/product-unpublish',
+      title: 'Unpublish',
+      operationId: 'starter.product-unpublish',
+      group: 'starter',
+      policy: 'confirmed',
+    },
+    {
+      path: '/agent/products-edit',
+      title: 'Edit draft',
+      group: 'Products',
+      policy: 'delegated',
+      tools: [{ name: 'edit_draft', description: 'Internal tool' }],
+    },
+    { path: '/agent/requests', title: 'Read requests', group: 'requests' },
+    { path: '/agent/logs', title: 'Audit log', group: 'Host operations' },
+  ].map((card) => ({ ...card, available: true, connections: [] }))
+  const app = createApp(Connections, { resources, shiftAvailable: true })
+  app.mount(root)
+  try {
+    const groups = [...root.querySelectorAll('[role="group"]')]
+    expect(groups.map((group) => group.firstElementChild?.textContent?.trim())).toEqual([
+      'Товары',
+      'Заявки',
+      'Host operations',
+    ])
+    expect(
+      [...groups[0].querySelectorAll('h2')].map((heading) => heading.textContent?.trim()),
+    ).toEqual(['Catalog list', 'Journal', 'Unpublish', 'Edit draft'])
+    expect(groups[0].textContent).toContain('Journal description.')
+    expect(
+      groups[0].querySelector('button[aria-label="Действие с подтверждением оператора"]'),
+    ).not.toBeNull()
+    expect(
+      groups[0].querySelector('button[aria-label="Изменения без подтверждения каждого действия"]'),
+    ).not.toBeNull()
+    expect(groups[0].querySelector('button[aria-label="Доступ для чтения"]')).not.toBeNull()
+    expect(groups[0].querySelector('a[href="/agent/product-unpublish/connect"]')).not.toBeNull()
+    expect(groups[0].querySelector('a[href="/agent/products-edit/connect"]')).toBeNull()
+    const delegatedRow = groups[0].querySelector('section[aria-labelledby$="products-edit"]')
+    expect(delegatedRow?.querySelector('a[href="/agent-connections/shift"]')).not.toBeNull()
+    expect(delegatedRow?.querySelector('[role="checkbox"]')?.getAttribute('aria-label')).toBe(
+      'Добавить «Edit draft» в конфигурацию',
+    )
+    expect(groups[0].textContent).not.toContain('edit_draft')
+    expect(root.querySelectorAll('[role="checkbox"]')).toHaveLength(resources.length)
+  } finally {
+    app.unmount()
+    root.remove()
+    applyLocale('en')
+  }
+})
+
+it('keeps permission details in the dialog and exposes the individual connection in the row', async () => {
   applyLocale('en')
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -154,7 +282,9 @@ it('keeps resource permissions and the individual connection in its own Details 
   try {
     expect(root.textContent).not.toContain('products:read')
     expect(root.textContent).not.toContain('search_products')
-    expect(root.querySelector('a[href="/agent/products/connect"]')).toBeNull()
+    expect(
+      root.querySelector('a[href="/agent/products/connect"]')?.getAttribute('aria-label'),
+    ).toBe('Connect Products individually')
     const trigger = root.querySelector<HTMLButtonElement>(
       'button[aria-label="Details for Products"]',
     )!
@@ -171,7 +301,8 @@ it('keeps resource permissions and the individual connection in its own Details 
     expect(dialog.textContent).toContain('search_products')
     expect(dialog.textContent).toContain('15 minutes')
     expect(dialog.textContent).not.toContain('requests:read')
-    expect(dialog.querySelector('a[href="/agent/products/connect"]')).not.toBeNull()
+    expect(dialog.textContent).toContain('Read access')
+    expect(dialog.querySelector('a[href="/agent/products/connect"]')).toBeNull()
     dialog.querySelector<HTMLButtonElement>('button[data-part="close"]')!.click()
     await vi.waitFor(() => {
       expect(document.querySelector('[role="dialog"]')).toBeNull()

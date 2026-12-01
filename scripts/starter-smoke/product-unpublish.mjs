@@ -228,14 +228,17 @@ function catalogResource(page, name) {
 }
 
 async function checkCatalogDetails(page, details) {
-  const individualLink = page.locator('a[href="/agent/products/connect"]')
-  const shift = page.locator('a[href="/agent-connections/shift"]')
+  const productRow = catalogResource(page, productLabel)
+  const individualLink = productRow.locator('a[href="/agent/products/connect"]')
+  const inlineActions = (await productRow.locator('[data-agent-catalog-actions]').count()) === 1
+  const shift = page.locator('header a[href="/agent-connections/shift"]')
   const shortAccess = /15 minutes|15 минут/
   const hasShift = await shift.isVisible()
   if (hasShift) {
     await expect(page.getByText(/8 hours|8 часов/)).toBeVisible()
     await expect(page.getByText(shortAccess)).not.toBeVisible()
-    await expect(individualLink).not.toBeVisible()
+    if (inlineActions) await expect(individualLink).toBeVisible()
+    else await expect(individualLink).not.toBeVisible()
   }
   await expect(page.getByText('products:read', { exact: true })).not.toBeVisible()
   await expect(page.getByText('search_products', { exact: true })).not.toBeVisible()
@@ -249,7 +252,9 @@ async function checkCatalogDetails(page, details) {
   await expect(dialog.getByText('search_products', { exact: true })).toBeVisible()
   await expect(dialog.getByText(/\bcategory\b/).first()).toBeVisible()
   if (hasShift) {
-    await expect(dialog.locator('a[href="/agent/products/connect"]')).toBeVisible()
+    const dialogLink = dialog.locator('a[href="/agent/products/connect"]')
+    if (inlineActions) await expect(dialogLink).not.toBeVisible()
+    else await expect(dialogLink).toBeVisible()
     await expect(dialog.getByText(shortAccess)).toBeVisible()
   }
   await capture(page, 'catalog-details')
@@ -273,6 +278,17 @@ async function checkCatalogDetails(page, details) {
     await expect(dialog).not.toBeVisible()
     await expect(details).toBeFocused()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
+    if (inlineActions) {
+      const catalogRow = process.env.QA_DRAFT_MCP === '1'
+        ? catalogResource(page, /^(Attach a draft image|Прикреплять изображение к черновику товара)$/)
+        : productRow
+      await expect.poll(() => catalogRow.evaluate((row) => {
+        const checkbox = row.querySelector('[role="checkbox"]').getBoundingClientRect()
+        const heading = row.querySelector('h2').getBoundingClientRect()
+        const actions = row.querySelector('[data-agent-catalog-actions]').getBoundingClientRect()
+        return checkbox.right < heading.left && heading.right <= actions.left && actions.top <= heading.top
+      })).toBe(true)
+    }
     await capture(page, 'catalog-mobile')
   } finally {
     await page.emulateMedia({ colorScheme: null })
@@ -343,7 +359,15 @@ async function shiftConsent(page, start, selection, { loseReply = false, scope =
   assert.equal(resources.some(resource => resource.policy === 'read'), scope !== 'action')
   assert.equal(resources.some(resource => resource.policy === 'confirmed'), scope !== 'reads')
   const groups = page.locator('fieldset').filter({ has: page.locator('[data-operation-path]') })
-  await expect(groups).toHaveCount(new Set(resources.map(resource => resource.group)).size)
+  const groupedList = await page.locator('[data-agent-permission-list]').count() > 0
+  const expectedGroups = resources.map((resource) => {
+    if (!groupedList) return resource.group
+    const name = resource.group?.toLowerCase()
+    if (resource.operationId === 'starter.product-unpublish' || ['products', 'product-events'].includes(name))
+      return 'Products'
+    return resource.group
+  })
+  await expect(groups).toHaveCount(new Set(expectedGroups).size)
   const boxes = page.locator('[data-operation-path]').getByRole('checkbox')
   await expect(boxes).toHaveCount({ action: 1, reads: 2, mixed: 2, all: 4 }[scope])
   const allow = page.getByRole('button', { name: /^(Allow selected access|Разрешить выбранные доступы)$/ })

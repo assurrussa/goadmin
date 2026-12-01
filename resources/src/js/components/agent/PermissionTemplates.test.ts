@@ -6,7 +6,14 @@ import PermissionTemplates from './PermissionTemplates.vue'
 
 vi.mock('@/http', () => ({ adminFetch: vi.fn() }))
 
-it('refreshes a template before applying only unchanged permissions in this consent', async () => {
+it.each([
+  { mode: 'native', props: {}, url: '/agent-connections/templates' },
+  {
+    mode: 'remote',
+    props: { transport: 'remote' },
+    url: '/agent-connections/templates?transport=remote',
+  },
+])('refreshes and applies only unchanged permissions for $mode', async ({ props, url }) => {
   applyLocale('en')
   const onSelect = vi.fn()
   const resources = [
@@ -37,7 +44,7 @@ it('refreshes a template before applying only unchanged permissions in this cons
   http.mockResolvedValueOnce(Response.json({ version: 1, templates: [initial] }))
   http.mockResolvedValueOnce(Response.json({ version: 1, templates: [latest] }))
   const root = document.createElement('div')
-  const app = createApp(PermissionTemplates, { resources, selected: [], onSelect })
+  const app = createApp(PermissionTemplates, { ...props, resources, selected: [], onSelect })
   try {
     app.mount(root)
     const details = root.querySelector('details')!
@@ -56,8 +63,8 @@ it('refreshes a template before applying only unchanged permissions in this cons
     expect(root.textContent).toContain('Unavailable permissions skipped: 2')
     expect(root.textContent).toContain('Now runs without per-call confirmation.')
     expect(http.mock.calls.map(([url, options]) => [url, options?.method])).toEqual([
-      ['/agent-connections/templates', 'GET'],
-      ['/agent-connections/templates', 'GET'],
+      [url, 'GET'],
+      [url, 'GET'],
     ])
   } finally {
     app.unmount()

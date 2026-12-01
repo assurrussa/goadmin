@@ -2,8 +2,10 @@
 
 This decision covers the product implementation of MCP-04 and MCP-05. The
 [client acceptance record](design-mcp-acceptance.md#remote-mcp-client-compatibility)
-documents the HTTPS probe. The production implementation and its release gates
-are still open.
+documents the HTTPS probe. The source candidate implements the opt-in issuer,
+shared read and delegated operations, durable confirmed review, and the
+starter's browser file transfer. External acceptance tracks a deployed build
+of the combined candidate.
 
 ## Transport and authorization server
 
@@ -39,6 +41,9 @@ profile uses dynamic public-client registration with a per-connection callback.
 Enable it explicitly for the documented ChatGPT HTTPS callback pattern. The
 verified Codex profile uses a pre-registered public client and its allowed
 loopback callback. This profile has no CIMD or arbitrary redirect discovery.
+Dynamic registration is bounded by issuer and resource. Repeating a request
+for the exact callback returns its existing public client. An unclaimed
+registration with no live credentials or grant can be collected after 24 hours.
 Use the authorization server's token verifier for bearer authentication and
 enforce exact issuer and resource audience at GoAdmin's MCP boundary.
 [Resource indicators](https://www.rfc-editor.org/rfc/rfc8707) ·
@@ -76,17 +81,23 @@ for both MCP transports. Recheck Remote grants during mutation admission after
 any wait for a competing UUID execution. A confirmed Remote mutation needs a
 durable binding from the OAuth grant to the canonical owner and review request.
 A fresh login by that same owner can resume review. Current role, owner and
-grant checks still apply. Keep the initial supported profile to one active web
-process pending separate replica and transaction-boundary validation.
+grant checks still apply. Remote reviews and terminal receipts use the
+original grant. The previous binary rejects Remote review receipts, while
+their original UUIDs stay reserved. Keep the initial supported profile to one
+active web process pending separate replica and transaction-boundary
+validation.
 
 ## Remote file delivery
 
 Keep GoUploads responsible for byte ingestion and finalization. Grant upload and
 attachment permissions independently of draft edits. The MCP upload operation
 issues a scoped, expiring capability for one owner, object and allowed file
-class. Transfer bytes through HTTP/TUS and persist finalized identity and
-provenance. Attach checks those values, object ownership and current grant and
-permission. A retry must not duplicate the file, attach or product receipt.
+class. The signed-in owner sends bytes through a same-origin browser TUS
+handoff. Each request checks the draft revision, original grant and current
+permissions. The browser displays the upload state and finalized file ID.
+GoUploads persists the file identity and provenance. A separately authorized
+attach operation checks those values, ownership and the current draft. A retry
+must not duplicate the file, attach or product receipt.
 
 ChatGPT native file input is an optional host adapter. The compatibility probe
 successfully downloaded the original PNG from observed regional Azure Blob
@@ -100,6 +111,12 @@ the digest after GoUploads finalization and after attachment.
 [ChatGPT file inputs](https://developers.openai.com/plugins/reference#define-file-inputs)
 
 ## Acceptance
+
+The PostgreSQL integration suite exercises the native browser session and CSRF,
+consent, PKCE exchange, Remote read, logout, refresh rotation and revocation
+through the assembled GoAdmin routes. It rejects a different issuer Host, an
+unknown client, an unregistered callback and stale consent. This check uses a
+synthetic local host.
 
 Test exact client, redirect, issuer and audience, expiry, refresh rotation,
 revocation, changed roles, restart and disabled routes. Include repeat and

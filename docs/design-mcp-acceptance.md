@@ -199,23 +199,49 @@ native PNG attachment. Probe v6 downloaded 115 bytes from
 Two native downloads from Denmark East had also matched on probe v5. Both
 checks used the ChatGPT native attachment path. [Probe v6 source](https://github.com/assurrussa/goadmin-mcp-probe/commit/fdd9e65d4220cf4f23eb9cd3cc932ac2274fd156)
 
-These results establish hosted client behavior on the synthetic probe. The
-[combined source candidate](https://github.com/assurrussa/goadmin/commit/32d8fe590ea54a43aef53fcc31463f573cd8873b)
-adds an opt-in OAuth issuer, durable grants and the starter's private browser
-TUS handoff. In a real browser through a trusted local HTTPS proxy, the
-starter authorized with PKCE, finalized the original PNG with its expected
-SHA-256 and attached it to the draft. Hosted acceptance of the combined
-starter remains open.
+These results establish the hosted client behavior on the synthetic probe.
+The source candidate includes the opt-in OAuth module, durable grants and the
+starter's private browser GoUploads transfer. External acceptance covers the
+same combined candidate with real clients through Dokploy.
 [Product architecture](remote-mcp-architecture.md)
 
 ## Deployment and publication
 
-The deployed Dokploy starter returned HTTP 204 from `/healthz` on December 1,
-2026. A signed-in operator loaded the branding preview. The public embedded JS
-and CSS hashes matched both PR revisions `6b0d925` and `7ec8896`. The check
-identified the served assets. The image digest and exact source revision remain
-unverified. The route `/.well-known/oauth-protected-resource/mcp` returned no
-protected-resource metadata JSON.
+The first Dokploy check on December 1, 2026 matched the embedded JS and CSS
+from `6b0d925` and `7ec8896`. A signed-in operator loaded the branding preview.
+The Remote MCP metadata was unavailable on that deployment.
+
+The next deployment at `https://admin-starter.apps.makegold.ru` served the
+embedded JavaScript from `558338b` and returned 204 from `/healthz`. Public
+discovery returned the expected `/mcp` resource and `/mcp/oauth` issuer. ChatGPT Web
+discovered the endpoints, registered a client and opened GoAdmin consent.
+The browser completion page for Codex CLI preceded a failed token exchange.
+The image digest and exact source revision still need confirmation.
+
+The installed Codex CLI reproduced the failure over trusted local HTTPS. The
+token endpoint combined Fiber's default media type with Fosite's JSON media
+type. The fix in `4c40e8e` returns a single JSON media type. With this binary,
+Codex CLI `0.171.0-alpha.13.2` completed PKCE, discovered only the selected
+tools and read a synthetic owned draft. It then requested a private handoff.
+Firefox uploaded the original 115-byte PNG. The server returned `ready` with
+SHA-256 `e28bb70f737d2662be89742cadca40614716d6c0b8df30077ad12c687d519178`.
+Anonymous requests for the handoff and its status redirected to sign-in. The
+starter integration test also passed resumed upload and attachment.
+
+After redeployment, Codex CLI `0.171.0-alpha.13.2` completed PKCE against
+the public starter, discovered the five tools for the three selected
+permissions and read an owned synthetic draft. The CLI prepared the
+private handoff. The signed-in owner uploaded the same 115-byte PNG and
+GoAdmin returned the SHA-256 above. The CLI attached the file and received
+an audit event. Requests to the handoff and its status without a session
+returned 302. ChatGPT Web used its separately registered client to call
+`get_draft_product` and returned the draft at revision 2 after attachment.
+
+After the Codex CLI access token expired, the next tool call succeeded
+without renewed consent. The stored access and refresh tokens rotated.
+Both test clients were revoked through **Issued MCP access**. The previously
+valid CLI access token returned 401 immediately after revocation, and the
+refresh attempt returned HTTP 400 with `invalid_grant`.
 
 The deployed source configuration selects local file delivery. On an isolated
 SeaweedFS 4.07 private bucket, signed reads matched the test PNG checksum.
@@ -224,24 +250,22 @@ listing also returned 403. Isolated S3 evidence meets the agreed storage check
 for this candidate. The starter remains on local storage.
 [Starter uploads factory](../examples/starter/main.go) · [Dokploy Compose](../compose.dokploy.yaml)
 
-**Dokploy acceptance remains open.** Record the external HTTPS origin, commit,
-image digest, directly trusted proxy peer, session backend, one active web
-process, test roles and operator client/version. On that route, verify that
-the proxy overwrites the forwarded client address and preserves the public
-host and HTTPS scheme. Exercise cookie/CSRF checks, direct denied operations,
-independent consent and revoke, review and original-UUID recovery. Run the main
-flow in the default pack and check the topbar pack. [Operator workflow][actions]
+**Dokploy deployment verification remains open.** Record the exact source
+revision, image digest, directly trusted proxy peer, session backend and one
+active web process. Verify that the proxy overwrites the forwarded client
+address and preserves the public host and HTTPS scheme. Exercise cookie/CSRF
+checks, direct denied operations, independent consent and revoke, review and
+original-UUID recovery. Run the main flow in the default pack and check the
+topbar pack. [Operator workflow][actions]
 
-**The combined candidate passed the local publication gate.** On `32d8fe5`,
-`make publish-readiness VERSION=v0.35.0` and the nested starter race tests
-passed. The trusted HTTPS stdio suite passed with PostgreSQL and Redis browser
-sessions. It covered the delegated draft edit, original UUID recovery, private
-upload, browser preview and revocation. A disposable database created by
-`v0.33.0` preserved the active native login, branding colors, draft and audit
-through the upgrade. Reinstalling the old binary with migrations disabled and
-then returning to the candidate preserved the new branding fields and draft
-revision. The Dokploy and published-consumer gates are tracked above and below.
-[Release gates][release]
+**Combined candidate checks passed on `4c40e8e`.**
+`make publish-readiness VERSION=v0.35.0` passed, including the npm audit and
+the anonymous consumer with public dependencies. The trusted HTTPS suite
+passed with PostgreSQL and Redis browser sessions, covering the delegated
+draft edit, original UUID recovery, private upload, browser preview and
+revocation. The two-binary rehearsal upgraded a v0.33.0 database, rolled back
+and returned to the candidate while retaining the active login, branding
+values, draft and revision. [Release gates][release]
 
 **Published consumption remains open.** When the tag is publicly available,
 run `make release-readiness VERSION=v0.35.0` and
@@ -251,7 +275,7 @@ client, library and embedded UI. [Release gates][release]
 
 **One active web process is supported.** Stdio pairing and grants live in
 that process. Remote OAuth state and grants live in PostgreSQL. PostgreSQL
-also holds terminal receipts with the business mutation. A
+also holds terminal receipts in the same transaction as the business mutation. A
 replicated implementation needs shared expiry, atomic revoke, session fencing
 through commit and a safe response when the grant store is unavailable. The
 architecture decision covers why Redis-backed browser sessions or proxy

@@ -22,6 +22,7 @@ const (
 	catalogTitle  = "Agent connections"
 	catalogExport = catalogPath + "/export"
 	catalogRevoke = catalogPath + "/revoke"
+	catalogIssued = catalogPath + "/access"
 )
 
 // Catalog assembles explicitly registered capabilities for a single host runtime.
@@ -34,10 +35,12 @@ type Catalog struct {
 	app     *host.App
 	built   bool
 	shift   *shiftStore
+	remote  *remoteHandler
 }
 
 type catalogEntry struct {
 	protected   bool
+	remoteOnly  bool
 	operation   OperationDescriptor
 	owner       string
 	title       string
@@ -173,7 +176,7 @@ func (c *Catalog) registerAction(cfg Config, owner string, a Action, delegated *
 		help = a.Description
 	}
 	return c.register(cfg.Origin, a.Path, &catalogEntry{
-		operation: operation, protected: delegated != nil, owner: owner,
+		operation: operation, protected: delegated != nil, remoteOnly: delegated != nil && delegated.RemoteOnly, owner: owner,
 		title: a.Title, description: a.Description, confirmed: delegated == nil,
 		permissions: permissions, proxy: cfg.TrustedProxy,
 		tools: []catalogTool{{Name: a.ProposeTool, Description: help}, {Name: a.StatusTool, Fields: fields}},
@@ -223,6 +226,21 @@ func (c *Catalog) bind(app *host.App, path, owner string, h catalogAccess) error
 	return nil
 }
 
+// The Remote feature depends on the catalog, so it binds after the catalog's
+// own extension is built but before either route can serve requests.
+func (c *Catalog) bindRemote(app *host.App, remote *remoteHandler) error {
+	if c == nil || app == nil || remote == nil {
+		return errors.New("mcp: remote connections require a catalog runtime")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.built || c.app == nil || c.app.Unwrap() != app.Unwrap() || c.remote != nil {
+		return errors.New("mcp: unexpected or duplicate remote catalog binding")
+	}
+	c.remote = remote
+	return nil
+}
+
 func (c *Catalog) isProtected(path string) bool {
 	return c != nil && c.entries[path] != nil && c.entries[path].protected
 }
@@ -252,7 +270,7 @@ func (c *Catalog) Module() (host.Module, error) {
 	}
 	if _, ok := c.shiftProxy(); !ok {
 		for _, entry := range c.entries {
-			if entry.protected {
+			if entry.protected && !entry.remoteOnly {
 				return host.Module{}, errors.New("mcp: protected operations require a common trusted proxy policy for shift consent")
 			}
 		}
@@ -263,7 +281,7 @@ func (c *Catalog) Module() (host.Module, error) {
 		owners = append(owners, e.owner)
 	}
 	slices.Sort(owners)
-	routes := []string{"GET " + catalogPath, "POST " + catalogExport, "POST " + catalogRevoke}
+	routes := []string{"GET " + catalogPath, "GET " + catalogIssued, "POST " + catalogExport, "POST " + catalogRevoke}
 	routes = append(routes, "GET "+catalogTemplates, "POST "+catalogTemplates)
 	if _, ok := c.shiftProxy(); ok {
 		routes = append(routes, shiftRoutes()...)
@@ -279,6 +297,9 @@ func (c *Catalog) shiftProxy() (netip.Addr, bool) {
 	var proxy netip.Addr
 	first := true
 	for _, entry := range c.entries {
+		if entry.remoteOnly {
+			continue
+		}
 		if first {
 			proxy, first = entry.proxy, false
 		} else if proxy != entry.proxy {
@@ -297,9 +318,16 @@ func (c *Catalog) describe(d description) description {
 
 type catalogFeature struct{ catalog *Catalog }
 
-func (catalogFeature) Descriptor() host.FeatureDescriptor {
+func (f catalogFeature) Descriptor() host.FeatureDescriptor {
+	items := []host.Item{
+		{Name: catalogTitle, Href: catalogPath, Icon: "link"},
+		{Name: "Issued MCP access", Href: catalogIssued, Icon: "sessions"},
+	}
+	if _, ok := f.catalog.shiftProxy(); ok {
+		items = append(items, host.Item{Name: "Shift connection", Href: shiftConsentPath, Icon: "sessions"})
+	}
 	return host.FeatureDescriptor{Key: catalogKey, Menu: host.Menu{Sections: []host.Section{{
-		Key: "system", Items: []host.Item{{Name: catalogTitle, Href: catalogPath, Icon: "link"}},
+		Key: "system", Items: items,
 	}}}}
 }
 

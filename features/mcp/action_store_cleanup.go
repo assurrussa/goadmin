@@ -23,7 +23,7 @@ func (s actionStore) expireBindings(ctx context.Context, retired []actionGrant) 
 				SELECT actor_admin_id, request_id FROM admin_confirmed_actions
 				JOIN unnest($3::bigint[], $4::text[]) AS retired(admin_id, binding)
 					ON actor_admin_id=retired.admin_id AND binding_id=retired.binding
-				WHERE namespace=$1 AND action_key=$2 AND state='pending'
+				WHERE namespace=$1 AND action_key=$2 AND state='pending' AND remote_grant_id IS NULL
 				ORDER BY actor_admin_id, request_id FOR UPDATE OF admin_confirmed_actions
 			)
 			UPDATE admin_confirmed_actions a SET state='expired', decided_at=clock_timestamp(),
@@ -48,7 +48,7 @@ func (s actionStore) expire(ctx context.Context, actor host.Actor, id string) (a
 		if err != nil {
 			return actionRequest{}, err
 		}
-		if req.Key != s.action.Key {
+		if !s.requestKeyMatches(req) || !s.acceptsRequest(actor, req) {
 			return actionRequest{}, errActionNotFound
 		}
 		if req.State != actionPending {

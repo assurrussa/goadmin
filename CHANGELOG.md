@@ -10,7 +10,12 @@ after a new tag and its clean-consumer checks complete.
 - The optional MCP catalog supports personal permission templates and scoped
   delegated operations. The starter pilots draft text edits and private image
   attachment with operator-controlled publication.
-
+- The opt-in Remote MCP module adds HTTPS Streamable HTTP, browser OAuth
+  consent, persistent grants and revocation. Remote clients can propose a
+  confirmed action for review by the original administrator.
+- The starter's optional Remote image transfer uses a signed-in browser and
+  private TUS staging for one verified image on a current draft. Attachment
+  requires its own permission and operation.
 - Installation branding supports independent light and dark link colors and
   canvas backgrounds. The editor previews both schemes and detects concurrent
   edits. Ocean and the topbar pack share the new CSS roles.

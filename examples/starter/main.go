@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/assurrussa/goauth"
+	uploadhost "github.com/assurrussa/gouploads/host"
 
 	"github.com/assurrussa/goadmin/features/crud"
 	"github.com/assurrussa/goadmin/features/mcp"
@@ -45,7 +46,7 @@ func run() error {
 			continue
 		}
 		switch key {
-		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", "products-mcp", "requests-mcp", "mcp-connections", unpublishModuleKey, productDraftModuleKey, productImageModuleKey:
+		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", "products-mcp", "requests-mcp", "mcp-connections", remoteMCPModuleKey, unpublishModuleKey, productDraftModuleKey, productImageModuleKey, remoteImageModuleKey:
 			selected[key] = true
 		default:
 			return fmt.Errorf("unknown admin module %q", key)
@@ -58,8 +59,11 @@ func run() error {
 		{productDraftModuleKey, "mcp-connections"},
 		{productImageModuleKey, productDraftModuleKey},
 		{productImageModuleKey, "uploads"},
+		{remoteImageModuleKey, productImageModuleKey},
+		{remoteImageModuleKey, remoteMCPModuleKey},
 		{"products-mcp", "products"},
 		{"requests-mcp", "requests"},
+		{remoteMCPModuleKey, "mcp-connections"},
 	} {
 		if selected[dependency[0]] && !selected[dependency[1]] {
 			return fmt.Errorf("%s requires explicit %s module", dependency[0], dependency[1])
@@ -220,6 +224,7 @@ func run() error {
 		}
 		modules = append(modules, host.JobsModule(host.JobsConfig{Owned: queue}))
 	}
+	var transfer *remoteImageTransfer
 	if selected["uploads"] {
 		if queue == nil {
 			return errors.New("uploads requires explicit jobs module")
@@ -236,6 +241,24 @@ func run() error {
 			uploadConfig.Uploads.Service = productImageUploader{
 				TaskUploader: uploads.Uploads.Service, db: db, tx: tx,
 			}
+		}
+		if selected[remoteImageModuleKey] {
+			store, storeErr := uploadhost.NewTusStore(uploadhost.StorageConfig{
+				Driver: uploadhost.StorageDriverLocal,
+				Local:  uploadhost.StorageLocalConfig{Root: filepath.Join(uploadRoot, "tmp", "remote-images")},
+			}, db)
+			if storeErr != nil {
+				return fmt.Errorf("initialize private remote image staging: %w", storeErr)
+			}
+			transfer = &remoteImageTransfer{
+				catalog: agentConfig.Catalog, origin: parsedURL, db: db, tx: tx,
+				store: store, uploads: uploadConfig.Uploads.Service, files: uploadConfig.Repository,
+			}
+			prepare, moduleErr := remoteProductImageModule(agentConfig)
+			if moduleErr != nil {
+				return moduleErr
+			}
+			modules = append(modules, transfer.module(), prepare)
 		}
 		modules = append(modules, host.UploadsModule(uploadConfig))
 	}
@@ -321,6 +344,13 @@ func run() error {
 		}
 		modules = append(modules, catalogModule)
 	}
+	if selected[remoteMCPModuleKey] {
+		remoteModule, moduleErr := starterRemoteModule(agentConfig.Catalog)
+		if moduleErr != nil {
+			return moduleErr
+		}
+		modules = append(modules, remoteModule)
+	}
 	modules = append(modules, starterDashboardModules()...)
 	var runtime *host.Runtime
 	modules = append(modules, host.DefinedFeatureModule(host.ModuleDescriptor{Key: "starter.health", Routes: []string{"GET /healthz"}}, healthFeature{ready: func(ctx context.Context) error {
@@ -334,6 +364,18 @@ func run() error {
 		return err
 	}
 	defer func() { _ = runtime.Close() }()
+	if transfer != nil {
+		maintenanceCtx, cancel := context.WithCancel(ctx)
+		stopped := make(chan struct{})
+		go func() {
+			defer close(stopped)
+			transfer.maintain(maintenanceCtx)
+		}()
+		defer func() {
+			cancel()
+			<-stopped
+		}()
+	}
 	return runtime.Run(ctx)
 }
 
