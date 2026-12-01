@@ -4,6 +4,8 @@ const requests = '/requests'
 const view = { name: /^(View|Просмотр)$/ }
 const back = { name: /^(Back to list|К списку)$/ }
 const decisions = { name: /^(Одобрить|Отклонить)$/ }
+const pending = /^(Ожидает решения|Pending)$/
+const approvedStatus = /^(Одобрена|Approved)$/
 
 function locationOf(url) {
   const parsed = new URL(url)
@@ -37,7 +39,7 @@ async function cancelRejection(page, expect) {
   const reason = dialog.locator('[name="reason"]')
   const cancel = dialog.locator('[data-confirmation-cancel]')
   const expectPending = async () => {
-    await expect(page.getByText('Ожидает решения', { exact: true })).toBeVisible()
+    await expect(page.getByText(pending)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Одобрить', exact: true })).toBeEnabled()
     await expect(page.getByRole('button', { name: 'Отклонить', exact: true })).toBeEnabled()
   }
@@ -105,7 +107,7 @@ export async function requestsAcceptance({ page, context, config, ownedSQL, expe
   const filters = page.locator('[data-part="filters"]')
   if (!(await filters.getByRole('combobox').isVisible())) await filters.getByRole('button', { name: /Filters|Фильтры/ }).click()
   await filters.getByRole('combobox').click()
-  await page.getByRole('option', { name: 'Ожидает решения' }).click()
+  await page.getByRole('option', { name: pending }).click()
   await expect.poll(() => new URL(page.url()).searchParams.get('status')).toBe('pending')
   await page.locator('[data-part="sort"]').click()
   await expect.poll(() => new URL(page.url()).searchParams.get('sortOrder')).toBe('desc')
@@ -114,7 +116,7 @@ export async function requestsAcceptance({ page, context, config, ownedSQL, expe
   const origin = locationOf(page.url())
   const links = page.locator('[data-part="table"]').getByRole('link', view)
   await expect(links).toHaveCount(2)
-  await expect(page.getByRole('cell', { name: 'Ожидает решения', exact: true })).toHaveCount(2)
+  await expect(page.getByRole('cell', { name: pending })).toHaveCount(2)
   await expect(page.locator('[data-part="table"]').getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByRole('button', decisions)).toHaveCount(0)
   for (const link of await links.all()) {
@@ -138,13 +140,13 @@ export async function requestsAcceptance({ page, context, config, ownedSQL, expe
     await stale.getByRole('button', { name: 'Отклонить', exact: true }).click()
     const accept = await confirmCommand(approved, 'Одобрить')
     await accept.click()
-    await expect(approved.getByText('Одобрена', { exact: true })).toBeVisible()
+    await expect(approved.getByText(approvedStatus)).toBeVisible()
     const conflict = stale.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/actions/reject'))
     await stale.locator('[data-confirmation-accept]:visible').click()
     assert.equal((await conflict).status(), 409)
     await expect(stale.getByText('The record changed. This action is no longer available.', { exact: true })).toBeVisible()
     await stale.getByRole('button', { name: 'Open record', exact: true }).click()
-    await expectDecidedRequest(stale, expect, 'Одобрена')
+    await expectDecidedRequest(stale, expect, approvedStatus)
     const decline = await cancelRejection(rejected, expect)
     assert.deepEqual(storedRequest(config, ownedSQL, copiedHref), rejectedBefore,
       'Cancellation must preserve pending status and revision without adding an audit decision')
@@ -161,7 +163,7 @@ export async function requestsAcceptance({ page, context, config, ownedSQL, expe
     await decline.click()
     assert.equal((await submitted).status(), 204)
     for (const { detail, href, before, status, label, decisionReason } of [
-      { detail: approved, href: firstHref, before: approvedBefore, status: 'approved', label: 'Одобрена', decisionReason: null },
+      { detail: approved, href: firstHref, before: approvedBefore, status: 'approved', label: approvedStatus, decisionReason: null },
       { detail: rejected, href: copiedHref, before: rejectedBefore, status: 'rejected', label: 'Отклонена', decisionReason: rejectionReason },
     ]) {
       const stored = storedRequest(config, ownedSQL, href)
