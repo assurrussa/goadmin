@@ -526,12 +526,16 @@ The CLI adds a suffix derived from the canonical MCP URL. Set the starter's
 `MCP_REMOTE_CLIENT_CALLBACK` to the resulting `redirect_uri`, including the
 suffix. Keep the authorization request's state and PKCE parameters private. [Codex callback configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration-and-callbacks)
 
+### Configure the HTTPS reverse proxy
+
+Configure TLS in a separate reverse proxy on the Docker host. Forward requests
+for the public origin to `127.0.0.1:8080` and preserve the public Host header.
+Use the host port set by `STARTER_ADMIN_PORT` if you changed it.
+
 ### Start the published starter with Remote MCP
 
-Run the HTTPS reverse proxy on the Docker host and forward the public origin
-to the starter's loopback port, `127.0.0.1:8080` by default. Preserve the public
-Host header. In `examples/starter`, create `compose.remote.yaml` to pass the
-Remote MCP settings from `.env` to `admin`.
+In `examples/starter`, create `compose.remote.yaml` to pass the Remote MCP
+settings from `.env` to `admin`.
 
 ```yaml
 services:
@@ -543,7 +547,9 @@ services:
       MCP_REMOTE_CLIENT_CALLBACK: ${MCP_REMOTE_CLIENT_CALLBACK:-}
 ```
 
-Run the following command from `examples/starter` in the v0.35.0 checkout.
+Run this command from `examples/starter` in the v0.35.0 checkout. With the
+default settings, it builds the `admin` image and starts `admin` and
+`postgres`. The `postgres` service uses `postgres:17-alpine`.
 
 ```sh
 GOADMIN_VERSION=v0.35.0 docker compose -f compose.yaml -f compose.remote.yaml up --build

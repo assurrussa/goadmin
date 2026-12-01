@@ -135,6 +135,7 @@ async function decide(decline: boolean) {
           :operations="resources"
           :selected="selected"
           confirmation-help="Each proposal must be approved in GoAdmin by the administrator who granted access."
+          group-selection
           :disabled="controlsDisabled"
           @select="select"
         />
