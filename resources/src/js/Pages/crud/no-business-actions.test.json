@@ -1,6 +1,7 @@
 {
   "key": "people",
   "basePath": "/people",
+  "returnQueryKeys": ["page", "limit", "sortBy", "sortOrder", "search", "name"],
   "title": "People",
   "fields": [
     {

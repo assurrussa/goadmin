@@ -384,11 +384,31 @@ func TestReturnToIsCarriedOnlyForSameResourceList(t *testing.T) {
 		{"returnTo=https%3A%2F%2Fevil.example%2Fpeople", "/people/records/42/edit"},
 		{"returnTo=%2F%2Fevil.example%2Fpeople", "/people/records/42/edit"},
 		{"returnTo=%2Fother", "/people/records/42/edit"},
+		{"returnTo=%2Fpeople%3Fpage%3D3%26unknown%3Dplease-drop", "/people/records/42/edit?returnTo=%2Fpeople%3Fpage%3D3"},
+		{"returnTo=%2Fpeople%3Fpage%3D3%26page%3D4", "/people/records/42/edit"},
+		{"returnTo=%2Fpeople%3Fpage%3D3&returnTo=%2Fpeople%3Fpage%3D4", "/people/records/42/edit"},
+		{"returnTo=%2Fpeople%3Fpage%3D3&editFrom=detail", "/people/records/42/edit?editFrom=detail&returnTo=%2Fpeople%3Fpage%3D3"},
+		{"returnTo=%2Fpeople%3Fpage%3D3&editFrom=%2Fother", "/people/records/42/edit?returnTo=%2Fpeople%3Fpage%3D3"},
+		{"returnTo=%2Fpeople%3Fpage%3D3&editFrom=detail&editFrom=detail", "/people/records/42/edit?returnTo=%2Fpeople%3Fpage%3D3"},
 	} {
 		status, _, location := request(t, app, "PUT", "/people/records/42?"+tc.query, `{"name":"Alice","_revision":"v1"}`)
 		require.Equal(t, 303, status)
 		require.Equal(t, tc.want, location)
 	}
+}
+
+func TestConflictedEditPreservesCancelOrigin(t *testing.T) {
+	app := mounted(t, definition(), false, false)
+	req := httptest.NewRequestWithContext(t.Context(), "PUT",
+		"/people/records/42?returnTo=%2Fpeople%3Fpage%3D3&editFrom=detail",
+		strings.NewReader(`{"name":"unsaved","_revision":"old"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Inertia", "true")
+	result, err := app.Test(req)
+	require.NoError(t, err)
+	defer result.Body.Close()
+	require.Equal(t, fiber.StatusSeeOther, result.StatusCode)
+	require.Equal(t, "/people/records/42/edit?editFrom=detail&returnTo=%2Fpeople%3Fpage%3D3", result.Header.Get("Location"))
 }
 
 func TestOpaqueIDsRoundTripAcrossHTTPRoutes(t *testing.T) {

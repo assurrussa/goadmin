@@ -96,20 +96,60 @@ const selectActionRequest = "SELECT " + actionColumns + ` FROM admin_confirmed_a
 
 func scanActionRequest(row pgx.Row) (actionRequest, error) {
 	var req actionRequest
+	var review []storedReviewField
 	var binding pgtype.Text
 	var decidedAt pgtype.Timestamptz
 	var remoteGrant, remoteSubject pgtype.UUID
 	err := row.Scan(
 		&req.RequestID, &req.OwnerAdminID, &req.Key, &req.Version, &req.fingerprint,
-		&req.input, &req.Snapshot.RecordID, &req.Snapshot.Revision, &req.Snapshot.Fields, &binding,
+		&req.input, &req.Snapshot.RecordID, &req.Snapshot.Revision, &review, &binding,
 		&req.CreatedAt, &req.ExpiresAt, &decidedAt, &req.State, &req.Result, &remoteGrant, &remoteSubject,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return actionRequest{}, errActionNotFound
 	}
+	for _, field := range review {
+		if field.Change != nil {
+			req.Snapshot.Changes = append(req.Snapshot.Changes, ReviewChange{
+				Label: field.Label, Before: field.Change.Before, After: field.Change.After,
+				TranslateValues: field.Change.TranslateValues,
+			})
+		} else {
+			req.Snapshot.Fields = append(req.Snapshot.Fields, field.ReviewField)
+		}
+	}
 	req.BindingID, req.DecidedAt = binding.String, decidedAt.Time
 	req.RemoteGrantID, req.remoteSubject = uuid.UUID(remoteGrant.Bytes), remoteSubject.String()
 	return req, err
+}
+
+// Keep legacy label/value objects readable in the existing JSON array. A
+// change adds presentation data without changing the receipt or action version.
+type storedReviewField struct {
+	ReviewField
+	Change *storedReviewChange `json:"change,omitempty"`
+}
+
+type storedReviewChange struct {
+	Before          string `json:"before"`
+	After           string `json:"after"`
+	TranslateValues bool   `json:"translateValues,omitempty"`
+}
+
+func storedReview(snapshot ActionSnapshot) []storedReviewField {
+	fields := make([]storedReviewField, 0, len(snapshot.Fields)+len(snapshot.Changes))
+	for _, field := range snapshot.Fields {
+		fields = append(fields, storedReviewField{ReviewField: field})
+	}
+	for _, change := range snapshot.Changes {
+		fields = append(fields, storedReviewField{
+			ReviewField: ReviewField{Label: change.Label},
+			Change: &storedReviewChange{
+				Before: change.Before, After: change.After, TranslateValues: change.TranslateValues,
+			},
+		})
+	}
+	return fields
 }
 
 func remoteConfirmedStorageKey(key string) string {
@@ -242,7 +282,8 @@ func (s actionStore) create(
 		if !validActionText(snapshot.RecordID, 256) || !validActionText(snapshot.Revision, 256) {
 			return actionRequest{}, errors.New("mcp: invalid action snapshot")
 		}
-		snapshot.Fields = []ReviewField{}
+		snapshot.Fields = nil
+		snapshot.Changes = nil
 	}
 	now, err := actionClock(ctx, tx)
 	if err != nil {
@@ -273,7 +314,8 @@ func (s actionStore) create(
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending')
 		RETURNING `+actionColumns,
 		s.action.Namespace, actor.AdminID, id, key, s.action.Version, fingerprint[:],
-		input, snapshot.RecordID, snapshot.Revision, snapshot.Fields, proposal.BindingID, now, expires, remoteGrant, remoteSubject,
+		input, snapshot.RecordID, snapshot.Revision, storedReview(snapshot), proposal.BindingID,
+		now, expires, remoteGrant, remoteSubject,
 	))
 }
 
@@ -490,6 +532,7 @@ func (s actionStore) finishAt(
 
 func (req *actionRequest) clearReview() {
 	req.Snapshot.Fields = nil
+	req.Snapshot.Changes = nil
 	req.input = nil
 	req.BindingID = ""
 }
@@ -562,15 +605,43 @@ func validActionText(value string, limit int) bool {
 }
 
 func validateActionSnapshot(snapshot ActionSnapshot) error {
-	if !validActionText(snapshot.RecordID, 256) || !validActionText(snapshot.Revision, 256) ||
-		len(snapshot.Fields) == 0 || len(snapshot.Fields) > 32 {
+	if !validActionText(snapshot.RecordID, 256) || !validActionText(snapshot.Revision, 256) {
 		return errors.New("mcp: invalid action snapshot")
 	}
+	return validateReview(snapshot, true)
+}
+
+func validateReview(snapshot ActionSnapshot, persisted bool) error {
+	count := len(snapshot.Fields) + len(snapshot.Changes)
+	if count == 0 || count > 32 {
+		return errors.New("mcp: invalid action review")
+	}
 	total := 0
-	for _, f := range snapshot.Fields {
-		total += len(f.Label) + len(f.Value)
-		if total > 1<<20 || !validActionText(f.Label, 200) || (f.Value != "" && !validActionText(f.Value, 256<<10)) {
+	fieldOK := func(label string, values ...string) bool {
+		if !validActionText(label, 200) {
+			return false
+		}
+		total += len(label)
+		for _, value := range values {
+			limit := len(value)
+			if persisted {
+				limit = 256 << 10
+			}
+			if value != "" && !validActionText(value, limit) {
+				return false
+			}
+			total += len(value)
+		}
+		return !persisted || total <= 1<<20
+	}
+	for _, field := range snapshot.Fields {
+		if !fieldOK(field.Label, field.Value) {
 			return errors.New("mcp: invalid action review field")
+		}
+	}
+	for _, change := range snapshot.Changes {
+		if !fieldOK(change.Label, change.Before, change.After) {
+			return errors.New("mcp: invalid action review change")
 		}
 	}
 	return nil

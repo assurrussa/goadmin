@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 
 	"github.com/assurrussa/gonotify/transport/notifyhub"
 
@@ -35,7 +36,11 @@ func starterMailIntegrations(selected map[string]bool) (mailIntegrations, error)
 }
 
 func starterDashboardModules() []host.Module {
-	return []host.Module{host.FeatureModule(dashboardExample{})}
+	modules := []host.Module{host.FeatureModule(dashboardExample{})}
+	if os.Getenv("STARTER_SMOKE_NAVIGATION") == "1" {
+		modules = append(modules, navigationReportModule())
+	}
+	return modules
 }
 
 type dashboardExample struct{}

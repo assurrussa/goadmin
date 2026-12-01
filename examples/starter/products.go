@@ -259,7 +259,7 @@ func (r productRepo) unpublish(ctx context.Context, a host.Actor, id, revision s
 		return err
 	}
 	defer tx.Rollback()
-	_, err = withdrawProduct(ctx, func(ctx context.Context, sql string, args ...any) withdrawalRow {
+	_, err = withdrawProduct(ctx, func(ctx context.Context, sql string, args ...any) starterRow {
 		return tx.QueryRowContext(ctx, sql, args...)
 	}, a, id, revision, reason)
 	if err != nil {

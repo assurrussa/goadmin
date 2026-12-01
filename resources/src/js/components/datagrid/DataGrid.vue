@@ -71,17 +71,32 @@
       </div>
       <div role="status">
         <h3 class="text-lg font-medium text-text-primary mb-2">
-          {{ queryActive ? t('Ничего не найдено') : t('Нет данных') }}
+          {{
+            emptyPageRecovery
+              ? t('На этой странице больше нет записей')
+              : queryActive
+                ? t('Ничего не найдено')
+                : t('Нет данных')
+          }}
         </h3>
         <p class="text-text-secondary mb-6">
           {{
-            queryActive
-              ? t('Измените поиск или фильтры и попробуйте снова.')
-              : t(config.ui?.emptyMessage || 'Нет данных для отображения')
+            emptyPageRecovery
+              ? t('Поиск, фильтры и сортировка сохранятся.')
+              : queryActive
+                ? t('Измените поиск или фильтры и попробуйте снова.')
+                : t(config.ui?.emptyMessage || 'Нет данных для отображения')
           }}
         </p>
       </div>
-      <AppButton v-if="queryActive" variant="outline" @click="resetEmptyQuery">
+      <AppButton v-if="emptyPageRecovery" variant="outline" @click="recoverEmptyPage">
+        {{
+          emptyPageRecovery.kind === 'last'
+            ? t('К последней доступной странице')
+            : t('На предыдущую страницу')
+        }}
+      </AppButton>
+      <AppButton v-else-if="queryActive" variant="outline" @click="resetEmptyQuery">
         {{ t('Сбросить поиск и фильтры') }}
       </AppButton>
       <AppButton v-else-if="config.behaviour?.creatable" @click="handleCreate">
@@ -202,6 +217,7 @@ const {
   navigationSuspended,
   items,
   pagination,
+  displayedQuery,
   config,
   filters,
   searchQuery,
@@ -211,6 +227,7 @@ const {
 
   // Computed
   filterableColumns,
+  emptyPageRecovery,
   allSelected,
   selectionDisabled,
 
@@ -220,6 +237,7 @@ const {
   handleSort,
   goToPage,
   goToPageByUrl,
+  recoverEmptyPage,
   toggleSelectAll,
   toggleSelectItem,
   loadData,
@@ -263,11 +281,13 @@ const updateURL = (): void => {
     return
 
   const params = new URLSearchParams()
-  if (pagination.value?.currentPage && pagination.value.currentPage > 1) {
-    params.set('page', String(pagination.value.currentPage))
+  const page = displayedQuery.value?.page ?? pagination.value?.currentPage ?? 1
+  if (page > 1) {
+    params.set('page', String(page))
   }
-  if (pagination.value?.perPage) {
-    params.set('limit', String(pagination.value.perPage))
+  const limit = pagination.value?.perPage ?? displayedQuery.value?.limit
+  if (limit) {
+    params.set('limit', String(limit))
   }
   if (sortBy.value) params.set('sortBy', sortBy.value)
   params.set('sortOrder', sortOrder.value)
@@ -282,7 +302,9 @@ const updateURL = (): void => {
   const newUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
   window.history.replaceState(window.history.state, '', newUrl)
   synchronizedLocation = window.location.pathname + window.location.search
-  listSnapshot.value = { rows: items.value, href: synchronizedLocation }
+  if (listSnapshot.value?.rows !== items.value) {
+    listSnapshot.value = { rows: items.value, href: synchronizedLocation }
+  }
 }
 
 const handlePopState = (event: PopStateEvent): void => {
@@ -300,7 +322,16 @@ const handlePopState = (event: PopStateEvent): void => {
 }
 
 watch(
-  [pagination, sortBy, sortOrder, searchQuery, filters, loading, navigationSuspended],
+  [
+    pagination,
+    displayedQuery,
+    sortBy,
+    sortOrder,
+    searchQuery,
+    filters,
+    loading,
+    navigationSuspended,
+  ],
   updateURL,
   { deep: true },
 )

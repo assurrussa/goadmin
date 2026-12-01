@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/assurrussa/goadmin/features/crud"
 	"github.com/assurrussa/goadmin/host"
 	"github.com/assurrussa/goadmin/toolkit/datagrid"
@@ -26,17 +28,20 @@ var rejectionReason = crud.ActionParam{
 	Key: "reason", Label: "Причина", Type: "textarea", Required: true, TrimSpace: true, MaxLength: new(500),
 }
 
+const requestsPath = "/requests"
+
+func requestPermission(action host.PermissionAction) host.PermissionKey {
+	return host.NewPermissionKey("requests", action)
+}
+
 type requestRepo struct{ db *sql.DB }
 
 func requestsModule(db *sql.DB) (host.Module, error) {
 	repo := requestRepo{db}
-	permission := func(action host.PermissionAction) host.PermissionKey {
-		return host.NewPermissionKey("requests", action)
-	}
 	return crud.NewWithActions(crud.WithActionsDefinition[requestData]{
-		Key: "requests", BasePath: "/requests", Title: "Заявки", Permission: permission("read"),
+		Key: "requests", BasePath: requestsPath, Title: "Заявки", Permission: requestPermission("read"),
 		Menu: host.Menu{Sections: []host.Section{{Key: "requests", Title: "Заявки", Items: []host.Item{
-			{Name: "Заявки", Href: "/requests", Icon: "content", PermissionKey: permission("read")},
+			{Name: "Заявки", Href: requestsPath, Icon: "content", PermissionKey: requestPermission("read")},
 		}}}},
 		Fields: []crud.Field{
 			{Key: "subject", Label: "Тема", Type: "text", Read: true},
@@ -48,8 +53,8 @@ func requestsModule(db *sql.DB) (host.Module, error) {
 		ListColumns: []crud.ListColumn{{Key: "subject", Sortable: true}, {Key: "status", Filterable: true}},
 		List:        repo.list, Get: repo.get, Authorize: authorizeRequest,
 		Actions: []crud.Action[requestData]{
-			{Key: "approve", Label: "Одобрить", Confirmation: "Одобрить эту заявку?", Permission: permission("approve"), Placement: crud.Detail, Run: repo.approve},
-			crud.ActionWithParams(crud.Action[requestData]{Key: "reject", Label: "Отклонить", Confirmation: "Отклонить эту заявку?", Permission: permission("reject"), Placement: crud.Detail},
+			{Key: "approve", Label: "Одобрить", Confirmation: "Одобрить эту заявку?", Permission: requestPermission("approve"), Placement: crud.Detail, Run: repo.approve},
+			crud.ActionWithParams(crud.Action[requestData]{Key: "reject", Label: "Отклонить", Confirmation: "Отклонить эту заявку?", Permission: requestPermission("reject"), Placement: crud.Detail},
 				[]crud.ActionParam{rejectionReason}, repo.reject),
 		},
 	})
@@ -145,20 +150,30 @@ func (r requestRepo) decide(ctx context.Context, actor host.Actor, id, revision,
 		return err
 	}
 	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, `UPDATE starter_requests SET status=$3,revision=revision+1
-		WHERE id=$1 AND revision::text=$2 AND status='pending' RETURNING id`, requestID, revision, status).Scan(&requestID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return crud.ErrConflict
-	}
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO starter_request_decisions(request_id,status,admin_id,reason)
-		VALUES ($1,$2,$3,$4)`, requestID, status, actor.AdminID, reason); err != nil {
+	if err := decideRequest(ctx, func(ctx context.Context, query string, args ...any) starterRow {
+		return tx.QueryRowContext(ctx, query, args...)
+	}, actor, requestID, revision, status, reason); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("%w: %v", crud.ErrUnknown, err)
 	}
 	return nil
+}
+
+// decideRequest records the decision in the caller's transaction. The
+// confirmed action store owns the commit that also records its receipt.
+func decideRequest(
+	ctx context.Context, query starterRowQuery, actor host.Actor, requestID int64, revision, status string, reason *string,
+) error {
+	err := query(ctx, `WITH decided AS (
+		UPDATE starter_requests SET status=$3,revision=revision+1
+		WHERE id=$1 AND revision::text=$2 AND status='pending' RETURNING id
+	)
+	INSERT INTO starter_request_decisions(request_id,status,admin_id,reason)
+	SELECT id,$3,$4,$5 FROM decided RETURNING request_id`, requestID, revision, status, actor.AdminID, reason).Scan(&requestID)
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, pgx.ErrNoRows) {
+		return crud.ErrConflict
+	}
+	return err
 }

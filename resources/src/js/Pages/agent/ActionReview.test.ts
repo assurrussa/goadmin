@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { adminFetch } from '@/http'
+import { registerTranslations } from '@/i18n'
 import ActionReview from './ActionReview.vue'
 
 vi.mock('@/http', () => ({ adminFetch: vi.fn() }))
@@ -82,6 +83,78 @@ it('keeps the original review reachable across failed lookups and installs the v
   } finally {
     replace.mockRestore()
     app.unmount()
+    vi.mocked(adminFetch).mockReset()
+  }
+})
+
+it('distinguishes the proposed change and a declined proposal from success', async () => {
+  registerTranslations({
+    en: { 'Review fixture translation key': 'Localized review state' },
+    ru: { 'Review fixture translation key': 'Localized review state' },
+  })
+  const root = document.createElement('div')
+  document.body.append(root)
+  const requestID = '00000000-0000-4000-8000-000000000001'
+  const app = createApp(ActionReview, {
+    title: 'Request approval',
+    description: 'Approve a request',
+    confirmLabel: 'Approve request',
+    path: '/agent/request-approve/requests/' + requestID,
+    requestID,
+    status: 'pending',
+    expiresAt: '2030-01-01T01:00:00Z',
+    recordID: '12',
+    revision: '1',
+    fields: [{ label: 'Request subject', value: '<script>Untrusted subject</script>' }],
+    changes: [
+      { label: 'Status', before: 'Pending', after: 'Approved' },
+      { label: 'Literal title', before: 'Review fixture translation key', after: 'Other title' },
+      {
+        label: 'Translated status',
+        before: 'Open',
+        after: 'Review fixture translation key',
+        translateValues: true,
+      },
+    ],
+    result: null,
+  })
+  app.mount(root)
+  try {
+    expect(root.textContent).toContain('<script>Untrusted subject</script>')
+    expect(root.querySelector('script')).toBeNull()
+    expect(root.textContent).toContain('Pending')
+    expect(root.textContent).toContain('Approved')
+    const changes = Object.fromEntries(
+      Array.from(root.querySelectorAll('dt')).map((label) => [
+        label.textContent!,
+        label.nextElementSibling?.textContent,
+      ]),
+    )
+    expect(changes['Literal title']).toContain('Review fixture translation key')
+    expect(changes['Literal title']).not.toContain('Localized review state')
+    expect(changes['Translated status']).toContain('Localized review state')
+    expect(root.querySelector('a')).toBeNull()
+    vi.mocked(adminFetch).mockResolvedValueOnce(
+      Response.json({
+        request_id: requestID,
+        status: 'declined',
+        parentLink: { href: '/requests', label: 'Back to requests' },
+        receiptLink: { href: '/journal', label: 'Journal' },
+      }),
+    )
+    const decline = root.querySelectorAll('button')[1]!
+    decline.focus()
+    decline.click()
+    await vi.waitFor(() => {
+      expect(root.querySelector('a')?.getAttribute('href')).toBe('/requests')
+      expect(document.activeElement).toBe(root.querySelector('[role="status"]'))
+    })
+    expect(root.querySelector('a[href="/journal"]')).toBeNull()
+    expect(root.querySelector('button')).toBeNull()
+    expect(vi.mocked(adminFetch).mock.calls[0]?.[1]?.body).toBe('{"decision":"decline"}')
+  } finally {
+    app.unmount()
+    root.remove()
     vi.mocked(adminFetch).mockReset()
   }
 })

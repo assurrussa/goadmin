@@ -224,8 +224,10 @@ func (h *actionHandler) reviewPage(c fiber.Ctx) error {
 	return h.app.Render(c, "agent/ActionReview", map[string]any{
 		propTitle: h.action.Title, "confirmLabel": h.action.ConfirmLabel, propDescription: h.action.Description,
 		"path": h.action.Path + "/requests/" + id, "requestID": id, fieldStatus: r.State, "expiresAt": r.ExpiresAt,
-		"recordID": r.Snapshot.RecordID, "revision": r.Snapshot.Revision, "fields": r.Snapshot.Fields, "result": result,
+		"recordID": r.Snapshot.RecordID, "revision": r.Snapshot.Revision, "fields": r.Snapshot.Fields,
+		"changes": r.Snapshot.Changes, "result": result,
 		"receiptLink": h.receiptLink(c.Context(), b.actor, r),
+		"parentLink":  h.parentLink(c.Context(), b.actor, r),
 	})
 }
 
@@ -282,12 +284,28 @@ func (h *actionHandler) decide(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{
 		fieldRequestID: r.RequestID, fieldStatus: r.State, "result": result,
 		"receiptLink": h.receiptLink(c.Context(), b.actor, r),
+		"parentLink":  h.parentLink(c.Context(), b.actor, r),
 	})
 }
 
 func (h *actionHandler) receiptLink(ctx context.Context, actor host.Actor, r actionRequest) map[string]string {
-	link := h.action.ReceiptLink
-	if link == nil || r.State != actionSucceeded {
+	if r.State != actionSucceeded {
+		return nil
+	}
+	return h.reviewLink(ctx, actor, h.action.ReceiptLink)
+}
+
+func (h *actionHandler) parentLink(ctx context.Context, actor host.Actor, r actionRequest) map[string]string {
+	switch r.State {
+	case actionDeclined, actionExpired, actionConflict:
+		return h.reviewLink(ctx, actor, h.action.ParentLink)
+	default:
+		return nil
+	}
+}
+
+func (h *actionHandler) reviewLink(ctx context.Context, actor host.Actor, link *ReceiptLink) map[string]string {
+	if link == nil {
 		return nil
 	}
 	p := link.Permission

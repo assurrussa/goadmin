@@ -116,10 +116,11 @@ func (s actionStore) presentBrowserReview(
 	case loadErr != nil || r.Snapshot.RecordID != current.RecordID || r.Snapshot.Revision != current.Revision:
 		return s.finish(ctx, tx, r, actionConflict)
 	}
-	if err := validateBrowserReview(current.Fields); err != nil {
+	if err := validateReview(current, false); err != nil {
 		return actionRequest{}, err
 	}
 	r.Snapshot.Fields = current.Fields
+	r.Snapshot.Changes = current.Changes
 	return r, nil
 }
 
@@ -146,16 +147,4 @@ func (s actionStore) lockReviewRequest(ctx context.Context, tx pgx.Tx, actor hos
 		return actionRequest{}, errActionNotFound
 	}
 	return r, nil
-}
-
-func validateBrowserReview(fields []ReviewField) error {
-	if len(fields) == 0 || len(fields) > 32 {
-		return errors.New("mcp: invalid action browser review")
-	}
-	for _, field := range fields {
-		if !validActionText(field.Label, 200) || (field.Value != "" && !validActionText(field.Value, len(field.Value))) {
-			return errors.New("mcp: invalid action browser review field")
-		}
-	}
-	return nil
 }

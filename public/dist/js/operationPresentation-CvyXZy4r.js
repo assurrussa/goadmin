@@ -1,6 +1,0 @@
-import{h as o,T as r,E as n}from"./app.js";import{P as c}from"./pencil-Bv-iv-h9.js";/**
- * @license lucide-vue-next v0.563.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */const p=o("cable",[["path",{d:"M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z",key:"trhst0"}],["path",{d:"M17 21v-2",key:"ds4u3f"}],["path",{d:"M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10",key:"1mo9zo"}],["path",{d:"M21 21v-2",key:"eo0ou"}],["path",{d:"M3 5V3",key:"1k5hjh"}],["path",{d:"M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z",key:"1dd30t"}],["path",{d:"M7 5V3",key:"1t1388"}]]);function l(e){return e.policy??(e.confirmed?"confirmed":"read")}const i=new Map([["products","Products"],["product-events","Products"],["requests","Requests"]]);function u(e,a){if(a==="starter.product-unpublish")return"Products";const t=e==null?void 0:e.trim();return t&&(i.get(t.toLowerCase())??t)}const h={read:{icon:n,tone:"bg-info/10 text-info",label:"Read access"},confirmed:{icon:r,tone:"bg-warning/10 text-warning",label:"Operator-confirmed action"},delegated:{icon:c,tone:"bg-error/10 text-error",label:"Changes without per-action confirmation"}};export{p as C,u as a,l as b,h as o};

@@ -212,6 +212,11 @@ func seedImageTestActor(t *testing.T, s imageTestHTTP, db *sql.DB, email string)
 
 func (s imageTestHTTP) consent(jar unpublishTestCookies) string {
 	s.t.Helper()
+	return s.consentOperations(jar, []string{"starter." + remoteImageOperationKey, "starter.products-attach-image"})
+}
+
+func (s imageTestHTTP) consentOperations(jar unpublishTestCookies, operations []string) string {
+	s.t.Helper()
 	digest := sha256.Sum256([]byte(imageTestVerifier))
 	params := url.Values{
 		"client_id": {imageTestClient}, "redirect_uri": {imageTestCallback}, "response_type": {"code"},
@@ -229,7 +234,7 @@ func (s imageTestHTTP) consent(jar unpublishTestCookies) string {
 	if json.Unmarshal(raw, &page) != nil || page.Props.Intent == "" || page.Props.SubmitURL != authorize {
 		s.t.Fatal("invalid OAuth consent page")
 	}
-	approval := map[string]any{"intent": page.Props.Intent, "operations": []string{"starter." + remoteImageOperationKey, "starter.products-attach-image"}}
+	approval := map[string]any{"intent": page.Props.Intent, "operations": operations}
 	headers := s.formHeaders(jar)
 	headers.Set("Accept", "application/json")
 	headers.Set("Referer", s.origin+authorize)

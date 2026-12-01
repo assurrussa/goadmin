@@ -3,6 +3,19 @@
 This file records changes prepared in the checkout. A release is published only
 after a new tag and its clean-consumer checks complete.
 
+## v0.36.0 candidate
+
+- Custom admin pages can carry a validated source view through links and
+  server redirects. CRUD returns to the original selection and cancels edits
+  to the page that opened the editor. DataGrid offers a way back from a page
+  that emptied after records changed.
+- Issued MCP access explains the current operator's connection and permission
+  state and offers a next step for visible operations, including before the
+  operator connects a client.
+- Confirmed MCP actions can describe the before and after values in a shared
+  review screen. The starter's optional request approval uses the same domain
+  transaction as the browser queue.
+
 ## v0.35.0 candidate
 
 - Ocean 2.0 is the default for Sidebar and Topbar. The editor offers paired

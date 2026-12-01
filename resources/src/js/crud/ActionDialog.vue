@@ -109,6 +109,7 @@ function open(action: CrudAction, record: CrudRecord, returnTo: string) {
       false,
       returnTo,
       props.resource.returnToFilter,
+      props.resource.returnQueryKeys,
     ),
     controller: new AbortController(),
   }

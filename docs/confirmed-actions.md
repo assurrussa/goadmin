@@ -140,14 +140,22 @@ The bridge never automatically resubmits a mutation.
 - `Inspect` must scope the query to the actor, load the identity and revision,
   and lock every relevant row when requested. Include changes to related data
   in the revision when they affect the action. Return `mcp.ErrActionNotFound`
-  for unavailable or ineligible records. The fields it returns are stored for
-  browser review, with up to 32 plain-text fields, 256 KiB per value and 1 MiB
-  total for labels and values. For larger reviews, set `LoadReview` and return
-  only the identity and revision from `Inspect`. `LoadReview` must read the
+  for unavailable or ineligible records. The data it returns is stored for
+  browser review. Use `ActionSnapshot.Fields` for facts and, since v0.36.0,
+  `ActionSnapshot.Changes` for labeled before/after values from the same
+  revision. Values render as literal text. Set `ReviewChange.TranslateValues`
+  only for host-controlled message keys such as status labels. The stored
+  review allows 32 entries across both lists, 256 KiB per
+  value and 1 MiB total for labels and values. For larger reviews, set
+  `LoadReview` and return only the identity and revision from `Inspect`.
+  `LoadReview` must read the
   actor-scoped identity, revision and full review fields from a consistent view
   without locking the domain record. GoAdmin compares the identity and revision
   before displaying the fields to the originating browser login. These fields
   are rendered only in that browser response. The client receives the review URL.
+- An action can declare a static, permission-guarded browser link. Use
+  `ReceiptLink` after success and `ParentLink` (v0.36.0) after decline, expiry
+  or revision conflict. Omit the link when the host does not install its target.
 - `Apply` receives the checked snapshot and the current transaction. Write the
   same domain transition used by the native UI, its history and any outbox
   entries through that transaction. Use the request UUID for host correlations.

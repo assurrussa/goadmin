@@ -47,7 +47,7 @@ const email = 'owner@example.invalid'
 const connectPath = '/agent/product-unpublish/connect'
 const shiftPath = '/agent-connections/shift'
 const approve = 'Снять с публикации'
-const decline = 'Отклонить'
+const decline = /^(Отклонить(?: предложение)?|Decline proposal)$/
 let stage = 'register owner'
 
 async function newPage() {

@@ -272,6 +272,24 @@ it.each([false, true])(
   },
 )
 
+it('cancel returns to the record when opened from it and keeps the explicit list link', async () => {
+  const { root, put } = render('update', false, listHref)
+  page.url += '&editFrom=detail'
+  await nextTick()
+  const links = Object.fromEntries(
+    Array.from(root.querySelectorAll<HTMLAnchorElement>('a'), (anchor) => [
+      anchor.textContent?.trim(),
+      anchor.getAttribute('href'),
+    ]),
+  )
+  const show = `/products/records/a?${new URLSearchParams({ returnTo: listHref })}`
+  expect(links['Отмена']).toBe(show)
+  expect(links['К списку']).toBe(listHref)
+  input(root, 'name', 'Saved name')
+  submit(root)
+  expect(put.mock.lastCall?.[0]).toBe(show + '&editFrom=detail')
+})
+
 it('uses the confirmed response URL when the server drops the requested return destination', async () => {
   const { root, put, get, success } = render('update', false, listHref)
   input(root, 'name', 'Saved name')

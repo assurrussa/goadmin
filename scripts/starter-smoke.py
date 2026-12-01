@@ -80,7 +80,7 @@ def read_manifest(run_id):
 def case_modules(layout, enable_mcp, enable_delegated=False):
     modules = MODULES + (',product-events-mcp' if enable_mcp and layout == 'default' else '')
     if enable_delegated:
-        modules += ',mcp-connections,products-mcp,product-draft-mcp,product-image-mcp,product-unpublish-mcp'
+        modules += ',mcp-connections,products-mcp,product-draft-mcp,product-image-mcp,product-unpublish-mcp,request-approve-mcp'
     return modules
 
 
@@ -101,7 +101,7 @@ def spec(project, port, manifest, modules=MODULES):
                       'POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB', 'ADMIN_URL', 'CSRF_SECRET',
                       'FIRST_ADMIN_SETUP_TOKEN', 'GOAUTH_SIGNING_KEY', 'GOAUTH_TOKEN_KEY', 'GOAUTH_ENVELOPE_KEY')},
                       'ADMIN_MODULES': modules, 'APP_ADMIN_CANONICAL_SESSION_BACKEND': 'pgsql',
-                      'STARTER_MIGRATE': '1', 'UPLOAD_ROOT': '/data/uploads'},
+                      'STARTER_MIGRATE': '1', 'STARTER_SMOKE_NAVIGATION': '1', 'UPLOAD_ROOT': '/data/uploads'},
                   'ports': [f'127.0.0.1:{port}:8080'], 'volumes': ['uploads:/data/uploads']}},
         'volumes': {'postgres_data': {}, 'uploads': {}}}
 
@@ -289,8 +289,10 @@ def run():
         protected_write(env_path, ''.join(f'{key}={value}\n' for key, value in env.items()))
         compose_path = folder / f'{name}.compose.json'
         modules = case_modules(name, enable_mcp, enable_delegated)
-        protected_write(compose_path, json.dumps(spec(project, port,
-            'examples/theme-topbar/extension.json' if name == 'topbar' else '', modules), indent=2))
+        extensions = ['examples/navigation-report/extension.json']
+        if name == 'topbar':
+            extensions.append('examples/theme-topbar/extension.json')
+        protected_write(compose_path, json.dumps(spec(project, port, ':'.join(extensions), modules), indent=2))
         data['cases'][name] = {'project': project, 'env': str(env_path), 'compose': str(compose_path), 'url': url,
                                'modules': modules.split(',')}
         protected_write(folder / f'{name}.credentials.json', json.dumps(

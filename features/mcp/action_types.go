@@ -35,6 +35,9 @@ type Action struct {
 	// used different result fields. Versions with an unchanged schema need no entry.
 	PreviousResultFields map[string][]Field
 	ReceiptLink          *ReceiptLink
+	// ParentLink is an optional permission-guarded exit from declined,
+	// expired and conflicting browser reviews.
+	ParentLink *ReceiptLink
 
 	// Requires lists other host modules that must be installed with this action.
 	Requires []string
@@ -58,8 +61,8 @@ type Action struct {
 	) (map[string]string, error)
 }
 
-// ReceiptLink is an optional browser-only link to an installed, permission-guarded
-// host page such as the product journal. Href must be a local route.
+// ReceiptLink points to an installed, permission-guarded host page. Href must
+// be a static local route. Action.ReceiptLink is shown on success.
 type ReceiptLink struct {
 	Href       string
 	Label      string
@@ -73,16 +76,26 @@ type ActionTx interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// ActionSnapshot represents the eligible record at a revision. Fields are
-// plain text for the browser review and are discarded at disposition.
+// ActionSnapshot represents the eligible record at a revision. Fields and
+// changes are plain text for browser review and are discarded at disposition.
 type ActionSnapshot struct {
 	RecordID string
 	Revision string
 	Fields   []ReviewField
+	Changes  []ReviewChange
 }
 
 // ReviewField labels one plain-text value in the operator's review.
 type ReviewField struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
+}
+
+// ReviewChange describes a proposed change at the inspected revision.
+type ReviewChange struct {
+	Label  string `json:"label"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+	// TranslateValues marks Before and After as host-controlled message keys.
+	TranslateValues bool `json:"translateValues,omitempty"`
 }

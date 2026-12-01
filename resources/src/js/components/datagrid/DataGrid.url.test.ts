@@ -291,6 +291,67 @@ describe('DataGrid URL and endpoint regressions', () => {
     expect(window.history.state).toEqual({ host: 'kept' })
     expect(window.location.hash).toBe('#anchor')
   })
+  it.each([
+    { currentPage: 4, totalPages: 1, button: 'К последней доступной странице', target: '1' },
+    { currentPage: 1, totalPages: 1, button: 'К последней доступной странице', target: '1' },
+    { currentPage: 4, totalPages: undefined, button: 'На предыдущую страницу', target: '3' },
+  ])(
+    'recovers an empty page through an explicit click (metadata $currentPage, target $target)',
+    async ({ currentPage, totalPages, button, target }) => {
+      const restoredQuery = 'page=4&limit=25&sortBy=name&sortOrder=asc&search=missing&flag=false'
+      window.history.replaceState({}, '', `/admin?${restoredQuery}`)
+      const initial = data()
+      initial.data = []
+      initial.meta!.requestQuery = restoredQuery
+      initial.meta!.filters = { _search: 'missing', flag: false }
+      initial.meta!.sorting = { sortBy: 'name', sortOrder: 'asc' }
+      initial.meta!.pagination =
+        totalPages === undefined
+          ? undefined
+          : { ...pagination(25, currentPage), total: 4, totalPages }
+      const { element, componentRef } = mount(initial)
+      await settle()
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(new URLSearchParams(window.location.search).get('page')).toBe('4')
+      if (currentPage === 1) {
+        fetchMock.mockResolvedValueOnce(response(initial))
+        componentRef.value!.refreshData()
+        await settle()
+        expect(query().get('page')).toBe('4')
+        fetchMock.mockClear()
+      }
+      const recover = Array.from(element.querySelectorAll('button')).find(
+        (element) => element.textContent?.trim() === button,
+      )
+      recover!.click()
+      await settle()
+      expect(fetchMock).toHaveBeenCalledOnce()
+      expect(Object.fromEntries(query())).toEqual({
+        page: target,
+        limit: '25',
+        sortBy: 'name',
+        sortOrder: 'asc',
+        search: 'missing',
+        flag: 'false',
+      })
+    },
+  )
+
+  it('uses pagination metadata when the host does not provide a URL query', async () => {
+    const initial = data()
+    initial.data = []
+    initial.meta!.pagination = { ...pagination(25, 4), total: 1, totalPages: 1 }
+    const { element } = mount(initial, false)
+    await settle()
+    expect(fetchMock).not.toHaveBeenCalled()
+    const recover = Array.from(element.querySelectorAll('button')).find(
+      (element) => element.textContent?.trim() === 'К последней доступной странице',
+    )
+    recover!.click()
+    await settle()
+    expect(query().get('page')).toBe('1')
+  })
+
   it('removes one visible filter, fetching page one with the remaining list query', async () => {
     vi.useFakeTimers()
     const restored =

@@ -67,6 +67,7 @@ func confirmedRemoteAction(permission host.PermissionKey) mcp.Action {
 				return mcp.ActionSnapshot{}, mcp.ErrActionNotFound
 			}
 			snapshot.Fields = []mcp.ReviewField{{Label: "Private summary", Value: confirmedRemotePrivate}}
+			snapshot.Changes = []mcp.ReviewChange{{Label: "State", Before: "Pending", After: "Applied"}}
 			return snapshot, err
 		},
 		Apply: func(
@@ -233,8 +234,20 @@ func TestRemoteConfirmedProposesAndOnlyFreshNativeOwnerApproves(t *testing.T) {
 	granted := confirmedRemoteToken(t, client, true)
 	id, path := confirmedRemoteProposeReview(t, client, granted.Access, "owned")
 
+	ctx := t.Context()
+	db, err := client.runtime.Auth.Runtime().SQLExecutor(ctx)
+	require.NoError(t, err)
+	// Reproduce the field array persisted by v0.35.0 under the original Remote grant.
+	const legacyReview = `UPDATE admin_confirmed_actions SET review_fields=$2::jsonb
+		WHERE request_id=$1 AND state='pending' AND remote_grant_id IS NOT NULL`
+	oldFields := `[{"label":"Private summary","value":"Private confirmed snapshot"}]`
+	updated, err := db.ExecContext(ctx, legacyReview, id, oldFields)
+	require.NoError(t, err)
+	affected, err := updated.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, affected)
+
 	other := client
-	var err error
 	other.jar, err = cookiejar.New(nil)
 	require.NoError(t, err)
 	other.browser(http.MethodGet, remoteTestLogin, "", true)
@@ -258,6 +271,7 @@ func TestRemoteConfirmedProposesAndOnlyFreshNativeOwnerApproves(t *testing.T) {
 	review := confirmedReviewRequest(client, path)
 	require.Equal(t, http.StatusOK, review.status, string(review.body))
 	require.Contains(t, string(review.body), confirmedRemotePrivate)
+	require.Contains(t, string(review.body), `"changes":[{"label":"State","before":"Pending","after":"Applied"}]`)
 	blocked = client.send(confirmedDecisionRequest(client, path, false))
 	require.Equal(t, 419, blocked.status, string(blocked.body))
 	for range 2 {
@@ -265,6 +279,15 @@ func TestRemoteConfirmedProposesAndOnlyFreshNativeOwnerApproves(t *testing.T) {
 		require.Equal(t, http.StatusOK, approved.status, string(approved.body))
 		require.Contains(t, string(approved.body), `"status":"succeeded"`)
 	}
+	// Terminal receipts have the v0.35.0 shape and remain available only
+	// through the Remote grant that issued their UUID.
+	const legacyReceipt = `UPDATE admin_confirmed_actions SET result='{"outcome":"applied"}'::jsonb
+		WHERE request_id=$1 AND state='succeeded' AND remote_grant_id IS NOT NULL`
+	updated, err = db.ExecContext(ctx, legacyReceipt, id)
+	require.NoError(t, err)
+	affected, err = updated.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, affected)
 	receipt := confirmedRemoteCall(t, client, granted.Access, confirmedRemoteStatus, id, "")
 	require.False(t, receipt.IsError, "%+v", receipt.Content)
 	require.Equal(t, "succeeded", receipt.Content["status"])
@@ -274,8 +297,6 @@ func TestRemoteConfirmedProposesAndOnlyFreshNativeOwnerApproves(t *testing.T) {
 	newGrant := confirmedRemoteToken(t, client, false)
 	require.True(t, confirmedRemoteCall(t, client, newGrant.Access, confirmedRemoteStatus, id, "").IsError)
 	require.True(t, confirmedRemoteCall(t, client, newGrant.Access, confirmedRemotePropose, id, "owned").IsError)
-	db, err := client.runtime.Auth.Runtime().SQLExecutor(t.Context())
-	require.NoError(t, err)
 	var revision int
 	const recordRevision = `SELECT revision FROM remote_confirmed_fixture WHERE id='owned'`
 	require.NoError(t, db.QueryRowContext(t.Context(), recordRevision).Scan(&revision))

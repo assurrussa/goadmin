@@ -226,6 +226,7 @@ export function useDataGrid({
   let lastRequestUsesServerDefaults = false
   const metaInfo: Ref<Meta | null> = ref(null)
   const items: Ref<DataItem[]> = ref([])
+  const displayedQuery = ref<LoadDataParams>()
   const pagination: Ref<Pagination | null> = ref(null)
   const config: Ref<Config> = ref({})
   const filters: Ref<Record<string, unknown>> = ref({})
@@ -252,6 +253,7 @@ export function useDataGrid({
       loadError.value = null
       selectedItems.value = []
       items.value = []
+      displayedQuery.value = undefined
       if (config.value.workflow) config.value = {}
     },
     { flush: 'sync' },
@@ -275,7 +277,7 @@ export function useDataGrid({
     )
   })
 
-  const hydrateResponse = (result: ApiResponse): void => {
+  const hydrateResponse = (result: ApiResponse, requested: LoadDataParams): void => {
     items.value = result.data || []
     if (
       !workflowHasSelection(result.config?.workflow) ||
@@ -292,6 +294,19 @@ export function useDataGrid({
     if (result.meta?.filters) {
       filters.value = ordinaryFilters(result.meta.filters)
       searchQuery.value = String(result.meta.filters._search ?? '')
+    }
+    const requestedPage = requested.page ?? positiveInteger(pagination.value?.currentPage, 1)
+    displayedQuery.value = {
+      // An empty response belongs to the requested page even if its metadata
+      // reports the nearest page. Preserve the address until explicit recovery.
+      page: items.value.length
+        ? positiveInteger(pagination.value?.currentPage, requestedPage)
+        : requestedPage,
+      limit: pagination.value?.perPage || requested.limit,
+      sortBy: result.meta?.sorting ? sortBy.value : requested.sortBy,
+      sortOrder: result.meta?.sorting ? sortOrder.value : requested.sortOrder,
+      search: result.meta?.filters ? searchQuery.value : requested.search,
+      filters: result.meta?.filters ? { ...filters.value } : requested.filters,
     }
     hasLoaded.value = true
   }
@@ -313,10 +328,10 @@ export function useDataGrid({
     if (params.sortOrder !== undefined) sortOrder.value = params.sortOrder
     if (params.search !== undefined) searchQuery.value = params.search
     if (params.filters !== undefined) filters.value = ordinaryFilters(params.filters)
-    const page = positiveInteger(
-      params.page,
-      pagination.value?.currentPage || lastRequest.page || 1,
-    )
+    const displayedEmptyPage = items.value.length ? undefined : displayedQuery.value?.page
+    const defaultPage =
+      displayedEmptyPage ?? (pagination.value?.currentPage || lastRequest.page || 1)
+    const page = positiveInteger(params.page, defaultPage)
     const limit = positiveInteger(
       params.limit,
       pagination.value?.perPage || lastRequest.limit || 10,
@@ -373,7 +388,7 @@ export function useDataGrid({
       const result: ApiResponse = await response.json()
       if (request !== requestSequence || controller.signal.aborted) return
 
-      hydrateResponse(result)
+      hydrateResponse(result, lastRequest)
     } catch (error) {
       if (
         request === requestSequence &&
@@ -439,7 +454,8 @@ export function useDataGrid({
     sortOrder.value = 'desc'
     lastRequest = {}
     lastRequestUsesServerDefaults = false
-    hydrateResponse(data)
+    const requested = new URLSearchParams(data.meta?.requestQuery ?? toValue(initialQuery))
+    hydrateResponse(data, parseDataGridQuery(requested, undefined, true))
   }
 
   // Initialize synchronously for Vue SSR/hydration. Network work starts only on the client.
@@ -564,6 +580,25 @@ export function useDataGrid({
     })
   }
 
+  const emptyPageRecovery = computed(() => {
+    const page = displayedQuery.value?.page ?? 1
+    if (!hasLoaded.value || items.value.length || page <= 1 || pagination.value?.total === 0)
+      return undefined
+    const last = pagination.value?.totalPages
+    if (last && Number.isSafeInteger(last) && last > 0) {
+      return page > last ? { page: last, kind: 'last' as const } : undefined
+    }
+    return { page: page - 1, kind: 'previous' as const }
+  })
+
+  function recoverEmptyPage(): void {
+    const recovery = emptyPageRecovery.value
+    const source = displayedQuery.value
+    if (!recovery || !source || loading.value || loadError.value || navigationSuspended.value)
+      return
+    void loadData({ ...source, page: recovery.page })
+  }
+
   // URL-based page handler для Laravel-style links
   const goToPageByUrl = (url: string): void => {
     if (!url) return
@@ -618,6 +653,7 @@ export function useDataGrid({
     selectedItems.value = []
     metaInfo.value = null
     pagination.value = null
+    displayedQuery.value = undefined
     config.value = {}
     filters.value = {}
     searchQuery.value = ''
@@ -649,6 +685,7 @@ export function useDataGrid({
     navigationSuspended,
     items,
     pagination,
+    displayedQuery,
     config,
     filters,
     searchQuery,
@@ -658,6 +695,7 @@ export function useDataGrid({
 
     // Computed
     filterableColumns,
+    emptyPageRecovery,
     hasFilters,
     allSelected,
     selectionDisabled,
@@ -672,6 +710,7 @@ export function useDataGrid({
     handleSort,
     goToPage,
     goToPageByUrl,
+    recoverEmptyPage,
     toggleSelectAll,
     toggleSelectItem,
   }

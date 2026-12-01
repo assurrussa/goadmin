@@ -50,7 +50,7 @@ administrator exists. Enter the setup token from `.env` in that form.
 `ADMIN_MODULES` accepts a comma-separated selection from `users`, `access`,
 `jobs`, `uploads`, `queues`, `notifications`, `realtime`, `authmail`, `products`,
 `product-events`, [`requests`](#review-a-request), `products-mcp`, `requests-mcp`,
-`product-events-mcp`, `product-unpublish-mcp`, `product-draft-mcp`,
+`product-events-mcp`, `product-unpublish-mcp`, `request-approve-mcp`, `product-draft-mcp`,
 `product-image-mcp`, `product-image-remote-mcp`, `mcp-connections`, and `remote-mcp`. Empty means
 core only. Select `products`
 for [your first CRUD resource](../../docs/first-crud.md). Select `product-events`
@@ -306,6 +306,30 @@ leave an intentionally cleared queue empty.
 The [module declaration and transaction](requests.go) and its
 [versioned migration](requests_migration.go) belong to this starter. Other
 applications can install their own review queues through the same public API.
+
+### Confirm request approval through MCP
+
+On the v0.36.0 source candidate, add `request-approve-mcp` alongside `requests`.
+The standard stdio client accepts `-resource-path /agent/request-approve`. For
+Remote MCP, also select `mcp-connections,remote-mcp` and configure the HTTPS
+endpoint before connecting the client. Grant the operator both `requests:read`
+and `requests:approve`, then select request approval in the connection consent.
+
+Call `propose_request_approval` with the pending request ID in `record_id` and a
+fresh operation UUID in `request_id`. Open the returned review URL to check
+the request and confirm `Pending → Approved`. Declining the proposal leaves the
+request pending. Use `get_request_approval` with the original UUID to look up
+the result. The request decision, one history entry and its receipt are saved
+in the same transaction.
+
+### Diagnose your MCP access
+
+On the v0.36.0 source candidate, open **Issued MCP access** from **Agent
+connections** and choose **Check operation access**. Select a connection when
+there is one, then select an operation from the catalog visible to your role.
+The result explains the checked server conditions and gives the next step.
+For a missing connection, the page explains how to request access from the
+client. An unavailable result can be checked again from the same page.
 
 ## Product event journal
 
