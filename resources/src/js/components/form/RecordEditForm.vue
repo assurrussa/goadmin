@@ -11,6 +11,7 @@ const props = defineProps<{
   form: { errors: Record<string, string>; processing: boolean; isDirty?: boolean }
   fields: string[]
   returnHref: string
+  cancelHref?: string
   label: string
   canSaveAndReturn?: boolean
   submitDisabled?: boolean
@@ -42,7 +43,7 @@ function submit(event: Event) {
         <CardFooter class="goadmin-record-footer py-3" :inert="form.processing || undefined">
           <slot name="actions">
             <AppButton as-child variant="secondary" :disabled="form.processing">
-              <Link :href="returnHref">{{ t('Отмена') }}</Link>
+              <Link :href="cancelHref ?? returnHref">{{ t('Отмена') }}</Link>
             </AppButton>
             <FormButton
               type="submit"

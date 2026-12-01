@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "extensions": [
+    {
+      "key": "example.navigation-report",
+      "apiVersion": 1,
+      "sourceRoot": "src",
+      "fingerprint": "sha256:502a9c1a5ed4ec1aa89f05f7d9f454297fec20c9abde3dc15eeb8118cf67e421",
+      "requires": ["goadmin.core"]
+    }
+  ]
+}

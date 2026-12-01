@@ -125,24 +125,30 @@ func (s unpublishTestHTTP) formHeaders(jar unpublishTestCookies) http.Header {
 
 func (s unpublishTestHTTP) pair(jar unpublishTestCookies) string {
 	s.t.Helper()
+	return s.pairAt(unpublishAgentPath, jar)
+}
+
+func (s unpublishTestHTTP) pairAt(agentPath string, jar unpublishTestCookies) string {
+	s.t.Helper()
+	connectPath := agentPath + "/connect"
 	var pairing struct {
 		Code   string `json:"code"`
 		Secret string `json:"device_secret"`
 		URL    string `json:"verification_url"`
 	}
-	body := s.request("POST", unpublishAgentPath+"/pair", struct{}{}, nil, nil, http.StatusOK)
-	if err := json.Unmarshal(body, &pairing); err != nil || pairing.URL != s.origin+unpublishConnectPath {
+	body := s.request("POST", agentPath+"/pair", struct{}{}, nil, nil, http.StatusOK)
+	if err := json.Unmarshal(body, &pairing); err != nil || pairing.URL != s.origin+connectPath {
 		s.t.Fatalf("pairing response could not be decoded: %v", err)
 	}
 	poll := map[string]string{"device_secret": pairing.Secret}
-	s.request("POST", unpublishAgentPath+"/token", poll, nil, nil, http.StatusAccepted)
-	s.request("GET", unpublishConnectPath, nil, jar, nil, http.StatusOK)
-	s.request("POST", unpublishConnectPath, map[string]string{"code": pairing.Code, "decision": "approve"}, jar, s.formHeaders(jar), http.StatusOK)
+	s.request("POST", agentPath+"/token", poll, nil, nil, http.StatusAccepted)
+	s.request("GET", connectPath, nil, jar, nil, http.StatusOK)
+	s.request("POST", connectPath, map[string]string{"code": pairing.Code, "decision": "approve"}, jar, s.formHeaders(jar), http.StatusOK)
 	var exchange struct {
 		Token   string `json:"access_token"`
 		Seconds int    `json:"expires_in"`
 	}
-	body = s.request("POST", unpublishAgentPath+"/token", poll, nil, nil, http.StatusOK)
+	body = s.request("POST", agentPath+"/token", poll, nil, nil, http.StatusOK)
 	if err := json.Unmarshal(body, &exchange); err != nil || exchange.Token == "" || exchange.Seconds <= 0 || exchange.Seconds > 900 {
 		s.t.Fatalf("exchange returned an invalid grant: %v", err)
 	}
@@ -161,6 +167,51 @@ func (s unpublishTestHTTP) agent(route, token string, input map[string]string, w
 	return result
 }
 
+func newConfirmedTestHTTP(t *testing.T, rawOrigin string, client host.StoragePgsqlClient, redis host.RedisClient, modules ...host.Module) unpublishTestHTTP {
+	t.Helper()
+	ctx := t.Context()
+	lg := host.DiscardLogger()
+	origin, err := url.Parse(rawOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := starterAdminConfig(origin, host.AdminConfigInput{
+		Domain: origin.Hostname(), DomainURL: rawOrigin,
+		BaseDomain: origin.Hostname(), BaseDomainURL: rawOrigin, Addr: ":8080",
+		CSRFTokenName: "csrf_token", CSRFTokenTTL: time.Hour,
+		SessionTTL: time.Hour, SessionInactiveTTL: time.Hour,
+	})
+	admin.CanonicalSessionBackend = "pgsql"
+	if redis != nil {
+		admin.CanonicalSessionBackend = "redis"
+	}
+	cfg := host.Config{
+		Admin: admin, Server: host.ServerConfig{Addr: ":8080", AllowOrigins: []string{rawOrigin}},
+		CSRF: host.CSRFConfig{AppDomain: origin.Hostname(), SecretKey: strings.Repeat("c", 32), AllowedOrigins: []string{rawOrigin}},
+		Auth: goauth.Config{
+			Signing:              goauth.SigningConfig{Issuer: rawOrigin, Audience: "goadmin"},
+			NotificationDelivery: goauth.NotificationDeliveryDisabled,
+		},
+	}
+	for name, target := range map[string]*goauth.KeyRing{
+		"GOAUTH_SIGNING_KEY": &cfg.Auth.Signing.Keys, "GOAUTH_TOKEN_KEY": &cfg.Auth.TokenHMACKeys, "GOAUTH_ENVELOPE_KEY": &cfg.Auth.OutboxAEADKeys,
+	} {
+		*target, err = keyRing(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	deps := host.Dependencies{Database: client, TxManager: host.NewTxManager(client), Logger: lg, SessionRedis: redis}
+	runtime, err := host.New(ctx, cfg, deps, modules...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = runtime.Close() })
+	return unpublishTestHTTP{t: t, runtime: runtime, origin: rawOrigin, do: func(req *http.Request) (*http.Response, error) {
+		return runtime.App().Test(req, fiber.TestConfig{Timeout: 15 * time.Second})
+	}}
+}
+
 func TestProductUnpublishNativeHTTP(t *testing.T) {
 	db, dsn, _ := productTestDatabase(t, "products,product-unpublish-mcp")
 	ctx := t.Context()
@@ -172,37 +223,6 @@ func TestProductUnpublishNativeHTTP(t *testing.T) {
 	t.Cleanup(func() { _ = pg.Close() })
 	buildHTTP := func(t *testing.T, rawOrigin string, client host.StoragePgsqlClient, redis host.RedisClient) unpublishTestHTTP {
 		t.Helper()
-		origin, err := url.Parse(rawOrigin)
-		if err != nil {
-			t.Fatal(err)
-		}
-		admin := starterAdminConfig(origin, host.AdminConfigInput{
-			Domain: origin.Hostname(), DomainURL: rawOrigin,
-			BaseDomain: origin.Hostname(), BaseDomainURL: rawOrigin, Addr: ":8080",
-			CSRFTokenName: "csrf_token", CSRFTokenTTL: time.Hour,
-			SessionTTL: time.Hour, SessionInactiveTTL: time.Hour,
-		})
-		admin.CanonicalSessionBackend = "pgsql"
-		if redis != nil {
-			admin.CanonicalSessionBackend = "redis"
-		}
-		cfg := host.Config{
-			Admin: admin, Server: host.ServerConfig{Addr: ":8080", AllowOrigins: []string{rawOrigin}},
-			CSRF: host.CSRFConfig{AppDomain: origin.Hostname(), SecretKey: strings.Repeat("c", 32), AllowedOrigins: []string{rawOrigin}},
-			Auth: goauth.Config{
-				Signing:              goauth.SigningConfig{Issuer: rawOrigin, Audience: "goadmin"},
-				NotificationDelivery: goauth.NotificationDeliveryDisabled,
-			},
-		}
-		for name, target := range map[string]*goauth.KeyRing{
-			"GOAUTH_SIGNING_KEY": &cfg.Auth.Signing.Keys, "GOAUTH_TOKEN_KEY": &cfg.Auth.TokenHMACKeys, "GOAUTH_ENVELOPE_KEY": &cfg.Auth.OutboxAEADKeys,
-		} {
-			*target, err = keyRing(name)
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-		deps := host.Dependencies{Database: client, TxManager: host.NewTxManager(client), Logger: lg, SessionRedis: redis}
 		products, err := productsModule(db, false)
 		if err != nil {
 			t.Fatal(err)
@@ -211,14 +231,7 @@ func TestProductUnpublishNativeHTTP(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		runtime, err := host.New(ctx, cfg, deps, products, unpublish)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = runtime.Close() })
-		return unpublishTestHTTP{t: t, runtime: runtime, origin: rawOrigin, do: func(req *http.Request) (*http.Response, error) {
-			return runtime.App().Test(req, fiber.TestConfig{Timeout: 15 * time.Second})
-		}}
+		return newConfirmedTestHTTP(t, rawOrigin, client, redis, products, unpublish)
 	}
 	newHTTP := func(t *testing.T, rawOrigin string) unpublishTestHTTP {
 		t.Helper()
@@ -301,7 +314,8 @@ func TestProductUnpublishNativeHTTP(t *testing.T) {
 	}
 	var reviewPage struct {
 		Props struct {
-			Fields []struct{ Label, Value string }
+			Fields  []struct{ Label, Value string }
+			Changes []mcp.ReviewChange
 		}
 	}
 	view := httpServer.request("GET", path, nil, jar, http.Header{"X-Inertia": {"true"}}, http.StatusOK)
@@ -312,7 +326,8 @@ func TestProductUnpublishNativeHTTP(t *testing.T) {
 	for _, f := range reviewPage.Props.Fields {
 		reviewFields[f.Label] = f.Value
 	}
-	if reviewFields["Товар"] != "<Review product>" || reviewFields["Причина"] != "<script>immutable reason</script>" || reviewFields["Переход"] != "Опубликован → Черновик" {
+	if reviewFields["Товар"] != "<Review product>" || reviewFields["Причина"] != "<script>immutable reason</script>" ||
+		!reflect.DeepEqual(reviewPage.Props.Changes, []mcp.ReviewChange{{Label: "Статус", Before: "Опубликован", After: "Черновик"}}) {
 		t.Fatalf("unexpected immutable fields: %v", reviewFields)
 	}
 	httpServer.request("GET", path, nil, other, nil, http.StatusNotFound)

@@ -170,6 +170,54 @@ relative to the emitted JavaScript URL, so embedded bundles continue to load
 under `/public/dist` or a host asset prefix. Keep this setting when adapting the
 build; an absolute root base sends lazy CSS requests to the host's `/css` route.
 
+## Return to a host-owned view
+
+GoAdmin v0.36 adds `@admin-core/navigation` and `host.NavigationSource` for
+custom pages that open another page from a filtered list or report. Use one
+policy in the client and server. Declare the exact root-relative source path,
+its permitted scalar query keys, and an optional fallback. Omit the fallback
+to use the source path itself. A route with parameters can supply a concrete
+path built from validated IDs.
+
+```ts
+import { withNavigationReturn, type NavigationSource } from '@admin-core/navigation'
+
+const source: NavigationSource = {
+  path: '/reports',
+  queryKeys: ['period', 'page', 'search'],
+}
+const detailHref = withNavigationReturn('/reports/detail/42', source, '/reports?period=week&page=2')
+```
+
+Pass the real href to an anchor or Inertia `Link`. When using DataGrid, pass
+the third argument of `resolveRowActionHref` as the source location. It refers
+to the query that produced the displayed rows. To read a carried source on
+the client, call `navigationSourceFromHref(page.url)` and pass the result to
+`navigationReturnHref(source, raw)`.
+
+On the server, read the single outer `returnTo` and normalize it independently.
+
+```go
+source := host.NavigationSource{
+    Path: "/reports", QueryKeys: []string{"period", "page", "search"},
+}
+returnHref := source.ReturnHref(rawReturnTo)
+redirectHref := source.WithReturn("/reports/detail/42", rawReturnTo)
+```
+
+Supply the normalized return href to the explicit back link and to the existing
+`host.WithBreadcrumbs` helper. Configure `PageActionBar` with
+`:use-history="false"` for these explicit links. Redirect to a host-built,
+authorized destination, adding validated context with `WithReturn`. Use one
+outer `returnTo` per target and leave it to the helper to append. The return
+address does not grant access to any route.
+
+Only the declared source path and scalar keys survive normalization. Duplicate
+declared parameters, invalid encodings, ambiguous paths, and a normalized href
+over 4096 bytes use the fallback. Fragments and undeclared parameters are
+discarded. The built-in CRUD supplies its own policy and retains a declared
+business filter named `returnTo` inside the carried location.
+
 ## Extend the login card with auth providers
 
 A host login page can compose the core `@admin-core/Pages/auth/LoginPage.vue`

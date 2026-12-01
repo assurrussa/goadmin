@@ -49,6 +49,7 @@ func productUnpublishModule(cfg mcp.Config, showJournal bool) (host.Module, erro
 		Parameters:   []mcp.Parameter{{Name: "product_id", Kind: mcp.PositiveID, Required: true, Description: "Published product ID."}, {Name: "reason", Kind: mcp.Text, Required: true, Description: "Required reason for withdrawal, up to 500 Unicode characters."}},
 		ResultFields: []mcp.Field{{Key: "event_id", Kind: mcp.PositiveID, Description: "ID of the product journal entry."}},
 		Normalize:    normalizeWithdrawal, Inspect: inspectWithdrawal, Apply: applyWithdrawal,
+		ParentLink: &mcp.ReceiptLink{Href: "/products", Label: "К списку товаров", Permission: host.NewPermissionKey("products", "read")},
 	}
 	if showJournal {
 		action.ReceiptLink = &mcp.ReceiptLink{
@@ -76,9 +77,11 @@ func inspectWithdrawal(ctx context.Context, tx mcp.ActionTx, actor host.Actor, r
 	if err != nil {
 		return mcp.ActionSnapshot{}, err
 	}
-	return mcp.ActionSnapshot{RecordID: input.ProductID, Revision: revision, Fields: []mcp.ReviewField{
-		{Label: "Товар", Value: name}, {Label: "Переход", Value: "Опубликован → Черновик"}, {Label: "Причина", Value: input.Reason},
-	}}, nil
+	return mcp.ActionSnapshot{
+		RecordID: input.ProductID, Revision: revision,
+		Fields:  []mcp.ReviewField{{Label: "Товар", Value: name}, {Label: "Причина", Value: input.Reason}},
+		Changes: []mcp.ReviewChange{{Label: "Статус", Before: "Опубликован", After: "Черновик"}},
+	}, nil
 }
 
 // The single statement gives both entry points the same precondition, audit
@@ -88,11 +91,11 @@ INSERT INTO starter_product_events(owner_admin_id,product_id,action,reason)
 SELECT $1,changed.id::text,'unpublish',$4 FROM changed RETURNING id::text`
 
 type (
-	withdrawalRow   interface{ Scan(...any) error }
-	withdrawalQuery func(context.Context, string, ...any) withdrawalRow
+	starterRow      interface{ Scan(...any) error }
+	starterRowQuery func(context.Context, string, ...any) starterRow
 )
 
-func withdrawProduct(ctx context.Context, query withdrawalQuery, actor host.Actor, id, revision, reason string) (string, error) {
+func withdrawProduct(ctx context.Context, query starterRowQuery, actor host.Actor, id, revision, reason string) (string, error) {
 	var event string
 	err := query(ctx, withdrawWithAudit, actor.AdminID, id, revision, reason).Scan(&event)
 	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, pgx.ErrNoRows) {
@@ -106,7 +109,7 @@ func applyWithdrawal(ctx context.Context, tx mcp.ActionTx, actor host.Actor, raw
 	if err := json.Unmarshal(raw, &input); err != nil {
 		return nil, err
 	}
-	event, err := withdrawProduct(ctx, func(ctx context.Context, sql string, args ...any) withdrawalRow {
+	event, err := withdrawProduct(ctx, func(ctx context.Context, sql string, args ...any) starterRow {
 		return tx.QueryRow(ctx, sql, args...)
 	}, actor, snapshot.RecordID, snapshot.Revision, input.Reason)
 	if err != nil {

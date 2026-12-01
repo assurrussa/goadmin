@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"cmp"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -17,25 +18,27 @@ import (
 )
 
 const (
-	catalogKey    = "mcp.catalog"
-	catalogPath   = "/agent-connections"
-	catalogTitle  = "Agent connections"
-	catalogExport = catalogPath + "/export"
-	catalogRevoke = catalogPath + "/revoke"
-	catalogIssued = catalogPath + "/access"
+	catalogKey      = "mcp.catalog"
+	catalogPath     = "/agent-connections"
+	catalogTitle    = "Agent connections"
+	catalogExport   = catalogPath + "/export"
+	catalogRevoke   = catalogPath + "/revoke"
+	catalogIssued   = catalogPath + "/access"
+	catalogDiagnose = catalogIssued + "/diagnose"
 )
 
 // Catalog assembles explicitly registered capabilities for a single host runtime.
 // Construct a fresh catalog for each assembly, including retries after a build error.
 type Catalog struct {
-	mu      sync.Mutex
-	origin  *url.URL
-	entries map[string]*catalogEntry
-	frozen  bool
-	app     *host.App
-	built   bool
-	shift   *shiftStore
-	remote  *remoteHandler
+	mu           sync.Mutex
+	origin       *url.URL
+	entries      map[string]*catalogEntry
+	frozen       bool
+	app          *host.App
+	built        bool
+	shift        *shiftStore
+	remote       *remoteHandler
+	issuedRefKey string
 }
 
 type catalogEntry struct {
@@ -64,7 +67,7 @@ func NewCatalog(origin string) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Catalog{origin: u, entries: make(map[string]*catalogEntry)}, nil
+	return &Catalog{origin: u, entries: make(map[string]*catalogEntry), issuedRefKey: rand.Text()}, nil
 }
 
 func (c *Catalog) registerRead(cfg Config, owner string, r Resource, operation *OperationDescriptor) error {
@@ -281,7 +284,9 @@ func (c *Catalog) Module() (host.Module, error) {
 		owners = append(owners, e.owner)
 	}
 	slices.Sort(owners)
-	routes := []string{"GET " + catalogPath, "GET " + catalogIssued, "POST " + catalogExport, "POST " + catalogRevoke}
+	routes := []string{
+		"GET " + catalogPath, "GET " + catalogIssued, "POST " + catalogDiagnose, "POST " + catalogExport, "POST " + catalogRevoke,
+	}
 	routes = append(routes, "GET "+catalogTemplates, "POST "+catalogTemplates)
 	if _, ok := c.shiftProxy(); ok {
 		routes = append(routes, shiftRoutes()...)

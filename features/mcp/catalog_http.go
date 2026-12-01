@@ -137,6 +137,7 @@ func (h catalogHandler) register(app *fiber.App) {
 	app.Post(catalogRevoke, h.sameOrigin, h.revoke)
 	app.Get(catalogTemplates, h.templates)
 	app.Get(catalogIssued, h.issued)
+	app.Post(catalogDiagnose, h.sameOrigin, h.diagnose)
 	app.Post(catalogTemplates, h.sameOrigin, h.templates)
 }
 
@@ -187,7 +188,7 @@ func connectionIDs(connections []catalogConnection) []string {
 
 type catalogCard struct {
 	*OperationDescriptor
-	Path        string              `json:"path"`
+	Path        string              `json:"path,omitempty"`
 	Title       string              `json:"title,omitempty"`
 	Description string              `json:"description,omitempty"`
 	Available   bool                `json:"available"`
@@ -212,35 +213,55 @@ func (h catalogHandler) renderCatalog(c fiber.Ctx, activeOnly bool) error {
 		return err
 	}
 	cards, err := h.nativeCatalogCards(session, activeOnly)
-	if err != nil {
+	if err != nil && !activeOnly {
 		return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
 	}
+	checkUnavailable := err != nil
 	props := map[string]any{"shiftAvailable": h.catalog.shift != nil}
-	if remote := h.catalog.remote; remote != nil {
-		if !activeOnly {
-			props["remoteURL"] = remote.resource
-		}
-		list := remote.catalogConnections
-		if activeOnly {
-			list = remote.issuedConnections
-		}
-		connections, err := list(c.Context(), session.actor)
-		if err != nil && !errors.Is(err, errRemoteGrantUnavailable) {
-			return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
-		}
-		if len(connections) > 0 {
-			cards = append(cards, catalogCard{Path: remoteResourcePath, Title: "Remote MCP", Remote: true, Connections: connections})
-		}
+	remoteCard, err := h.remoteCatalogCard(session, activeOnly)
+	if err != nil && !activeOnly {
+		return agentJSON(c, http.StatusServiceUnavailable, problemUnavailable)
+	}
+	checkUnavailable = checkUnavailable || err != nil
+	if len(remoteCard.Connections) > 0 {
+		cards = append(cards, remoteCard)
 	}
 	if activeOnly {
-		return h.app.Render(c, "agent/IssuedAccess", map[string]any{"resources": cards})
+		diagnosis := h.diagnosticOptions(session)
+		diagnosis.Unavailable = diagnosis.Unavailable || checkUnavailable
+		return h.app.Render(c, "agent/IssuedAccess", map[string]any{
+			"resources": cards, "diagnosis": diagnosis,
+		})
+	}
+	if h.catalog.remote != nil {
+		props["remoteURL"] = h.catalog.remote.resource
 	}
 	props["resources"] = cards
 	return h.app.Render(c, "agent/ConnectionCatalog", props)
 }
 
+func (h catalogHandler) remoteCatalogCard(s *catalogSession, activeOnly bool) (catalogCard, error) {
+	remote := h.catalog.remote
+	if remote == nil {
+		return catalogCard{}, nil
+	}
+	list := remote.catalogConnections
+	if activeOnly {
+		list = remote.issuedConnections
+	}
+	connections, err := list(s.ctx.Context(), s.actor)
+	if errors.Is(err, errRemoteGrantUnavailable) {
+		return catalogCard{}, nil
+	}
+	if err != nil || len(connections) == 0 {
+		return catalogCard{}, err
+	}
+	return catalogCard{Path: remoteResourcePath, Title: "Remote MCP", Remote: true, Connections: connections}, nil
+}
+
 func (h catalogHandler) nativeCatalogCards(session *catalogSession, activeOnly bool) ([]catalogCard, error) {
 	cards := []catalogCard{}
+	var checkErr error
 	for _, path := range slices.Sorted(maps.Keys(h.catalog.entries)) {
 		entry := h.catalog.entries[path]
 		if entry.remoteOnly {
@@ -248,14 +269,21 @@ func (h catalogHandler) nativeCatalogCards(session *catalogSession, activeOnly b
 		}
 		connections, listErr := entry.handler.connections(session)
 		if listErr != nil && !catalogDenied(listErr) {
-			return nil, listErr
+			if !activeOnly {
+				return nil, listErr
+			}
+			checkErr = listErr
+			continue
 		}
 		if activeOnly && len(connections) == 0 {
 			continue
 		}
 		allowed, authErr := entry.handler.available(session)
 		if authErr != nil && !catalogDenied(authErr) {
-			return nil, authErr
+			if !activeOnly {
+				return nil, authErr
+			}
+			checkErr = authErr
 		}
 		if !allowed && len(connections) == 0 {
 			continue
@@ -265,10 +293,19 @@ func (h catalogHandler) nativeCatalogCards(session *catalogSession, activeOnly b
 			card.OperationDescriptor = &entry.operation
 			card.Title, card.Description, card.Confirmed, card.Tools = entry.title, entry.description, entry.confirmed, entry.tools
 			card.Permissions = entry.permissions
+		} else if activeOnly {
+			card.Path = ""
+			card.Connections = slices.Clone(card.Connections)
+			for i, connection := range card.Connections {
+				card.Connections[i] = catalogConnection{
+					ID: h.issuedRef(session.actor, path, connection.ID), ExpiresAt: connection.ExpiresAt,
+					Shift: connection.Shift, Unavailable: 1,
+				}
+			}
 		}
 		cards = append(cards, card)
 	}
-	return cards, nil
+	return cards, checkErr
 }
 
 func (h catalogHandler) exportConfig(c fiber.Ctx) error {
@@ -324,11 +361,7 @@ func (h catalogHandler) revoke(c fiber.Ctx) error {
 		}
 		found = err == nil
 	} else {
-		entry := h.catalog.entries[input.Path]
-		if entry == nil {
-			return agentJSON(c, 404, problemNotFound)
-		}
-		found, err = entry.handler.revokeOwn(session, input.ConnectionID)
+		found, err = h.revokeOwnNative(session, input.Path, input.ConnectionID)
 	}
 	if err != nil && !catalogDenied(err) {
 		return agentJSON(c, 503, problemUnavailable)
@@ -337,4 +370,19 @@ func (h catalogHandler) revoke(c fiber.Ctx) error {
 		return agentJSON(c, 404, problemNotFound)
 	}
 	return c.SendStatus(http.StatusNoContent)
+}
+
+func (h catalogHandler) revokeOwnNative(s *catalogSession, path, id string) (bool, error) {
+	if path == "" {
+		var err error
+		path, id, err = h.ownIssuedRef(s, id)
+		if err != nil {
+			return false, err
+		}
+	}
+	entry := h.catalog.entries[path]
+	if entry == nil {
+		return false, nil
+	}
+	return entry.handler.revokeOwn(s, id)
 }

@@ -230,6 +230,7 @@ func (h *handler[R, C, U]) registerMutationRoutes(group fiber.Router) {
 		}
 		props["mode"] = string(Create)
 		props["values"] = map[string]any{}
+		h.navigationBreadcrumb(c, props, "Создание")
 		return h.app.Render(c, "crud/Form", props)
 	})
 
@@ -315,6 +316,7 @@ func (h *handler[R, C, U]) props(c fiber.Ctx, placement ActionPlacement, recordA
 	resource := map[string]any{
 		"key": description.Key, "basePath": h.d.BasePath, "title": description.Title,
 		"fields": fields, "actions": h.visibleActions(readContext(c), a, placement, recordActions),
+		"returnQueryKeys": h.navigationSource().QueryKeys,
 	}
 	if slices.ContainsFunc(h.d.Columns, func(column datagrid.Column) bool {
 		return column.Key == "returnTo" && column.Filterable
@@ -365,13 +367,16 @@ func (h *handler[R, C, U]) page(c fiber.Ctx, edit bool) error {
 	props["record"] = record
 	props["values"] = r.Data
 	page := "crud/Show"
+	label := "Просмотр"
 	destination := coreinertia.CRUDRecordShow
 	if edit {
 		page = "crud/Form"
+		label = "Редактирование"
 		destination = coreinertia.CRUDRecordEdit
 		props["mode"] = string(Update)
 	}
 	coreinertia.ScopeCRUDRecordFlash(c, h.d.BasePath, r.ID, destination, false)
+	h.navigationBreadcrumb(c, props, label)
 	return h.app.Render(c, page, props)
 }
 
@@ -648,7 +653,7 @@ func (h *handler[R, C, U]) failure(c fiber.Ctx, err error, raw map[string]json.R
 		} else if c.Method() == fiber.MethodPut {
 			lostAccess := coreinertia.HasRecordEditAttempt(c) && (status == fiber.StatusForbidden || status == fiber.StatusNotFound)
 			if status != fiber.StatusServiceUnavailable && !lostAccess && requestID(c) != "" {
-				target = h.withReturn(c, h.recordURL(requestID(c))+"/edit")
+				target = h.withEditReturn(c, h.recordURL(requestID(c))+"/edit")
 				h.app.WithFlashOld(c, h.readableDraft(raw, Update))
 			}
 			return h.redirectUpdate(c, target, conflict)
@@ -708,48 +713,52 @@ func (h *handler[R, C, U]) afterWrite(c fiber.Ctx, a host.Actor, r Record[R]) st
 		a,
 		Update,
 		r) == nil {
-		return h.withReturn(c, h.recordURL(r.ID)+"/edit")
+		return h.withEditReturn(c, h.recordURL(r.ID)+"/edit")
 	}
 	return h.withReturn(c, h.recordURL(r.ID))
 }
 
-// withReturn carries only a same-resource list location as navigation state.
-// It never uses the untrusted value as a redirect destination.
-func (h *handler[R, C, U]) validatedReturn(c fiber.Ctx) *url.URL {
-	raw := c.Query("returnTo")
-	if raw == "" || len(raw) > 4096 || strings.ContainsAny(raw, "\r\n\x00") {
-		return nil
+// The source list is navigation state. Mutations first choose an authorized
+// destination, then carry this context into it.
+func (h *handler[R, C, U]) navigationSource() host.NavigationSource {
+	keys := []string{"page", "limit", "sortBy", "sortOrder", "search"}
+	for _, column := range h.d.Columns {
+		if column.Filterable && column.Key != "_search" && !slices.Contains(keys, column.Key) {
+			keys = append(keys, column.Key)
+		}
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "" || u.Host != "" || u.Opaque != "" || u.User != nil ||
-		u.Path != h.d.BasePath || u.EscapedPath() != h.d.BasePath || u.Fragment != "" ||
-		!strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, `/\`) {
-		return nil
+	return host.NavigationSource{Path: h.d.BasePath, QueryKeys: keys}
+}
+
+func navigationQuery(c fiber.Ctx, key string) string {
+	values := c.Request().URI().QueryArgs().PeekMulti(key)
+	if len(values) != 1 {
+		return ""
 	}
-	if _, err = url.ParseQuery(u.RawQuery); err != nil {
-		return nil
-	}
-	return u
+	return string(values[0])
 }
 
 func (h *handler[R, C, U]) withReturn(c fiber.Ctx, target string) string {
-	u := h.validatedReturn(c)
-	if u == nil {
-		return target
-	}
-	returnTo := h.d.BasePath
-	if u.RawQuery != "" {
-		returnTo += "?" + u.RawQuery
-	}
-	return target + "?returnTo=" + url.QueryEscape(returnTo)
+	return h.navigationSource().WithReturn(target, navigationQuery(c, "returnTo"))
 }
 
-func (h *handler[R, C, U]) listURL(c fiber.Ctx) string {
-	u := h.validatedReturn(c)
-	if u == nil || u.RawQuery == "" {
-		return h.d.BasePath
+func (h *handler[R, C, U]) withEditReturn(c fiber.Ctx, target string) string {
+	if c.Method() == fiber.MethodPut && navigationQuery(c, editOriginKey) == "detail" {
+		target += "?" + editOriginKey + "=detail"
 	}
-	return h.d.BasePath + "?" + u.RawQuery
+	return h.withReturn(c, target)
+}
+
+const editOriginKey = "editFrom"
+
+func (h *handler[R, C, U]) listURL(c fiber.Ctx) string {
+	return h.navigationSource().ReturnHref(navigationQuery(c, "returnTo"))
+}
+
+func (h *handler[R, C, U]) navigationBreadcrumb(c fiber.Ctx, props map[string]any, label string) {
+	props["recordBreadcrumb"] = map[string]string{
+		"path": h.d.BasePath, "href": h.listURL(c), "label": label,
+	}
 }
 
 func (h *handler[R, C, U]) visibleActions(

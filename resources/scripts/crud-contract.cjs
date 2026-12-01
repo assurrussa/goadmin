@@ -6,6 +6,9 @@ const roots = [
   'src/js/components/confirmation', 'src/js/components/datagrid',
 ]
 const sharedSources = [
+  'src/js/components/form/RecordEditForm.vue',
+  'src/js/components/layout/AdminBreadcrumbs.vue',
+  'src/js/navigation.ts',
   'src/js/composables/useDataGrid.ts',
   'src/js/composables/useDataGridWorkflow.ts',
   'src/js/composables/useRecordNavigation.ts',

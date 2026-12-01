@@ -119,13 +119,16 @@ func newActionModule(cfg Config, action Action, delegated *DelegatedOperation) (
 	if err := action.describe().validate(); err != nil {
 		return host.Module{}, err
 	}
-	if action.ReceiptLink != nil {
-		link := *action.ReceiptLink
+	for _, declaredLink := range []**ReceiptLink{&action.ReceiptLink, &action.ParentLink} {
+		if *declaredLink == nil {
+			continue
+		}
+		link := **declaredLink
 		if !pathPattern.MatchString(link.Href) || !hasDescription(link.Label) || link.Permission.IsZero() ||
 			integrationroles.ParsePermissionKey(link.Permission.String()) != link.Permission {
-			return host.Module{}, errors.New("mcp: invalid confirmed action receipt link")
+			return host.Module{}, errors.New("mcp: invalid confirmed action review link")
 		}
-		action.ReceiptLink = &link
+		*declaredLink = &link
 	}
 	action.Parameters = slices.Clone(action.Parameters)
 	for i := range action.Parameters {

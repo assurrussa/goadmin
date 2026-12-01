@@ -1,5 +1,6 @@
 import { markRaw, type Component } from 'vue'
 import { recordListHref } from '@/composables/useRecordNavigation'
+import { navigationReturnHref, navigationSourceFromHref, withNavigationReturn } from '@/navigation'
 
 export interface CrudField {
   description?: string
@@ -36,6 +37,7 @@ export interface CrudResource {
   fields: CrudField[]
   actions: CrudAction[]
   returnToFilter?: boolean
+  returnQueryKeys?: readonly string[]
   serverValidateActionParams?: boolean
 }
 export interface CrudAction {
@@ -81,22 +83,47 @@ export function registerCrudField(key: string, component: Component<CrudFieldPro
 export function resolveCrudField(key: string | undefined) {
   return key ? fields.get(key) : undefined
 }
-export function crudReturnHref(basePath: string, pageURL: string, returnToFilter = false): string {
-  return recordListHref(
-    basePath,
-    new URL(pageURL, 'https://goadmin.invalid').searchParams.get('returnTo'),
-    returnToFilter,
-  )
+export function crudListHref(
+  basePath: string,
+  source: string | null,
+  returnToFilter = false,
+  queryKeys?: readonly string[],
+): string {
+  if (queryKeys) return navigationReturnHref({ path: basePath, queryKeys }, source)
+  // Older GoAdmin pages may still be present in browser history after an upgrade.
+  return recordListHref(basePath, source, returnToFilter)
 }
+
+export function crudReturnHref(
+  basePath: string,
+  pageURL: string,
+  returnToFilter = false,
+  queryKeys?: readonly string[],
+): string {
+  return crudListHref(basePath, navigationSourceFromHref(pageURL), returnToFilter, queryKeys)
+}
+
 export function crudRecordHref(
   basePath: string,
   id: string,
   edit = false,
   returnTo = basePath,
   returnToFilter = false,
+  queryKeys?: readonly string[],
 ): string {
+  const target = `${basePath}/records/${encodeURIComponent(id)}${edit ? '/edit' : ''}`
+  if (queryKeys) return withNavigationReturn(target, { path: basePath, queryKeys }, returnTo)
   const source = recordListHref(basePath, returnTo, returnToFilter)
-  return `${basePath}/records/${encodeURIComponent(id)}${edit ? '/edit' : ''}${source === basePath ? '' : `?${new URLSearchParams({ returnTo: source })}`}`
+  return source === basePath ? target : `${target}?${new URLSearchParams({ returnTo: source })}`
+}
+
+export function withCrudDetailOrigin(href: string): string {
+  return `${href}${href.includes('?') ? '&' : '?'}editFrom=detail`
+}
+
+export function hasCrudDetailOrigin(href: string): boolean {
+  const values = new URL(href, 'https://goadmin.invalid').searchParams.getAll('editFrom')
+  return values.length === 1 && values[0] === 'detail'
 }
 export function crudDisplay(field: CrudField, value: unknown): string {
   if (value === null || value === undefined) return '—'

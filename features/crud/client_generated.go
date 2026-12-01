@@ -5,4 +5,4 @@ package crud
 //go:generate node ../../resources/scripts/crud-contract.cjs
 
 // ClientFingerprint identifies the embedded CRUD renderer.
-const ClientFingerprint = "sha256:fc6f63d770b7df4b9c30583cbbb25811d09cc61048dcb6e7ac36f4534db05432"
+const ClientFingerprint = "sha256:dee9db27eaae41efcc720a02ef4301ec067c976b629d811176ecc067513b97b8"

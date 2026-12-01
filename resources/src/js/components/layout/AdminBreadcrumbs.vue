@@ -36,9 +36,28 @@ type Breadcrumb = {
   href?: string
 }
 
-const page = usePage<{ adminBreadcrumbs?: Breadcrumb[] }>()
+type RecordBreadcrumb = { path: string; href: string; label: string }
 
-const visibleCrumbs = computed(() => page.props.adminBreadcrumbs ?? [])
+const page = usePage<{ adminBreadcrumbs?: Breadcrumb[]; recordBreadcrumb?: RecordBreadcrumb }>()
+
+const visibleCrumbs = computed(() => {
+  const crumbs = page.props.adminBreadcrumbs ?? []
+  const record = page.props.recordBreadcrumb
+  if (!record) return crumbs
+  const isSource = (crumb: Breadcrumb | undefined) => {
+    if (!crumb?.href) return false
+    const pathname = crumb.href.split('?', 1)[0] ?? ''
+    const rootRelative = pathname.startsWith('/') ? pathname : '/' + pathname
+    return (rootRelative.replace(/\/+$/, '') || '/') === record.path
+  }
+  if (!crumbs.some(isSource)) return crumbs
+  // Use only a source already present in the server's permission-filtered trail.
+  const restored = crumbs.map((crumb) =>
+    isSource(crumb) ? { ...crumb, href: record.href } : crumb,
+  )
+  if (isSource(crumbs.at(-1))) restored.push({ name: record.label })
+  return restored
+})
 
 const crumbKey = (crumb: Breadcrumb, index: number): string => {
   if (crumb.href) return crumb.href

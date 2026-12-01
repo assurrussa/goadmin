@@ -15,6 +15,7 @@ import { useConfirmation } from '@/composables/useConfirmation'
 import {
   crudReturnHref,
   crudRecordHref,
+  withCrudDetailOrigin,
   crudValue,
   type CrudResource,
   type CrudViewRecord,
@@ -31,7 +32,12 @@ const confirming = ref(false)
 const confirm = useConfirmation()
 const actionDialog = ref<InstanceType<typeof ActionDialog>>()
 const listHref = computed(() =>
-  crudReturnHref(props.resource.basePath, page.url, props.resource.returnToFilter),
+  crudReturnHref(
+    props.resource.basePath,
+    page.url,
+    props.resource.returnToFilter,
+    props.resource.returnQueryKeys,
+  ),
 )
 const visibleCommands = computed(() =>
   props.resource.actions.filter((action) => props.record.actions?.includes(action.key)),
@@ -182,7 +188,16 @@ async function run(key: string) {
       <AppButton v-if="record.actions?.includes('edit')" as-child>
         <Link
           :href="
-            crudRecordHref(resource.basePath, record.id, true, listHref, resource.returnToFilter)
+            withCrudDetailOrigin(
+              crudRecordHref(
+                resource.basePath,
+                record.id,
+                true,
+                listHref,
+                resource.returnToFilter,
+                resource.returnQueryKeys,
+              ),
+            )
           "
         >
           {{ t('Редактировать') }}

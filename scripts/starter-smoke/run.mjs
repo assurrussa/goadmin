@@ -17,6 +17,8 @@ import { requestsAcceptance, requestsReaderAcceptance, productsLegacyViewAccepta
 import { productEventsAcceptance } from './product-events.mjs'
 import { productPublicationViewAcceptance } from './product-publication-view.mjs'
 import { permissionCheckbox, roleEditorAcceptance } from './role-editor.mjs'
+import { reportNavigationAcceptance } from './navigation-report.mjs'
+import { confirmedReviewAcceptance } from './confirmed-review.mjs'
 
 const expect = baseExpect.configure({ timeout: 20000 })
 
@@ -464,6 +466,8 @@ async function runCase(name, config) {
     await roleEditorAcceptance({ page, context, config, expect, folder, name, result,
       expectConflict: (requestPath) => { expectedRoleConflict = requestPath } })
     check('roles retain filtered second-page navigation and draft across competing metadata and permission writes; explicit reapply uses the new revision')
+    await reportNavigationAcceptance({ page, context, expect })
+    check('custom report detail preserves exact source, breadcrumb, reload, distinct tabs and direct fallback')
     if (process.argv.includes('--records-only')) {
       assert.deepEqual(result.pageErrors, [], 'uncaught browser errors')
       assert.deepEqual(result.consoleErrors, [], 'browser console errors')
@@ -594,6 +598,8 @@ async function runCase(name, config) {
       await withDraftClient(config.url, path.join(folder, 'goadmin-mcp'), client =>
         draftProductMCP({ page, context, config, ownedSQL, client }))
       check('MCP stdio consent, recovery, replay and revoke, resumable TUS, private attachment preview and operator publish')
+      await confirmedReviewAcceptance({ page, config, folder, name, ownedSQL, expect })
+      check('two confirmed MCP actions share the review UI, keyboard order, narrow layouts and UUID status')
     }
     assert.deepEqual(result.pageErrors, [], 'uncaught browser errors')
     assert.deepEqual(result.consoleErrors, [], 'browser console errors')

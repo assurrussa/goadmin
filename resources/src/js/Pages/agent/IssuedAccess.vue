@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import { ArrowLeft, Cable, Clock, KeyRound, ShieldCheck } from 'lucide-vue-next'
+import McpAccessDiagnosis from '@/components/agent/McpAccessDiagnosis.vue'
 import { operationAppearance, type OperationPolicy } from '@/components/agent/operationPresentation'
 import AppHead from '@/components/layout/AppHead.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -11,7 +12,7 @@ import { formatDateTime, t } from '@/i18n'
 
 interface Connection {
   id: string
-  kind: OperationPolicy | 'oauth'
+  kind: OperationPolicy | 'oauth' | ''
   shift?: boolean
   expiresAt: string
   clientId?: string
@@ -20,7 +21,7 @@ interface Connection {
 }
 
 interface Resource {
-  path: string
+  path?: string
   title?: string
   available: boolean
   remote?: boolean
@@ -33,7 +34,8 @@ interface ConnectionRow {
   key: string
 }
 
-const props = defineProps<{ resources: Resource[] }>()
+type DiagnosisOptions = InstanceType<typeof McpAccessDiagnosis>['$props']['options']
+const props = defineProps<{ resources: Resource[]; diagnosis?: DiagnosisOptions }>()
 const title = 'Issued MCP access'
 const heading = ref<HTMLElement>()
 const settled = ref(new Set<string>())
@@ -46,8 +48,8 @@ const groupAppearance = {
   individual: { label: 'Individual access', icon: KeyRound },
 } as const
 
-function connectionKey(path: string, id: string) {
-  return JSON.stringify([path, id])
+function connectionKey(path: string | undefined, id: string) {
+  return JSON.stringify([path ?? '', id])
 }
 
 function describeID(key: string) {
@@ -77,10 +79,23 @@ const groups = computed(() => {
 function entryTitle(resource: Resource, connection: Connection) {
   return connection.kind === 'oauth' && connection.clientId
     ? connection.clientId
-    : t(resource.title || resource.path)
+    : t(resource.title || resource.path || 'MCP check: Connection details unavailable')
 }
 
-async function revoke(path: string, id: string, event: MouseEvent) {
+const diagnosisConnections = computed(() =>
+  groups.value.flatMap((group) =>
+    group.rows.map(({ resource, connection, key }) => ({
+      ref: key,
+      path: resource.path ?? '',
+      id: connection.id,
+      transport: group.key,
+      title: entryTitle(resource, connection),
+      expiresAt: connection.expiresAt,
+    })),
+  ),
+)
+
+async function revoke(path: string | undefined, id: string, event: MouseEvent) {
   const key = connectionKey(path, id)
   if (pending.value.has(key) || settled.value.has(key)) return
 
@@ -95,7 +110,7 @@ async function revoke(path: string, id: string, event: MouseEvent) {
     const response = await adminFetch('/agent-connections/revoke', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ path, connectionId: id }),
+      body: JSON.stringify({ path: path ?? '', connectionId: id }),
       redirect: 'error',
       mode: 'same-origin',
     })
@@ -199,7 +214,7 @@ async function revoke(path: string, id: string, event: MouseEvent) {
                 </p>
               </div>
               <span
-                v-if="connection.kind !== 'oauth'"
+                v-if="connection.kind && connection.kind !== 'oauth'"
                 :class="operationAppearance[connection.kind].tone"
                 class="inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold leading-snug"
               >
@@ -260,5 +275,6 @@ async function revoke(path: string, id: string, event: MouseEvent) {
         </ul>
       </AppCard>
     </section>
+    <McpAccessDiagnosis v-if="diagnosis" :options="diagnosis" :connections="diagnosisConnections" />
   </div>
 </template>

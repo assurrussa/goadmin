@@ -291,6 +291,42 @@ describe('DataGrid URL and endpoint regressions', () => {
     expect(window.history.state).toEqual({ host: 'kept' })
     expect(window.location.hash).toBe('#anchor')
   })
+  it.each([
+    { totalPages: 1, button: 'К последней доступной странице', target: '1' },
+    { totalPages: undefined, button: 'На предыдущую страницу', target: '3' },
+  ])(
+    'recovers an empty page through an explicit click ($target)',
+    async ({ totalPages, button, target }) => {
+      const restoredQuery = 'page=4&limit=25&sortBy=name&sortOrder=asc&search=missing&flag=false'
+      window.history.replaceState({}, '', `/admin?${restoredQuery}`)
+      const initial = data()
+      initial.data = []
+      initial.meta!.requestQuery = restoredQuery
+      initial.meta!.filters = { _search: 'missing', flag: false }
+      initial.meta!.sorting = { sortBy: 'name', sortOrder: 'asc' }
+      initial.meta!.pagination =
+        totalPages === undefined ? undefined : { ...pagination(25, 4), total: 4, totalPages }
+      const { element } = mount(initial)
+      await settle()
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(new URLSearchParams(window.location.search).get('page')).toBe('4')
+      const recover = Array.from(element.querySelectorAll('button')).find(
+        (element) => element.textContent?.trim() === button,
+      )
+      recover!.click()
+      await settle()
+      expect(fetchMock).toHaveBeenCalledOnce()
+      expect(Object.fromEntries(query())).toEqual({
+        page: target,
+        limit: '25',
+        sortBy: 'name',
+        sortOrder: 'asc',
+        search: 'missing',
+        flag: 'false',
+      })
+    },
+  )
+
   it('removes one visible filter, fetching page one with the remaining list query', async () => {
     vi.useFakeTimers()
     const restored =

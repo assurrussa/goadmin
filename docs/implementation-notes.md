@@ -1,5 +1,22 @@
 # Implementation Notes
 
+## v0.36.0 operator workflows candidate
+
+Navigation keeps the original selection and the editor entry point separate.
+The Go and TypeScript entry points accept a declared source path, query keys
+and fallback. The host proves integration through a custom activity report in
+starter smoke and the exercise workflow in SportSite.
+
+MCP diagnostics use the existing authorization checks for the current login
+and the selected connection. The starter adds opt-in request approval through
+the same transaction as the web action. A generic before/after review also
+renders existing proposals and receipts.
+
+The release gate requires a common candidate SHA for starter smoke, Remote
+client acceptance and the SportSite source check. Publication and the tests
+against the published tag have separate evidence. The pending v0.35.0 follow-up
+and current-release checks are tracked independently.
+
 ## v0.35.0 implementation
 
 The release starts from master `308b709`. The remote listed `v0.33.0` as the

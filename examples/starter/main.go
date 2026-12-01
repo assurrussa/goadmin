@@ -46,7 +46,7 @@ func run() error {
 			continue
 		}
 		switch key {
-		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", "products-mcp", "requests-mcp", "mcp-connections", remoteMCPModuleKey, unpublishModuleKey, productDraftModuleKey, productImageModuleKey, remoteImageModuleKey:
+		case "users", "access", "jobs", "uploads", "queues", "notifications", "realtime", "authmail", "requests", "products", "product-events", "product-events-mcp", "products-mcp", "requests-mcp", "mcp-connections", remoteMCPModuleKey, unpublishModuleKey, requestApproveModuleKey, productDraftModuleKey, productImageModuleKey, remoteImageModuleKey:
 			selected[key] = true
 		default:
 			return fmt.Errorf("unknown admin module %q", key)
@@ -55,6 +55,7 @@ func run() error {
 	for _, dependency := range [][2]string{
 		{"product-events-mcp", "product-events"},
 		{unpublishModuleKey, "products"},
+		{requestApproveModuleKey, "requests"},
 		{productDraftModuleKey, "products"},
 		{productDraftModuleKey, "mcp-connections"},
 		{productImageModuleKey, productDraftModuleKey},
@@ -78,7 +79,7 @@ func run() error {
 		return errors.New("ADMIN_URL must be an absolute http(s) URL")
 	}
 	trustedProxyValue := ""
-	if selected["product-events-mcp"] || selected[unpublishModuleKey] || selected[productDraftModuleKey] || selected["products-mcp"] || selected["requests-mcp"] {
+	if selected["product-events-mcp"] || selected[unpublishModuleKey] || selected[requestApproveModuleKey] || selected[productDraftModuleKey] || selected["products-mcp"] || selected["requests-mcp"] {
 		trustedProxyValue = os.Getenv("MCP_PAIRING_TRUSTED_PROXY_IP")
 	}
 	trustedProxy, err := mcp.ParseTrustedProxy(trustedProxyValue)
@@ -303,6 +304,13 @@ func run() error {
 				return moduleErr
 			}
 			modules = append(modules, read)
+		}
+		if selected[requestApproveModuleKey] {
+			approve, moduleErr := requestApproveModule(agentConfig)
+			if moduleErr != nil {
+				return moduleErr
+			}
+			modules = append(modules, approve)
 		}
 		if selected[unpublishModuleKey] {
 			unpublish, moduleErr := productUnpublishModule(agentConfig, selected["product-events"])

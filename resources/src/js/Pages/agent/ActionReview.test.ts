@@ -85,3 +85,53 @@ it('keeps the original review reachable across failed lookups and installs the v
     vi.mocked(adminFetch).mockReset()
   }
 })
+
+it('distinguishes the proposed change and a declined proposal from success', async () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const requestID = '00000000-0000-4000-8000-000000000001'
+  const app = createApp(ActionReview, {
+    title: 'Request approval',
+    description: 'Approve a request',
+    confirmLabel: 'Approve request',
+    path: '/agent/request-approve/requests/' + requestID,
+    requestID,
+    status: 'pending',
+    expiresAt: '2030-01-01T01:00:00Z',
+    recordID: '12',
+    revision: '1',
+    fields: [{ label: 'Request subject', value: '<script>Untrusted subject</script>' }],
+    changes: [{ label: 'Status', before: 'Pending', after: 'Approved' }],
+    result: null,
+  })
+  app.mount(root)
+  try {
+    expect(root.textContent).toContain('<script>Untrusted subject</script>')
+    expect(root.querySelector('script')).toBeNull()
+    expect(root.textContent).toContain('Pending')
+    expect(root.textContent).toContain('Approved')
+    expect(root.querySelector('a')).toBeNull()
+    vi.mocked(adminFetch).mockResolvedValueOnce(
+      Response.json({
+        request_id: requestID,
+        status: 'declined',
+        parentLink: { href: '/requests', label: 'Back to requests' },
+        receiptLink: { href: '/journal', label: 'Journal' },
+      }),
+    )
+    const decline = root.querySelectorAll('button')[1]!
+    decline.focus()
+    decline.click()
+    await vi.waitFor(() => {
+      expect(root.querySelector('a')?.getAttribute('href')).toBe('/requests')
+      expect(document.activeElement).toBe(root.querySelector('[role="status"]'))
+    })
+    expect(root.querySelector('a[href="/journal"]')).toBeNull()
+    expect(root.querySelector('button')).toBeNull()
+    expect(vi.mocked(adminFetch).mock.calls[0]?.[1]?.body).toBe('{"decision":"decline"}')
+  } finally {
+    app.unmount()
+    root.remove()
+    vi.mocked(adminFetch).mockReset()
+  }
+})

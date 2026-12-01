@@ -350,6 +350,20 @@ func TestDashboardPublicContract(t *testing.T) {
 	}
 }
 
+func TestHostNavigationContract(t *testing.T) {
+	source := adminhost.NavigationSource{Path: "/reports", QueryKeys: []string{"period"}}
+	const query = "/reports?period=week"
+	if got := source.ReturnHref(query + "&unexpected=1"); got != query {
+		t.Fatalf("unexpected normalized return href: %q", got)
+	}
+	if got := source.WithReturn("/reports/detail/42", query); got != "/reports/detail/42?returnTo=%2Freports%3Fperiod%3Dweek" {
+		t.Fatalf("unexpected report detail href: %q", got)
+	}
+	if got := source.ReturnHref("/other?period=week"); got != "/reports" {
+		t.Fatalf("unexpected report fallback: %q", got)
+	}
+}
+
 func TestMenuAnyPermissionKeysContract(t *testing.T) {
 	key := adminhost.NewPermissionKey("users", adminhost.PermissionActionUpdate)
 	item := adminhost.Item{Href: "/students", AnyPermissionKeys: []adminhost.PermissionKey{key}}

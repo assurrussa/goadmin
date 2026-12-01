@@ -176,6 +176,43 @@ func TestConfirmedActionStoreRollbackAndSingleConnection(t *testing.T) {
 	require.Equal(t, req, terminal)
 }
 
+func TestConfirmedActionStoreReadsLegacyAndStructuredReview(t *testing.T) {
+	pool, store := confirmedFixture(t)
+	ctx := t.Context()
+	legacyProposal := confirmedProposal(t, "r1")
+	legacy, err := store.propose(ctx, confirmedActor, legacyProposal, confirmedAuthorize)
+	require.NoError(t, err)
+	// Use the JSON persisted by v0.35.0, before the change field existed.
+	_, err = pool.Exec(ctx, `UPDATE admin_confirmed_actions SET review_fields=
+		'[{"label":"Old view","value":"A recorded detail"}]'::jsonb WHERE request_id=$1`, legacyProposal.RequestID)
+	require.NoError(t, err)
+	legacy, err = store.status(ctx, confirmedActor, legacy.RequestID)
+	require.NoError(t, err)
+	require.Equal(t, []ReviewField{{Label: "Old view", Value: "A recorded detail"}}, legacy.Snapshot.Fields)
+	require.Empty(t, legacy.Snapshot.Changes)
+	receipt, err := store.decide(ctx, confirmedActor, legacy.RequestID, true, confirmedAuthorizeDecision, nil)
+	require.NoError(t, err)
+	require.Equal(t, actionSucceeded, receipt.State)
+
+	inspect := store.action.Inspect
+	change := ReviewChange{Label: "State", Before: "Pending", After: "Approved"}
+	store.action.Inspect = func(ctx context.Context, tx ActionTx, actor host.Actor, input json.RawMessage, lock bool) (ActionSnapshot, error) {
+		snapshot, err := inspect(ctx, tx, actor, input, lock)
+		snapshot.Changes = []ReviewChange{change}
+		return snapshot, err
+	}
+	proposal := confirmedProposal(t, "r2")
+	pending, err := store.propose(ctx, confirmedActor, proposal, confirmedAuthorize)
+	require.NoError(t, err)
+	require.Equal(t, []ReviewChange{change}, pending.Snapshot.Changes)
+	require.NotEmpty(t, pending.Snapshot.Fields)
+	declined, err := store.decide(ctx, confirmedActor, proposal.RequestID, false, confirmedAuthorizeDecision, nil)
+	require.NoError(t, err)
+	require.Equal(t, actionDeclined, declined.State)
+	require.Empty(t, declined.Snapshot.Changes)
+	require.Empty(t, declined.Snapshot.Fields)
+}
+
 func TestConfirmedActionStoreUUIDAndOriginalBinding(t *testing.T) {
 	pool, store := confirmedFixture(t)
 	proposal := confirmedProposal(t, "r1")

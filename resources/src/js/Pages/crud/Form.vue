@@ -12,6 +12,8 @@ import { displayFieldValue } from '@/crud/display'
 import AppButton from '@/components/ui/AppButton.vue'
 import {
   crudRecordHref,
+  hasCrudDetailOrigin,
+  withCrudDetailOrigin,
   crudReturnHref,
   crudValue,
   type CrudField,
@@ -40,8 +42,28 @@ const props = defineProps<{
 }>()
 const page = usePage()
 const listHref = computed(() =>
-  crudReturnHref(props.resource.basePath, page.url, props.resource.returnToFilter),
+  crudReturnHref(
+    props.resource.basePath,
+    page.url,
+    props.resource.returnToFilter,
+    props.resource.returnQueryKeys,
+  ),
 )
+const fromDetail = computed(() => hasCrudDetailOrigin(page.url))
+const cancelHref = computed(() =>
+  props.record && fromDetail.value ? recordHref(props.record.id, false) : listHref.value,
+)
+function recordHref(id: string, edit: boolean, carryOrigin = false): string {
+  const href = crudRecordHref(
+    props.resource.basePath,
+    id,
+    edit,
+    listHref.value,
+    props.resource.returnToFilter,
+    props.resource.returnQueryKeys,
+  )
+  return carryOrigin && fromDetail.value ? withCrudDetailOrigin(href) : href
+}
 const activeFields = computed(() => props.resource.fields.filter((field) => field[props.mode]))
 const hasConstraints = computed(() =>
   activeFields.value.some((field) => field.maxLength !== undefined || field.minimum !== undefined),
@@ -326,13 +348,7 @@ function update(id: string, returnToList: boolean) {
   let destination: string | undefined
   let receivedResult = false
   router.put(
-    crudRecordHref(
-      props.resource.basePath,
-      id,
-      false,
-      listHref.value,
-      props.resource.returnToFilter,
-    ),
+    recordHref(id, false, true),
     {
       ...values,
       _revision: draftRevision ?? null,
@@ -380,6 +396,7 @@ function update(id: string, returnToList: boolean) {
             props.resource.basePath,
             response.url,
             props.resource.returnToFilter,
+            props.resource.returnQueryKeys,
           )
       },
       onError: (visitErrors) => {
@@ -414,13 +431,7 @@ function update(id: string, returnToList: boolean) {
 function reload() {
   if (!props.record) return
   router.get(
-    crudRecordHref(
-      props.resource.basePath,
-      props.record.id,
-      true,
-      listHref.value,
-      props.resource.returnToFilter,
-    ),
+    recordHref(props.record.id, true, true),
     {},
     {
       preserveState: false,
@@ -441,6 +452,7 @@ onUnmounted(() => {
     :form="formState"
     :fields="activeFields.map((field) => field.key)"
     :return-href="listHref"
+    :cancel-href="cancelHref"
     :label="t(mode === 'create' ? 'Создание' : 'Редактирование')"
     :can-save-and-return="mode === 'update'"
     :novalidate="hasConstraints"

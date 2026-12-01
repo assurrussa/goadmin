@@ -55,13 +55,10 @@ operator role.
 ```go
 func requestsModule(db *sql.DB) (host.Module, error) {
 	repo := requestRepo{db}
-	permission := func(action host.PermissionAction) host.PermissionKey {
-		return host.NewPermissionKey("requests", action)
-	}
 	return crud.NewWithActions(crud.WithActionsDefinition[requestData]{
-		Key: "requests", BasePath: "/requests", Title: "Заявки", Permission: permission("read"),
+		Key: "requests", BasePath: requestsPath, Title: "Заявки", Permission: requestPermission("read"),
 		Menu: host.Menu{Sections: []host.Section{{Key: "requests", Title: "Заявки", Items: []host.Item{
-			{Name: "Заявки", Href: "/requests", Icon: "content", PermissionKey: permission("read")},
+			{Name: "Заявки", Href: requestsPath, Icon: "content", PermissionKey: requestPermission("read")},
 		}}}},
 		Fields: []crud.Field{
 			{Key: "subject", Label: "Тема", Type: "text", Read: true},
@@ -73,8 +70,8 @@ func requestsModule(db *sql.DB) (host.Module, error) {
 		ListColumns: []crud.ListColumn{{Key: "subject", Sortable: true}, {Key: "status", Filterable: true}},
 		List:        repo.list, Get: repo.get, Authorize: authorizeRequest,
 		Actions: []crud.Action[requestData]{
-			{Key: "approve", Label: "Одобрить", Confirmation: "Одобрить эту заявку?", Permission: permission("approve"), Placement: crud.Detail, Run: repo.approve},
-			crud.ActionWithParams(crud.Action[requestData]{Key: "reject", Label: "Отклонить", Confirmation: "Отклонить эту заявку?", Permission: permission("reject"), Placement: crud.Detail},
+			{Key: "approve", Label: "Одобрить", Confirmation: "Одобрить эту заявку?", Permission: requestPermission("approve"), Placement: crud.Detail, Run: repo.approve},
+			crud.ActionWithParams(crud.Action[requestData]{Key: "reject", Label: "Отклонить", Confirmation: "Отклонить эту заявку?", Permission: requestPermission("reject"), Placement: crud.Detail},
 				[]crud.ActionParam{rejectionReason}, repo.reject),
 		},
 	})

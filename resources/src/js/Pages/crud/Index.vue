@@ -7,8 +7,7 @@ import AppHead from '@/components/layout/AppHead.vue'
 import ActionDialog from '@/crud/ActionDialog.vue'
 import DataGrid from '@/components/datagrid/DataGrid.vue'
 import type { ApiResponse } from '@/composables/useDataGrid'
-import { recordListHref } from '@/composables/useRecordNavigation'
-import { crudRecordHref, type CrudResource } from '@/crud'
+import { crudListHref, crudRecordHref, type CrudResource } from '@/crud'
 import { useConfirmation } from '@/composables/useConfirmation'
 const props = defineProps<{ resource: CrudResource; data: ApiResponse }>()
 const page = usePage()
@@ -19,10 +18,11 @@ const confirming = ref(false)
 const confirm = useConfirmation()
 const error = computed(() => (page.props.errors as Record<string, string> | undefined)?.form)
 function source() {
-  return recordListHref(
+  return crudListHref(
     props.resource.basePath,
     grid.value?.listLocation ?? null,
     props.resource.returnToFilter,
+    props.resource.returnQueryKeys,
   )
 }
 function rowActionHref(key: string, row: Record<string, unknown>, listLocation: string) {
@@ -34,6 +34,7 @@ function rowActionHref(key: string, row: Record<string, unknown>, listLocation: 
     key === 'edit',
     listLocation,
     props.resource.returnToFilter,
+    props.resource.returnQueryKeys,
   )
 }
 function create() {
