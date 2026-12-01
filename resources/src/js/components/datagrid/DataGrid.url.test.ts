@@ -309,10 +309,17 @@ describe('DataGrid URL and endpoint regressions', () => {
         totalPages === undefined
           ? undefined
           : { ...pagination(25, currentPage), total: 4, totalPages }
-      const { element } = mount(initial)
+      const { element, componentRef } = mount(initial)
       await settle()
       expect(fetchMock).not.toHaveBeenCalled()
       expect(new URLSearchParams(window.location.search).get('page')).toBe('4')
+      if (currentPage === 1) {
+        fetchMock.mockResolvedValueOnce(response(initial))
+        componentRef.value!.refreshData()
+        await settle()
+        expect(query().get('page')).toBe('4')
+        fetchMock.mockClear()
+      }
       const recover = Array.from(element.querySelectorAll('button')).find(
         (element) => element.textContent?.trim() === button,
       )
@@ -329,6 +336,21 @@ describe('DataGrid URL and endpoint regressions', () => {
       })
     },
   )
+
+  it('uses pagination metadata when the host does not provide a URL query', async () => {
+    const initial = data()
+    initial.data = []
+    initial.meta!.pagination = { ...pagination(25, 4), total: 1, totalPages: 1 }
+    const { element } = mount(initial, false)
+    await settle()
+    expect(fetchMock).not.toHaveBeenCalled()
+    const recover = Array.from(element.querySelectorAll('button')).find(
+      (element) => element.textContent?.trim() === 'К последней доступной странице',
+    )
+    recover!.click()
+    await settle()
+    expect(query().get('page')).toBe('1')
+  })
 
   it('removes one visible filter, fetching page one with the remaining list query', async () => {
     vi.useFakeTimers()

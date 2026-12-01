@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -213,8 +214,19 @@ func TestRequestApproveConfirmedHTTP(t *testing.T) {
 	}
 	fresh := api.login(email)
 	page := api.request("GET", path, nil, fresh, http.Header{"X-Inertia": {"true"}}, http.StatusOK)
-	if !strings.Contains(string(page), `"changes":[{"label":"Статус","before":"Ожидает решения","after":"Одобрена"}]`) {
-		t.Fatal("Remote review omitted the versioned status change")
+	var review struct {
+		Props struct {
+			Changes []mcp.ReviewChange `json:"changes"`
+		} `json:"props"`
+	}
+	if err := json.Unmarshal(page, &review); err != nil {
+		t.Fatal(err)
+	}
+	wantChanges := []mcp.ReviewChange{{
+		Label: "Статус", Before: "Ожидает решения", After: "Одобрена", TranslateValues: true,
+	}}
+	if !slices.Equal(review.Props.Changes, wantChanges) {
+		t.Fatalf("unexpected Remote review changes: %+v", review.Props.Changes)
 	}
 	api.request("POST", path, map[string]string{"decision": "approve"}, fresh, api.formHeaders(fresh), http.StatusOK)
 	receipt := remoteClient.call(bearer, "get_request_approval", map[string]string{"request_id": remoteID})

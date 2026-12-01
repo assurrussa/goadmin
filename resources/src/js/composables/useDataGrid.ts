@@ -295,7 +295,7 @@ export function useDataGrid({
       filters.value = ordinaryFilters(result.meta.filters)
       searchQuery.value = String(result.meta.filters._search ?? '')
     }
-    const requestedPage = requested.page ?? 1
+    const requestedPage = requested.page ?? positiveInteger(pagination.value?.currentPage, 1)
     displayedQuery.value = {
       // An empty response belongs to the requested page even if its metadata
       // reports the nearest page. Preserve the address until explicit recovery.
@@ -328,10 +328,10 @@ export function useDataGrid({
     if (params.sortOrder !== undefined) sortOrder.value = params.sortOrder
     if (params.search !== undefined) searchQuery.value = params.search
     if (params.filters !== undefined) filters.value = ordinaryFilters(params.filters)
-    const page = positiveInteger(
-      params.page,
-      pagination.value?.currentPage || lastRequest.page || 1,
-    )
+    const displayedEmptyPage = items.value.length ? undefined : displayedQuery.value?.page
+    const defaultPage =
+      displayedEmptyPage ?? (pagination.value?.currentPage || lastRequest.page || 1)
+    const page = positiveInteger(params.page, defaultPage)
     const limit = positiveInteger(
       params.limit,
       pagination.value?.perPage || lastRequest.limit || 10,

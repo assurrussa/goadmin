@@ -1,10 +1,12 @@
 import { createApp, nextTick, reactive } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import { adminFetch } from '@/http'
+import type { SessionState } from '@/http/session'
 import { applyLocale } from '@/i18n'
 import IssuedAccess from './IssuedAccess.vue'
 
 const page = reactive({ props: { adminSessionMaintenance: { sessionEpoch: 'first' } } })
+let sessionState: SessionState = 'ready'
 vi.mock('@inertiajs/vue3', async (original) => ({
   ...(await original<typeof import('@inertiajs/vue3')>()),
   usePage: () => page,
@@ -12,6 +14,7 @@ vi.mock('@inertiajs/vue3', async (original) => ({
 vi.mock('@/http', () => ({
   adminFetch: vi.fn(),
   sessionCoordinator: {
+    getState: () => sessionState,
     subscribe: () => () => {},
     commandFence: () => ({ epoch: 'first', generation: 1 }),
     assertCommandFence: () => {},
@@ -65,7 +68,16 @@ afterEach(() => {
   cleanup?.()
   cleanup = undefined
   http.mockReset()
+  sessionState = 'ready'
   page.props.adminSessionMaintenance.sessionEpoch = 'first'
+})
+
+it('does not render cached inventory when the session is already terminal at mount', () => {
+  sessionState = 'access_denied'
+  const root = setup()
+  expect(root.textContent).toContain('Refresh connections')
+  expect(root.textContent).not.toContain('fixture-oauth-client')
+  expect(root.textContent).not.toContain('Check operation access')
 })
 
 function setup(items = resources, unavailable = false) {

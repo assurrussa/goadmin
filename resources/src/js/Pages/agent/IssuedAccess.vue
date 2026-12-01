@@ -38,7 +38,14 @@ type DiagnosisOptions = InstanceType<typeof McpAccessDiagnosis>['$props']['optio
 const props = defineProps<{ resources: Resource[]; diagnosis?: DiagnosisOptions }>()
 const title = 'Issued MCP access'
 const page = usePage()
-const inventoryCurrent = ref(true)
+function invalidatesInventory(state: ReturnType<typeof sessionCoordinator.getState>) {
+  return (
+    state === 'session_changed' ||
+    state === 'reauthentication_required' ||
+    state === 'access_denied'
+  )
+}
+const inventoryCurrent = ref(!invalidatesInventory(sessionCoordinator.getState()))
 function invalidateInventory() {
   inventoryCurrent.value = false
 }
@@ -49,13 +56,7 @@ watch(
   { flush: 'sync' },
 )
 const unsubscribe = sessionCoordinator.subscribe((state) => {
-  if (
-    state === 'session_changed' ||
-    state === 'reauthentication_required' ||
-    state === 'access_denied'
-  ) {
-    invalidateInventory()
-  }
+  if (invalidatesInventory(state)) invalidateInventory()
 })
 onBeforeUnmount(unsubscribe)
 const heading = ref<HTMLElement>()

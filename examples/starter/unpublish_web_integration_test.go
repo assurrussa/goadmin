@@ -326,8 +326,11 @@ func TestProductUnpublishNativeHTTP(t *testing.T) {
 	for _, f := range reviewPage.Props.Fields {
 		reviewFields[f.Label] = f.Value
 	}
+	wantChanges := []mcp.ReviewChange{{
+		Label: "Статус", Before: "Опубликован", After: "Черновик", TranslateValues: true,
+	}}
 	if reviewFields["Товар"] != "<Review product>" || reviewFields["Причина"] != "<script>immutable reason</script>" ||
-		!reflect.DeepEqual(reviewPage.Props.Changes, []mcp.ReviewChange{{Label: "Статус", Before: "Опубликован", After: "Черновик"}}) {
+		!reflect.DeepEqual(reviewPage.Props.Changes, wantChanges) {
 		t.Fatalf("unexpected immutable fields: %v", reviewFields)
 	}
 	httpServer.request("GET", path, nil, other, nil, http.StatusNotFound)

@@ -27,7 +27,8 @@ export async function issuedAccessDiagnosisAcceptance({ page, expect }) {
   await select('Operation').selectOption(await operation.getAttribute('value'))
   await page.getByRole('button', { name: 'Check access', exact: true }).click()
   const result = page.getByRole('status').filter({ hasText: 'No active connection found.' })
-  await expect(result.getByRole('link')).toHaveAttribute('href', '/agent-connections/shift')
+  const connect = result.getByRole('link', { name: /Enter a new shift connection code/ })
+  await expect(connect).toHaveAttribute('href', '/agent-connections/shift')
 }
 
 async function recoverReview({ page, url, approve, expect, expectTransportFailure }) {
