@@ -674,6 +674,16 @@
   --goadmin-card-padding: 28px;
   --goadmin-textarea-min-height: 96px;
 }
+@layer components {
+  .appearance-select {
+    border-color: var(--color-border-primary);
+    background-color: var(--color-card);
+  }
+  :where([data-goadmin-color-palette]) .appearance-select {
+    border-color: var(--goadmin-control-border, var(--color-input));
+    background-color: var(--goadmin-control-bg, var(--goadmin-palette-control-bg));
+  }
+}
 .appearance-select {
   min-height: var(--goadmin-control-height, 36px);
 }

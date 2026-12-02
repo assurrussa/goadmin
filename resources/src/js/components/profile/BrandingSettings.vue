@@ -615,7 +615,7 @@ async function apply(reset = false) {
             }}<input
               v-model="draft.name"
               maxlength="80"
-              class="appearance-select min-w-0 w-full rounded-lg border border-border-primary bg-card px-3"
+              class="appearance-select min-w-0 w-full rounded-lg border px-3"
           /></label>
         </div>
         <div class="space-y-4 border-t border-border-secondary pt-5">
@@ -670,7 +670,7 @@ async function apply(reset = false) {
             <select
               :id="accentModeId"
               :value="accentMode"
-              class="appearance-select min-w-0 w-full rounded-lg border border-border-primary bg-card px-3"
+              class="appearance-select min-w-0 w-full rounded-lg border px-3"
               @change="setAccentMode"
             >
               <option value="project">{{ t('По настройкам проекта') }}</option>
@@ -736,7 +736,7 @@ async function apply(reset = false) {
                 <select
                   :value="draft.canvasBackground[theme].mode"
                   data-part="canvas-mode"
-                  class="appearance-select rounded-lg border border-border-primary bg-card px-3"
+                  class="appearance-select rounded-lg border px-3"
                   @change="changeCanvas(theme, $event)"
                 >
                   <option value="inherit">{{ t('По настройкам проекта') }}</option>

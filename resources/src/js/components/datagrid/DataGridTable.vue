@@ -6,7 +6,9 @@
   >
     <div class="relative w-full overflow-auto">
       <Table>
-        <TableHeader class="bg-[var(--goadmin-table-header-bg,var(--goadmin-palette-table-bg,var(--color-surface)))]">
+        <TableHeader
+          class="bg-[var(--goadmin-table-header-bg,var(--goadmin-palette-table-bg,var(--color-surface)))]"
+        >
           <TableRow class="hover:bg-transparent border-border-primary">
             <TableHead
               v-if="config.behaviour?.selectable"

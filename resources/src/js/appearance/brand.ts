@@ -405,7 +405,8 @@ function previewRoles(
 function hostAccents() {
   const root = document.documentElement
   const attributes = [...root.attributes].filter(
-    (attribute) => !['style', 'class', 'data-theme-mode'].includes(attribute.name),
+    (attribute) =>
+      !['style', 'class', 'data-theme-mode', 'data-goadmin-color-palette'].includes(attribute.name),
   )
   const classes = [...root.classList].filter((name) => name !== 'dark').join(' ')
   const sheets = [...document.styleSheets, ...(document.adoptedStyleSheets || [])]
@@ -680,7 +681,9 @@ export function applyBrand(brand: Brand, dark: boolean) {
         : { '--goadmin-selection-foreground': host.palette['--goadmin-selection-foreground']! }
   }
   palette = { ...palette, ...surfaceTokens(brand, dark ? 'dark' : 'light') }
-  const style = document.documentElement.style
+  const root = document.documentElement
+  root.toggleAttribute('data-goadmin-color-palette', !!brand.paletteId)
+  const style = root.style
   for (const key of applied.keys()) {
     if (key in palette) continue
     const { value, priority } = hostDeclaration(style, key)

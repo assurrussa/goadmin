@@ -55,7 +55,7 @@ function choose(color: string) {
         autocomplete="off"
         :placeholder="placeholder || '#RRGGBB'"
         :data-part="part"
-        class="appearance-select min-w-0 flex-1 rounded-lg border border-border-primary bg-card px-3 font-mono"
+        class="appearance-select min-w-0 flex-1 rounded-lg border px-3 font-mono"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         @change="remember(($event.target as HTMLInputElement).value)"
       />
@@ -63,7 +63,7 @@ function choose(color: string) {
         type="color"
         :value="validHex(modelValue) ? modelValue : fallback"
         :aria-label="pickerLabel || t('Выбрать цвет') + ' · ' + label"
-        class="h-11 w-11 shrink-0 cursor-pointer rounded border border-border-primary bg-card p-1"
+        class="appearance-select h-11 w-11 shrink-0 cursor-pointer rounded border p-1"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         @change="choose(($event.target as HTMLInputElement).value)"
       />

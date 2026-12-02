@@ -21,6 +21,24 @@ function colors(target) {
 
 const preview = (page, mode) => page.locator(`[data-brand-preview-mode="${mode}"]`)
 
+async function nativeControlContrast(page, description) {
+  const panel = page.locator('[aria-labelledby="branding-title"]')
+  const ratios = await panel.locator('.appearance-select:visible').evaluateAll(controls => {
+    const luminance = value => value.match(/[\d.]+/g).slice(0, 3)
+      .map(channel => Number(channel) / 255)
+      .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
+      .reduce((sum, channel, index) => sum + channel * [.2126, .7152, .0722][index], 0)
+    const panel = controls[0].closest('section')
+    const surface = luminance(getComputedStyle(panel).backgroundColor)
+    return controls.map(control => {
+      const border = luminance(getComputedStyle(control).borderTopColor)
+      return (Math.max(border, surface) + .05) / (Math.min(border, surface) + .05)
+    })
+  })
+  assert.ok(ratios.length > 0 && ratios.every(ratio => ratio >= 3), `${description}: native control boundary ${ratios}`)
+}
+
+
 async function floatingPaint(page, expect, panel) {
   const expected = await colors(panel)
   const settle = async (target, trigger) => {
@@ -106,6 +124,7 @@ export async function fullPaletteAcceptance({ page, expect, get, send }) {
         await expect(select).toHaveAttribute('aria-pressed', 'true')
         const live = await colors(page.locator('html'))
         assert.deepEqual(live, samples[mode], `${name}/${mode}: preview/apply/reload paint`)
+        await nativeControlContrast(page, `${name}/${mode}`)
         const themeOfPreview = mode === 'dark' ? 'light' : 'dark'
         if (name === 'Graphite') {
           await floatingPaint(page, expect, preview(page, themeOfPreview))

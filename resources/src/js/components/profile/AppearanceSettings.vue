@@ -58,7 +58,7 @@ function change(key: keyof Preferences, event: Event) {
         :id="'appearance-' + group.key"
         :value="appearance.draft[group.key]"
         :disabled="appearance.readOnly || appearance.resolving"
-        class="appearance-select rounded-lg border border-border-primary bg-card px-3 text-text-primary"
+        class="appearance-select rounded-lg border px-3 text-text-primary"
         @change="change(group.key, $event)"
       >
         <option v-for="[value, label] in group.options" :key="value" :value="value">
