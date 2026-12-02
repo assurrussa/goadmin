@@ -136,6 +136,7 @@ export async function fullPaletteAcceptance({ page, expect, get, send }) {
           for (const cell of await sticky.all()) {
             await expect(cell).toHaveCSS('background-color', samples[mode]['--goadmin-palette-table-bg'])
           }
+          await page.goto(brandingURL)
         }
         matrix.push({ name, mode, live })
       }
