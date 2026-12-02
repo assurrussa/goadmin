@@ -127,9 +127,10 @@ async function componentOverridePaint(page, expect, brandingURL, setTheme) {
       dialog: 'rgb(52, 86, 120)', overlay: 'rgb(30, 46, 62)',
       select: 'rgb(37, 67, 95)', menu: 'rgb(36, 57, 85)', submenu: 'rgb(51, 83, 114)',
     }
+    await tab.goto(brandingURL)
     for (const mode of ['light', 'dark']) {
       await setTheme(mode)
-      await tab.goto(brandingURL)
+      await tab.reload()
       await expect(tab.locator('html')).toHaveAttribute('data-theme-mode', mode)
       if (mode === 'dark') {
         await tab.locator('[data-quick-navigation-trigger]').click()
