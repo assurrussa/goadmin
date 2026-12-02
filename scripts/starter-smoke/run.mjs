@@ -384,8 +384,8 @@ async function runCase(name, config) {
       await page.getByRole('link', { name: /^(Отмена|Cancel)$/ }).click()
       await expect(page).toHaveURL(editURL)
       await expect(page.locator('input[name="name"]')).toHaveValue(`Workflow ${resource} ${name}`)
-      await page.getByRole('button', { name: 'Go to section' }).click()
-      const navigationSearch = page.getByRole('combobox', { name: 'Search sections' })
+      await page.locator('[data-quick-navigation-trigger]').click()
+      const navigationSearch = page.locator('[data-quick-navigation]').getByRole('combobox')
       await navigationSearch.fill('/auth/profile/settings')
       page.once('dialog', dialog => dialog.dismiss())
       await navigationSearch.press('Enter')
@@ -412,7 +412,7 @@ async function runCase(name, config) {
       try {
         await page.locator('input[name="name"]').press('Enter')
         await expect(page.locator('form')).toHaveAttribute('aria-busy', 'true')
-        await page.getByRole('button', { name: 'Go to section' }).click()
+        await page.locator('[data-quick-navigation-trigger]').click()
         await navigationSearch.fill('/auth/profile/settings')
         await Promise.all([
           page.waitForEvent('dialog').then(dialog => dialog.dismiss()),
