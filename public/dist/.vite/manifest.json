@@ -1,11 +1,11 @@
 {
-  "_ActionDialog.vue_vue_type_script_setup_true_lang-BD5Y0oTV.js": {
-    "file": "js/ActionDialog.vue_vue_type_script_setup_true_lang-BD5Y0oTV.js",
+  "_ActionDialog.vue_vue_type_script_setup_true_lang-De_Nyz-r.js": {
+    "file": "js/ActionDialog.vue_vue_type_script_setup_true_lang-De_Nyz-r.js",
     "name": "ActionDialog.vue_vue_type_script_setup_true_lang",
     "imports": [
       "_editor-BAZZ4OXY.js",
       "src/js/app.ts",
-      "_display-Buj4iXLT.js"
+      "_display-DR7WOzuU.js"
     ]
   },
   "_AdminForm.vue_vue_type_script_setup_true_lang-BQzE_sJy.js": {
@@ -125,8 +125,8 @@
       "_editor-BAZZ4OXY.js"
     ]
   },
-  "_DataGrid.vue_vue_type_script_setup_true_lang-B06HWMj1.js": {
-    "file": "js/DataGrid.vue_vue_type_script_setup_true_lang-B06HWMj1.js",
+  "_DataGrid.vue_vue_type_script_setup_true_lang-BiLLKbuV.js": {
+    "file": "js/DataGrid.vue_vue_type_script_setup_true_lang-BiLLKbuV.js",
     "name": "DataGrid.vue_vue_type_script_setup_true_lang",
     "imports": [
       "src/js/app.ts",
@@ -365,8 +365,8 @@
       "src/js/app.ts"
     ]
   },
-  "_display-Buj4iXLT.js": {
-    "file": "js/display-Buj4iXLT.js",
+  "_display-DR7WOzuU.js": {
+    "file": "js/display-DR7WOzuU.js",
     "name": "display",
     "imports": [
       "src/js/app.ts",
@@ -514,14 +514,14 @@
     ]
   },
   "src/js/Pages/admin/IndexPage.vue": {
-    "file": "js/IndexPage-9weqvcNA.js",
+    "file": "js/IndexPage--BklaUbh.js",
     "name": "IndexPage",
     "src": "src/js/Pages/admin/IndexPage.vue",
     "isDynamicEntry": true,
     "imports": [
       "src/js/app.ts",
       "_useRecordNavigation-B69V_Z8G.js",
-      "_DataGrid.vue_vue_type_script_setup_true_lang-B06HWMj1.js",
+      "_DataGrid.vue_vue_type_script_setup_true_lang-BiLLKbuV.js",
       "_AppHead.vue_vue_type_script_setup_true_lang-BikTZ6Ej.js",
       "_editor-BAZZ4OXY.js",
       "_useDataGrid-C88znLIY.js",
@@ -862,7 +862,7 @@
     ]
   },
   "src/js/Pages/crud/Form.vue": {
-    "file": "js/Form-BT1eNsV8.js",
+    "file": "js/Form-CvfEF4Wt.js",
     "name": "Form",
     "src": "src/js/Pages/crud/Form.vue",
     "isDynamicEntry": true,
@@ -870,7 +870,7 @@
       "src/js/app.ts",
       "_AppHead.vue_vue_type_script_setup_true_lang-BikTZ6Ej.js",
       "_RecordEditForm.vue_vue_type_script_setup_true_lang-DWY-wHyg.js",
-      "_display-Buj4iXLT.js",
+      "_display-DR7WOzuU.js",
       "_editor-BAZZ4OXY.js",
       "_AdminForm.vue_vue_type_script_setup_true_lang-BQzE_sJy.js",
       "_FormButton.vue_vue_type_script_setup_true_lang-CSUOzSAk.js",
@@ -885,16 +885,16 @@
     ]
   },
   "src/js/Pages/crud/Index.vue": {
-    "file": "js/Index-DvnTNI22.js",
+    "file": "js/Index-CEFvEuCB.js",
     "name": "Index",
     "src": "src/js/Pages/crud/Index.vue",
     "isDynamicEntry": true,
     "imports": [
       "src/js/app.ts",
       "_AppHead.vue_vue_type_script_setup_true_lang-BikTZ6Ej.js",
-      "_ActionDialog.vue_vue_type_script_setup_true_lang-BD5Y0oTV.js",
-      "_DataGrid.vue_vue_type_script_setup_true_lang-B06HWMj1.js",
-      "_display-Buj4iXLT.js",
+      "_ActionDialog.vue_vue_type_script_setup_true_lang-De_Nyz-r.js",
+      "_DataGrid.vue_vue_type_script_setup_true_lang-BiLLKbuV.js",
+      "_display-DR7WOzuU.js",
       "_editor-BAZZ4OXY.js",
       "_useDataGrid-C88znLIY.js",
       "_AppInput.vue_vue_type_script_setup_true_lang-C9_64vkU.js",
@@ -915,7 +915,7 @@
     ]
   },
   "src/js/Pages/crud/Show.vue": {
-    "file": "js/Show-CskHY0Sh.js",
+    "file": "js/Show-DTJES1xA.js",
     "name": "Show",
     "src": "src/js/Pages/crud/Show.vue",
     "isDynamicEntry": true,
@@ -927,8 +927,8 @@
       "_recordFieldValue-gKMQbyiK.js",
       "_AppHead.vue_vue_type_script_setup_true_lang-BikTZ6Ej.js",
       "_PageActionBar.vue_vue_type_script_setup_true_lang-BZXgtjIj.js",
-      "_display-Buj4iXLT.js",
-      "_ActionDialog.vue_vue_type_script_setup_true_lang-BD5Y0oTV.js",
+      "_display-DR7WOzuU.js",
+      "_ActionDialog.vue_vue_type_script_setup_true_lang-De_Nyz-r.js",
       "_editor-BAZZ4OXY.js",
       "_arrow-left-C9KHL5K5.js",
       "_LocalizedDatePicker-9R_yI6ee.js",
@@ -1014,14 +1014,14 @@
     ]
   },
   "src/js/Pages/permissions/IndexPage.vue": {
-    "file": "js/IndexPage-CUwuRLwh.js",
+    "file": "js/IndexPage-BPVRGmRZ.js",
     "name": "IndexPage",
     "src": "src/js/Pages/permissions/IndexPage.vue",
     "isDynamicEntry": true,
     "imports": [
       "src/js/app.ts",
       "_AppHead.vue_vue_type_script_setup_true_lang-BikTZ6Ej.js",
-      "_DataGrid.vue_vue_type_script_setup_true_lang-B06HWMj1.js",
+      "_DataGrid.vue_vue_type_script_setup_true_lang-BiLLKbuV.js",
       "_permissionLabels-UbFPquPF.js",
       "_editor-BAZZ4OXY.js",
       "_useDataGrid-C88znLIY.js",
@@ -1061,7 +1061,7 @@
     ]
   },
   "src/js/Pages/profile/SettingsPage.vue": {
-    "file": "js/SettingsPage-C2BmVZER.js",
+    "file": "js/SettingsPage-CPhH_m_1.js",
     "name": "SettingsPage",
     "src": "src/js/Pages/profile/SettingsPage.vue",
     "isDynamicEntry": true,
@@ -1125,7 +1125,7 @@
     ]
   },
   "src/js/Pages/queues/ActivePage.vue": {
-    "file": "js/ActivePage-DlN3akI7.js",
+    "file": "js/ActivePage-B3QDuHzK.js",
     "name": "ActivePage",
     "src": "src/js/Pages/queues/ActivePage.vue",
     "isDynamicEntry": true,
@@ -1133,7 +1133,7 @@
       "src/js/app.ts",
       "_useQueueStats-DkJ1-IR5.js",
       "_AppHead.vue_vue_type_script_setup_true_lang-BikTZ6Ej.js",
-      "_DataGrid.vue_vue_type_script_setup_true_lang-B06HWMj1.js",
+      "_DataGrid.vue_vue_type_script_setup_true_lang-BiLLKbuV.js",
       "_Card.vue_vue_type_script_setup_true_lang-Bynt4qD6.js",
       "_editor-BAZZ4OXY.js",
       "_useDataGrid-C88znLIY.js",
@@ -1152,7 +1152,7 @@
     ]
   },
   "src/js/Pages/queues/FailedPage.vue": {
-    "file": "js/FailedPage-BDXyxH1S.js",
+    "file": "js/FailedPage-BErFp49Y.js",
     "name": "FailedPage",
     "src": "src/js/Pages/queues/FailedPage.vue",
     "isDynamicEntry": true,
@@ -1160,7 +1160,7 @@
       "src/js/app.ts",
       "_useQueueStats-DkJ1-IR5.js",
       "_AppHead.vue_vue_type_script_setup_true_lang-BikTZ6Ej.js",
-      "_DataGrid.vue_vue_type_script_setup_true_lang-B06HWMj1.js",
+      "_DataGrid.vue_vue_type_script_setup_true_lang-BiLLKbuV.js",
       "_Card.vue_vue_type_script_setup_true_lang-Bynt4qD6.js",
       "_editor-BAZZ4OXY.js",
       "_useDataGrid-C88znLIY.js",
@@ -1248,14 +1248,14 @@
     ]
   },
   "src/js/Pages/roles/IndexPage.vue": {
-    "file": "js/IndexPage-D8kJug5M.js",
+    "file": "js/IndexPage-BkA2Kkzg.js",
     "name": "IndexPage",
     "src": "src/js/Pages/roles/IndexPage.vue",
     "isDynamicEntry": true,
     "imports": [
       "src/js/app.ts",
       "_AppHead.vue_vue_type_script_setup_true_lang-BikTZ6Ej.js",
-      "_DataGrid.vue_vue_type_script_setup_true_lang-B06HWMj1.js",
+      "_DataGrid.vue_vue_type_script_setup_true_lang-BiLLKbuV.js",
       "_useRecordNavigation-B69V_Z8G.js",
       "_editor-BAZZ4OXY.js",
       "_useDataGrid-C88znLIY.js",
@@ -1356,14 +1356,14 @@
     ]
   },
   "src/js/Pages/users/IndexPage.vue": {
-    "file": "js/IndexPage-CY1HRakQ.js",
+    "file": "js/IndexPage-Dam6bA9k.js",
     "name": "IndexPage",
     "src": "src/js/Pages/users/IndexPage.vue",
     "isDynamicEntry": true,
     "imports": [
       "src/js/app.ts",
       "_useRecordNavigation-B69V_Z8G.js",
-      "_DataGrid.vue_vue_type_script_setup_true_lang-B06HWMj1.js",
+      "_DataGrid.vue_vue_type_script_setup_true_lang-BiLLKbuV.js",
       "_AppHead.vue_vue_type_script_setup_true_lang-BikTZ6Ej.js",
       "_editor-BAZZ4OXY.js",
       "_useDataGrid-C88znLIY.js",
