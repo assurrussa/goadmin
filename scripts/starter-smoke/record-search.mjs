@@ -14,24 +14,42 @@ export async function recordSearchAcceptance({ page, config, ownedSQL, expect })
   `)
   assert.match(id, /^\d+$/)
 
-  await page.locator('[data-quick-navigation-trigger]').click()
   const dialog = page.locator('[data-quick-navigation]')
   const input = dialog.getByRole('combobox')
-  const [response] = await Promise.all([
-    page.waitForResponse((value) =>
-      new URL(value.url()).pathname === '/auth/navigation/search' && value.request().method() === 'POST'),
-    input.fill('Search %_'),
-  ])
-  assert.equal(response.status(), 200)
-  assert.equal(new URL(response.url()).search, '')
-  const payload = await response.json()
-  assert.equal(payload.partial, false)
-  assert.deepEqual(payload.groups.flatMap((group) => group.items.map((item) => item.title)), ['Search %_ owned'])
-  await expect(dialog.getByRole('option')).toHaveText(/Search %_ owned/)
-  await expect(input).toBeFocused()
-  await input.press('Enter')
-  await expect(page).toHaveURL(new URL(`/products/records/${id}`, config.url).href)
-  await expect(dialog).toHaveCount(0)
+  async function findProduct() {
+    await page.locator('[data-quick-navigation-trigger]').click()
+    const [response] = await Promise.all([
+      page.waitForResponse((value) =>
+        new URL(value.url()).pathname === '/auth/navigation/search' && value.request().method() === 'POST'),
+      input.fill('Search %_'),
+    ])
+    assert.equal(response.status(), 200)
+    assert.equal(new URL(response.url()).search, '')
+    const payload = await response.json()
+    assert.equal(payload.partial, false)
+    assert.deepEqual(payload.groups.flatMap((group) => group.items.map((item) => item.title)), ['Search %_ owned'])
+    await expect(dialog.getByRole('option')).toHaveText(/Search %_ owned/)
+    await expect(input).toBeFocused()
+    return payload.groups[0].items[0].href
+  }
 
-  ownedSQL(config, "DELETE FROM starter_products WHERE name IN ('Search %_ owned', 'Search %_ foreign')")
+  try {
+    const href = await findProduct()
+    assert.equal(href, `/products/records/${id}`)
+    await input.press('Enter')
+    await expect(page).toHaveURL(new URL(href, config.url).href)
+    await expect(dialog).toHaveCount(0)
+
+    await findProduct()
+    ownedSQL(config, `DELETE FROM starter_products WHERE id = ${id}`)
+    await input.press('Enter')
+    await expect(page).toHaveURL(new URL('/products', config.url).href)
+    await expect(page.getByRole('alert').filter({ hasText: /Record not found|Запись не найдена/ })).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+
+    const removed = await page.request.get(href, { maxRedirects: 0 })
+    assert.equal(removed.status(), 404, 'a direct request to the deleted card remains not found')
+  } finally {
+    ownedSQL(config, "DELETE FROM starter_products WHERE name IN ('Search %_ owned', 'Search %_ foreign')")
+  }
 }

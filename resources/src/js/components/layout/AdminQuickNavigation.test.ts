@@ -345,6 +345,32 @@ describe('quick navigation record search', () => {
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
   })
 
+  it.each(['temporary authentication failure', 'late success'])(
+    'settles loading when the session fence invalidates a %s reply',
+    async (outcome) => {
+      let generation = 0
+      vi.spyOn(http.sessionCoordinator, 'commandFence').mockImplementation(() => ({
+        generation,
+        epoch: 'first',
+      }))
+      const result = Promise.withResolvers<Response>()
+      const fetch = vi.spyOn(http, 'adminFetch').mockReturnValue(result.promise)
+      await openRecordSearch()
+      await filter('roles')
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+
+      generation++
+      result.resolve(
+        outcome === 'late success'
+          ? records('Запись старой сессии')
+          : new Response(null, { status: 503 }),
+      )
+      await vi.waitFor(() => expect(dialog()?.textContent).toContain('Поиск записей недоступен'))
+      expect(dialog()?.textContent).not.toContain('Запись старой сессии')
+      expect(paths()).toContain('Доступ · /roles')
+    },
+  )
+
   it('waits for IME, retains local results on transport failure and stops on close', async () => {
     vi.useFakeTimers()
     try {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { dialogCloseContrast, rolePermissionContrast } from './palette-interaction-contrast.mjs'
 
 const roles = [
   '--goadmin-canvas-bg', '--color-background', '--color-surface', '--color-card',
@@ -39,7 +40,7 @@ async function nativeControlContrast(page, description) {
 }
 
 
-async function floatingPaint(page, expect, panel) {
+async function floatingPaint(page, expect, panel, overrides) {
   const expected = await colors(panel)
   const settle = async (target, trigger) => {
     await expect(target).toBeVisible()
@@ -58,8 +59,11 @@ async function floatingPaint(page, expect, panel) {
   await dialogTrigger.click()
   const dialog = page.getByRole('dialog')
   const overlay = page.locator('[data-ui="dialog"][data-part="overlay"]')
-  await expect(overlay).toHaveCSS('background-color', expected['--color-overlay'])
+  await expect(overlay).toHaveCSS('background-color', overrides?.overlay ?? expected['--color-overlay'])
   await expect(dialog).toBeVisible()
+  if (overrides) {
+    await expect(dialog).toHaveCSS('background-color', overrides.dialog ?? expected['--color-card'])
+  }
   const tabCount = await dialog.getByRole('button').count()
   for (let i = 0; i <= tabCount; i++) {
     await page.keyboard.press('Tab')
@@ -69,22 +73,71 @@ async function floatingPaint(page, expect, panel) {
 
   const selectTrigger = panel.getByRole('combobox', { name: /^(Status|Статус)$/ })
   await selectTrigger.click()
-  await settle(page.getByRole('listbox'), selectTrigger)
+  const select = page.getByRole('listbox')
+  if (overrides) {
+    await expect(select).toHaveCSS('background-color', overrides.select ?? expected['--color-popover'])
+  }
+  await settle(select, selectTrigger)
 
   const menuTrigger = panel.getByRole('button', { name: /^(Actions|Действия)$/ })
   await menuTrigger.click()
   const menu = page.locator('[data-ui="dropdown-menu"][data-part="content"]')
   const submenu = page.locator('[data-ui="dropdown-menu"][data-part="sub-content"]')
   await expect(menu).toBeVisible()
+  if (overrides) {
+    await expect(menu).toHaveCSS('background-color', overrides.menu ?? expected['--color-popover'])
+  }
   const submenuTrigger = menu.getByRole('menuitem', { name: /^(Status|Статус)$/ })
   await submenuTrigger.focus()
   await page.keyboard.press('ArrowRight')
   await expect(submenu).toBeVisible()
+  if (overrides) {
+    await expect(submenu).toHaveCSS('background-color', overrides.submenu ?? expected['--color-popover'])
+  }
   assert.deepEqual(await colors(submenu), expected)
   await page.keyboard.press('ArrowLeft')
   await expect(submenu).toHaveCount(0)
   await expect(submenuTrigger).toBeFocused()
   await settle(menu, menuTrigger)
+}
+
+async function componentOverridePaint(page, expect, brandingURL, setTheme) {
+  const pack = await page.locator('html').getAttribute('data-admin-theme')
+  assert.ok(pack)
+  const tab = await page.context().newPage()
+  try {
+    await tab.addInitScript(pack => {
+      const dark = `html[data-admin-theme=${CSS.escape(pack)}][data-theme-mode="dark"]`
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(`
+        ${dark} [data-ui="dialog"][data-part="content"] { --goadmin-dialog-bg: #345678 !important; }
+        ${dark} [data-ui="dialog"][data-part="overlay"] { --goadmin-dialog-overlay: #1e2e3e; }
+        ${dark} [data-ui="select"][data-part="content"] { --goadmin-menu-bg: #25435f; }
+        ${dark} [data-ui="dropdown-menu"][data-part="content"] { --goadmin-menu-bg: #243955; }
+        ${dark} [data-ui="dropdown-menu"][data-part="sub-content"] { --goadmin-menu-bg: #335372; }
+      `)
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+    }, pack)
+    const dark = {
+      dialog: 'rgb(52, 86, 120)', overlay: 'rgb(30, 46, 62)',
+      select: 'rgb(37, 67, 95)', menu: 'rgb(36, 57, 85)', submenu: 'rgb(51, 83, 114)',
+    }
+    for (const mode of ['light', 'dark']) {
+      await setTheme(mode)
+      await tab.goto(brandingURL)
+      await expect(tab.locator('html')).toHaveAttribute('data-theme-mode', mode)
+      if (mode === 'dark') {
+        await tab.locator('[data-quick-navigation-trigger]').click()
+        await expect(tab.getByRole('dialog')).toHaveCSS('background-color', dark.dialog)
+        await tab.keyboard.press('Escape')
+        await expect(tab.getByRole('dialog')).toHaveCount(0)
+      }
+      const opposite = mode === 'dark' ? 'light' : 'dark'
+      await floatingPaint(tab, expect, preview(tab, opposite), mode === 'light' ? dark : {})
+    }
+  } finally {
+    await tab.close()
+  }
 }
 
 export async function fullPaletteAcceptance({ page, expect, get, send }) {
@@ -126,6 +179,13 @@ export async function fullPaletteAcceptance({ page, expect, get, send }) {
         assert.deepEqual(live, samples[mode], `${name}/${mode}: preview/apply/reload paint`)
         await nativeControlContrast(page, `${name}/${mode}`)
         const themeOfPreview = mode === 'dark' ? 'light' : 'dark'
+        if (name === 'Ocean' && mode === 'dark') {
+          await dialogCloseContrast(page, expect, preview(page, 'light'))
+        }
+        if ((name === 'Ocean' && mode === 'light') || (name === 'Emerald' && mode === 'dark')) {
+          await rolePermissionContrast(page, expect)
+          await page.goto(brandingURL)
+        }
         if (name === 'Graphite') {
           await floatingPaint(page, expect, preview(page, themeOfPreview))
           await page.goto('/products')
@@ -141,6 +201,7 @@ export async function fullPaletteAcceptance({ page, expect, get, send }) {
         matrix.push({ name, mode, live })
       }
     }
+    await componentOverridePaint(page, expect, brandingURL, setTheme)
   } finally {
     const current = await get('/auth/branding')
     const reset = await send('PUT', '/auth/branding', { version: current.version, reset: true })

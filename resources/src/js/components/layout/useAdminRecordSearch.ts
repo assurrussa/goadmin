@@ -125,7 +125,11 @@ export function useAdminRecordSearch(
       }
       status.value = groups.value.length ? 'ready' : 'hidden'
     } catch {
-      if (current()) status.value = 'unavailable'
+      // adminFetch handles session recovery. A transport failure is local to search.
+    } finally {
+      // The session fence can advance without aborting this query. Ignore its
+      // response but let it settle, provided the dialog still owns the query.
+      if (!signal.aborted && status.value === 'loading') status.value = 'unavailable'
     }
   }
 

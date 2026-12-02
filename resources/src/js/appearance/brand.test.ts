@@ -4,7 +4,7 @@ import {
   deriveBrandPalette,
   emptyBrand,
   observeBrandMedia,
-  previewSurfaceBase,
+  previewAppearanceBase,
   themePrimaryHex,
 } from './brand'
 import { installStockBrandStyles } from './brand.fixture'
@@ -146,10 +146,42 @@ it('uses the card background override only in the preview theme that declares it
   sheet.textContent = 'html.dark { --goadmin-card-bg: #345678; }'
   document.head.append(sheet)
   try {
-    expect(previewSurfaceBase('light')['--goadmin-card-bg']).toBe('initial')
-    expect(previewSurfaceBase('dark')['--goadmin-card-bg']).toBe('#345678')
+    expect(previewAppearanceBase('light').surface['--goadmin-card-bg']).toBe('initial')
+    expect(previewAppearanceBase('dark').surface['--goadmin-card-bg']).toBe('#345678')
   } finally {
     sheet.remove()
+  }
+})
+
+it('resolves floating component variables in the preview mode and on the matching part', () => {
+  const root = document.documentElement
+  const pack = root.getAttribute('data-admin-theme')
+  root.setAttribute('data-admin-theme', 'test.floating')
+  const sheet = document.createElement('style')
+  sheet.textContent = `
+    html[data-admin-theme='test.floating'][data-theme-mode='dark'] [data-ui='dialog'][data-part='content'] {
+      --goadmin-dialog-bg: #345678;
+    }
+    html[data-goadmin-color-palette][data-theme-mode='dark'] [data-ui='select'][data-state='open'] {
+      --goadmin-menu-bg: #56789a;
+    }
+  `
+  document.head.append(sheet)
+  try {
+    expect(
+      previewAppearanceBase('light', true).floating.dialogContent?.['--goadmin-dialog-bg'],
+    ).toBe('initial !important')
+    const dark = previewAppearanceBase('dark')
+    expect(dark.floating.dialogContent?.['--goadmin-dialog-bg']).toBe('#345678 !important')
+    expect(dark.floating.dialogOverlay?.['--goadmin-dialog-bg']).toBeUndefined()
+    expect(dark.floating.selectContent?.['--goadmin-menu-bg']).toBe('initial !important')
+    expect(previewAppearanceBase('dark', true).floating.selectContent?.['--goadmin-menu-bg']).toBe(
+      '#56789a !important',
+    )
+  } finally {
+    sheet.remove()
+    if (pack === null) root.removeAttribute('data-admin-theme')
+    else root.setAttribute('data-admin-theme', pack)
   }
 })
 

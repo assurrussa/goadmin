@@ -85,6 +85,29 @@ func readEditAttemptPage(t *testing.T, res editAttemptResponse) editAttemptPage 
 	return page
 }
 
+func TestMissingRecordVisitRedirectsToListWithNotice(t *testing.T) {
+	const path = "/people/records/42"
+	d := definition()
+	d.Get = func(context.Context, host.Actor, string) (Record[testRow], error) {
+		return Record[testRow]{}, ErrNotFound
+	}
+	app := mounted(t, d, false, false, true)
+	cookie := startEditAttemptSession(t, app)
+
+	status, body, _ := request(t, app, http.MethodGet, path, "")
+	require.Equal(t, http.StatusNotFound, status)
+	require.JSONEq(t, `{"message":"Record not found","errors":{}}`, body)
+
+	visit := crudAttemptRequest(t, app, cookie, http.MethodGet, path, "", "", "")
+	require.Equal(t, http.StatusSeeOther, visit.status)
+	require.Equal(t, "/people", visit.location)
+	list := readEditAttemptPage(t, crudAttemptRequest(t, app, cookie, http.MethodGet, visit.location, "", "", ""))
+	require.Equal(t, "crud/Index", list.Component)
+	require.Equal(t, map[string]string{"form": "Record not found"}, list.Props.Errors)
+	consumed := readEditAttemptPage(t, crudAttemptRequest(t, app, cookie, http.MethodGet, visit.location, "", "", ""))
+	require.Empty(t, consumed.Props.Errors)
+}
+
 func TestEditAttemptUsesFreshRecordAndScopedOutcome(t *testing.T) {
 	const id = "EU/заказ 50%?"
 	for _, name := range []string{"success", "stale", "cas", "validation"} {
