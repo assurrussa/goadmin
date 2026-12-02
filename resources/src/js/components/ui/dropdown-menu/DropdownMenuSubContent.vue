@@ -4,6 +4,7 @@ import type { HTMLAttributes } from 'vue'
 import { reactiveOmit } from '@vueuse/core'
 import { DropdownMenuSubContent, useForwardPropsEmits } from 'reka-ui'
 import { cn } from '@/lib/utils'
+import { usePreviewPaint } from '@/appearance/preview'
 
 const props = defineProps<DropdownMenuSubContentProps & { class?: HTMLAttributes['class'] }>()
 const emits = defineEmits<DropdownMenuSubContentEmits>()
@@ -11,12 +12,14 @@ const emits = defineEmits<DropdownMenuSubContentEmits>()
 const delegatedProps = reactiveOmit(props, 'class')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+const previewStyle = usePreviewPaint()
 </script>
 
 <template>
   <DropdownMenuSubContent
     data-ui="dropdown-menu"
     data-part="sub-content"
+    :style="previewStyle"
     v-bind="forwarded"
     :class="
       cn(

@@ -4,6 +4,7 @@ import type { HTMLAttributes } from 'vue'
 import { reactiveOmit } from '@vueuse/core'
 import { SelectContent, SelectPortal, SelectViewport, useForwardPropsEmits } from 'reka-ui'
 import { cn } from '@/lib/utils'
+import { usePreviewPaint } from '@/appearance/preview'
 import { SelectScrollDownButton, SelectScrollUpButton } from '.'
 
 defineOptions({
@@ -21,6 +22,7 @@ const emits = defineEmits<SelectContentEmits>()
 const delegatedProps = reactiveOmit(props, 'class')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+const previewStyle = usePreviewPaint()
 </script>
 
 <template>
@@ -28,6 +30,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     <SelectContent
       data-ui="select"
       data-part="content"
+      :style="previewStyle"
       v-bind="{ ...forwarded, ...$attrs }"
       :class="
         cn(

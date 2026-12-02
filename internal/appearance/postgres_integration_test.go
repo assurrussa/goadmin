@@ -98,8 +98,8 @@ func TestPostgresAppearanceCASAuditRollbackAndReplicaConvergence(t *testing.T) {
 	canvas := json.RawMessage(`{"light":{"mode":"solid","color":"#ddeeff","colorEnd":""},"dark":{"mode":"inherit","color":"","colorEnd":""}}`)
 	endA, endB := "#112233", "#445566"
 	requests := []appearance.SaveBrandingRequest{
-		{LinkColor: colors, CanvasBackground: canvas, Name: "  First  ", AccentColor: "#aabbcc", AccentColorEnd: &endA, LogoLight: &lightA, LogoDark: &darkA},
-		{LinkColor: colors, CanvasBackground: canvas, Name: "  Second  ", AccentColor: "#ddeeff", AccentColorEnd: &endB, LogoLight: &lightB, LogoDark: &darkB},
+		{PaletteID: json.RawMessage(`"emerald"`), LinkColor: colors, CanvasBackground: canvas, Name: "  First  ", AccentColor: "#aabbcc", AccentColorEnd: &endA, LogoLight: &lightA, LogoDark: &darkA},
+		{PaletteID: json.RawMessage(`"mono"`), LinkColor: colors, CanvasBackground: canvas, Name: "  Second  ", AccentColor: "#ddeeff", AccentColorEnd: &endB, LogoLight: &lightB, LogoDark: &darkB},
 	}
 	type result struct {
 		index int
@@ -138,6 +138,7 @@ func TestPostgresAppearanceCASAuditRollbackAndReplicaConvergence(t *testing.T) {
 		require.Equal(t, 2, cfg.Height)
 	}
 	expected := appearance.Snapshot{
+		PaletteID:        []string{"emerald", "mono"}[winner.index],
 		LinkColor:        appearance.ThemePair[string]{Light: "#AABBCC"},
 		CanvasBackground: appearance.ThemePair[appearance.Canvas]{Light: appearance.Canvas{Mode: "solid", Color: "#DDEEFF"}, Dark: appearance.Canvas{Mode: "inherit"}},
 		Version:          1, Name: []string{"First", "Second"}[winner.index],
@@ -202,6 +203,24 @@ func TestPostgresAppearanceCASAuditRollbackAndReplicaConvergence(t *testing.T) {
 	require.Equal(t, "Legacy", legacy.Name)
 	require.Equal(t, expected.LinkColor, legacy.LinkColor)
 	require.Equal(t, expected.CanvasBackground, legacy.CanvasBackground)
+	require.Equal(t, expected.PaletteID, legacy.PaletteID)
+	// The v0.36.0 reset includes link/canvas but has no palette column.
+	_, err = db.DB().Exec(ctx, "appearance.test.v036_reset", `UPDATE goadmin_branding SET version=version+1,name=$2,accent_color=$3,logo_light=$4,logo_dark=$5,accent_color_end=$6,link_color=$7,canvas_background=$8,updated_at=NOW() WHERE singleton=true AND version=$1`, legacy.Version, "", "", []byte{}, []byte{}, "",
+		json.RawMessage(`{"light":"","dark":""}`),
+		json.RawMessage(`{"light":{"mode":"inherit","color":"","colorEnd":""},"dark":{"mode":"inherit","color":"","colorEnd":""}}`))
+	require.NoError(t, err)
+	legacyReset, err := store.Load(ctx)
+	require.NoError(t, err)
+	require.Equal(t, expected.PaletteID, legacyReset.PaletteID)
+	require.Empty(t, legacyReset.AccentColor)
+	require.Empty(t, legacyReset.LinkColor.Light)
+	require.Equal(t, "inherit", legacyReset.CanvasBackground.Light.Mode)
+	reset, err := s.SaveBranding(ctx, owner, appearance.SaveBrandingRequest{Version: legacyReset.Version, Reset: true})
+	require.NoError(t, err)
+	require.Empty(t, reset.Payload.PaletteID)
+	resetSnapshot, err := store.Load(ctx)
+	require.NoError(t, err)
+	require.Empty(t, resetSnapshot.PaletteID)
 }
 
 func TestManagedBrandingTransaction(t *testing.T) {

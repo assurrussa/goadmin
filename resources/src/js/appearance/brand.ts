@@ -1,4 +1,6 @@
 import { readSurface, surfaceTokens, type BrandSurface, type ThemeMode } from './canvas'
+import { paletteSlots } from './palettes'
+
 export interface Brand extends Partial<BrandSurface> {
   version: number
   name: string
@@ -99,6 +101,7 @@ type HostAccent = {
   complete: boolean
   palette: Record<string, string>
   surface: Record<string, string>
+  presetSurface: Record<string, string>
 }
 type InlineDeclaration = { value: string; priority: string }
 const applied = new Map<string, { value: string; previous: InlineDeclaration }>()
@@ -215,6 +218,86 @@ function copyHostStyles(target: Document, sheets: HostSheet[], media: MediaState
   return complete
 }
 
+const previewSurfaceKeys = [
+  '--color-background',
+  '--color-surface',
+  '--color-card',
+  '--color-card-hover',
+  '--color-card-foreground',
+  '--color-foreground',
+  '--color-secondary',
+  '--color-secondary-foreground',
+  '--color-muted',
+  '--color-muted-foreground',
+  '--color-accent',
+  '--color-accent-foreground',
+  '--color-popover',
+  '--color-popover-foreground',
+  '--color-text-primary',
+  '--color-text-secondary',
+  '--color-text-tertiary',
+  '--color-text-disabled',
+  '--color-border-primary',
+  '--color-border-secondary',
+  '--color-border',
+  '--color-input',
+  '--color-surface-variant',
+  '--color-overlay',
+  '--color-success',
+  '--color-warning',
+  '--color-error',
+  '--color-info',
+  '--color-badge-success-bg',
+  '--color-badge-success-border',
+  '--color-badge-success-text',
+  '--color-badge-warning-bg',
+  '--color-badge-warning-border',
+  '--color-badge-warning-text',
+  '--color-badge-error-bg',
+  '--color-badge-error-border',
+  '--color-badge-error-text',
+  '--color-badge-info-bg',
+  '--color-badge-info-border',
+  '--color-badge-info-text',
+  '--background',
+  '--foreground',
+  '--card',
+  '--card-foreground',
+  '--popover',
+  '--popover-foreground',
+  '--secondary',
+  '--secondary-foreground',
+  '--muted',
+  '--muted-foreground',
+  '--accent',
+  '--accent-foreground',
+  '--border',
+  '--input',
+  '--goadmin-card-bg',
+  '--goadmin-card-text',
+  '--goadmin-card-border',
+  '--goadmin-dialog-bg',
+  '--goadmin-dialog-text',
+  '--goadmin-dialog-border',
+  '--goadmin-dialog-overlay',
+  '--goadmin-menu-bg',
+  '--goadmin-menu-text',
+  '--goadmin-menu-border',
+  '--goadmin-control-bg',
+  '--goadmin-control-border',
+  '--goadmin-table-header-bg',
+  '--goadmin-table-row-hover',
+]
+
+function readPreviewSurface(read: (key: string) => string): Record<string, string> {
+  const surface: Record<string, string> = {}
+  for (const key of previewSurfaceKeys) {
+    const value = read(key)
+    if (value || key.startsWith('--goadmin-')) surface[key] = value || 'initial'
+  }
+  return surface
+}
+
 function readHostAccent(
   dark: boolean,
   probe?: HTMLElement,
@@ -244,29 +327,16 @@ function readHostAccent(
   palette['--goadmin-primary-fill-foreground'] ||=
     read('--color-primary-foreground') || palette['--color-primary-contrast']!
   palette['--goadmin-row-accent'] ||= primary
-  const surface: Record<string, string> = {}
-  for (const key of [
-    '--color-background',
-    '--color-card',
-    '--color-card-foreground',
-    '--color-secondary',
-    '--color-secondary-foreground',
-    '--color-text-primary',
-    '--color-text-secondary',
-    '--color-border-primary',
-    '--color-surface-variant',
-    '--color-success',
-    '--color-warning',
-    '--color-badge-success-text',
-    '--color-badge-warning-text',
-    '--color-border',
-    '--goadmin-dialog-bg',
-    '--goadmin-dialog-text',
-    '--goadmin-dialog-border',
-  ]) {
-    if (read(key)) surface[key] = read(key)
+  const surface = readPreviewSurface(read)
+  return {
+    palette,
+    surface,
+    presetSurface: {},
+    stock,
+    complete,
+    customSelection,
+    hex: rgbToHex(rgb),
   }
-  return { palette, surface, stock, complete, customSelection, hex: rgbToHex(rgb) }
 }
 
 // CSS variables inherited by a nested preview have already resolved on the root.
@@ -276,6 +346,7 @@ function previewRoles(
   root: HTMLElement,
   view: Window,
   palette: Record<string, string>,
+  preset = false,
 ): Record<string, string> {
   const roles = {
     'link-color': 'var(--color-primary)',
@@ -298,6 +369,13 @@ function previewRoles(
         (marker, index: string) => bindings[Number(index)] ?? marker,
       )
     for (const key of Object.keys(palette)) bind(key, `var(${key})`)
+    if (preset) {
+      for (const key of paletteSlots) bind(key, `var(${key})`)
+      roles['canvas-image'] =
+        resolve(
+          view.getComputedStyle(root).getPropertyValue('--goadmin-default-canvas-image').trim(),
+        ) || roles['canvas-image']
+    }
     const defaults: Record<string, string> = {}
     for (const [role, fallback] of Object.entries(roles)) {
       const slot = '--goadmin-brand-' + role
@@ -310,14 +388,12 @@ function previewRoles(
       bind(slot, expression)
     }
     const style = view.getComputedStyle(root)
-    const result: Record<string, string> = {}
+    const result = readPreviewSurface((key) => resolve(style.getPropertyValue(key).trim()))
     for (const role of [...Object.keys(roles), 'link-hover-color']) {
       const key = '--goadmin-' + role
       result[key] =
         resolve(style.getPropertyValue(key).trim()) || defaults[role] || 'var(--goadmin-link-color)'
     }
-    const card = '--goadmin-card-bg'
-    result[card] = resolve(style.getPropertyValue(card).trim()) || 'initial'
     return result
   } finally {
     root.style.cssText = previous
@@ -389,6 +465,7 @@ function hostAccents() {
           copied,
         )
         Object.assign(accent.surface, previewRoles(targetRoot, frameWindow, accent.palette))
+        accent.presetSurface = previewRoles(targetRoot, frameWindow, accent.palette, true)
         return accent
       }
       const light = resolve(false)
@@ -622,9 +699,11 @@ export function applyBrand(brand: Brand, dark: boolean) {
 
 // Resolve the draft against each mode of the unbranded host. Reset inline slots
 // that would otherwise leak the published palette into nested preview cards.
-export function previewSurfaceBase(mode: ThemeMode): Record<string, string> {
+export function previewSurfaceBase(mode: ThemeMode, preset = false): Record<string, string> {
+  const resolved = hostAccents()[mode]
   return {
-    ...hostAccents()[mode].surface,
+    ...Object.fromEntries(paletteSlots.map((key) => [key, 'initial'])),
+    ...(preset ? resolved.presetSurface : resolved.surface),
     '--goadmin-brand-link-color': 'initial',
     '--goadmin-brand-canvas-bg': 'initial',
     '--goadmin-brand-canvas-image': 'initial',

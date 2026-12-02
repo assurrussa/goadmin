@@ -11,7 +11,12 @@ const props = defineProps<{
   <thead
     data-ui="table"
     data-part="header"
-    :class="cn('bg-[var(--goadmin-table-header-bg,transparent)] [&_tr]:border-b', props.class)"
+    :class="
+      cn(
+        'bg-[var(--goadmin-table-header-bg,var(--goadmin-palette-table-bg,transparent))] [&_tr]:border-b',
+        props.class,
+      )
+    "
   >
     <slot />
   </thead>

@@ -42,3 +42,36 @@ func TestCanvasAndLinkRequestTransitions(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalid, raw)
 	}
 }
+
+func TestPaletteRequestTransitions(t *testing.T) {
+	old := Snapshot{Version: 9, PaletteID: "graphite", AccentColor: "#112233"}
+	tests := []struct {
+		name   string
+		packet string
+		want   string
+	}{
+		{"omitted", `{"version":9,"name":"legacy"}`, "graphite"},
+		{"explicit inherit", `{"version":9,"paletteId":""}`, ""},
+		{"ocean", `{"version":9,"paletteId":"ocean"}`, "ocean"},
+		{"emerald", `{"version":9,"paletteId":"emerald"}`, "emerald"},
+		{"violet", `{"version":9,"paletteId":"violet"}`, "violet"},
+		{"mono", `{"version":9,"paletteId":"mono"}`, "mono"},
+		{"reset", `{"version":9,"reset":true}`, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var request SaveBrandingRequest
+			require.NoError(t, json.Unmarshal([]byte(tc.packet), &request))
+			next, err := request.apply(old)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, next.PaletteID)
+			require.Equal(t, tc.want, next.Public().PaletteID)
+			require.Equal(t, tc.want, next.Document().Payload.PaletteID)
+			require.EqualValues(t, 10, next.Version)
+		})
+	}
+	for _, raw := range []string{`null`, `false`, `0`, `[]`, `{}`, `"Graphite"`, `"other"`} {
+		_, err := (SaveBrandingRequest{PaletteID: json.RawMessage(raw)}).apply(old)
+		require.ErrorIs(t, err, ErrInvalid, raw)
+	}
+}

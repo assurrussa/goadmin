@@ -1,4 +1,5 @@
 import { isCanvas, themeModes, validHex, type BrandSurface } from './canvas'
+import { isPaletteId } from './palettes'
 // Per-tab, short-lived recovery only for non-secret branding fields. Image bytes
 // are deliberately excluded. A different actor or revoked permission destroys it.
 const prefix = 'goadmin.branding.recovery.v1:'
@@ -100,7 +101,9 @@ export function takeBrandingRecovery(owner: string): BrandingRecovery | undefine
       typeof item.name !== 'string' ||
       typeof item.accentColor !== 'string' ||
       typeof item.baseline?.name !== 'string' ||
-      typeof item.baseline?.accentColor !== 'string'
+      typeof item.baseline?.accentColor !== 'string' ||
+      (item.paletteId !== undefined && !isPaletteId(item.paletteId)) ||
+      (item.baseline.paletteId !== undefined && !isPaletteId(item.baseline.paletteId))
     )
       return
     for (const mode of themeModes) {

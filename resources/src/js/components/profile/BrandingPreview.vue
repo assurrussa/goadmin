@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watchPostEffect, nextTick } from 'vue'
+import { computed, ref, watchPostEffect, nextTick, provide } from 'vue'
 import { type ThemeMode } from '@/appearance/canvas'
 import { contrastOnSurface } from '@/appearance/brand'
+import { previewPaint } from '@/appearance/preview'
 import { t } from '@/i18n'
 import { House, Package } from 'lucide-vue-next'
 import AdminBrand from '@/components/layout/AdminBrand.vue'
@@ -28,12 +29,33 @@ import {
   DialogClose,
 } from '@/components/ui/dialog'
 
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@/components/ui/select'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuPortal,
+} from '@/components/ui/dropdown-menu'
+
 const props = defineProps<{
   mode: ThemeMode
   palette: Record<string, string>
   name: string
   logos: Readonly<Record<ThemeMode, string>>
 }>()
+const paint = computed(() => ({ ...props.palette, colorScheme: props.mode }))
+provide(previewPaint, paint)
+
 const link = ref<HTMLAnchorElement>()
 const lowContrast = ref(false)
 watchPostEffect(async (onCleanup) => {
@@ -55,11 +77,12 @@ watchPostEffect(async (onCleanup) => {
 <template>
   <div
     :class="{ dark: mode === 'dark' }"
-    :style="palette"
+    :style="paint"
+    :data-brand-preview-mode="mode"
     class="goadmin-canvas min-w-0 self-start space-y-4 rounded-xl border border-border-primary p-4 text-text-primary"
   >
     <header
-      class="flex flex-wrap items-center justify-between gap-2 border-b border-border-primary pb-3"
+      class="goadmin-shell-surface flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-primary px-3 py-2"
     >
       <AdminBrand :preview="{ name, mode, logos }" />
       <span class="text-xs text-text-secondary">{{
@@ -67,7 +90,10 @@ watchPostEffect(async (onCleanup) => {
       }}</span>
     </header>
     <div class="flex flex-wrap items-start gap-3">
-      <aside aria-hidden="true" class="flex w-full flex-wrap gap-1 text-xs min-[1280px]:w-24">
+      <aside
+        aria-hidden="true"
+        class="goadmin-shell-surface flex w-full flex-wrap gap-1 rounded-lg border border-border-primary p-1 text-xs min-[1280px]:w-24"
+      >
         <span class="inline-flex items-center gap-2 rounded-md px-2 py-2 text-text-secondary">
           <House class="size-4 shrink-0" />{{ t('Главная') }}
         </span>
@@ -83,7 +109,7 @@ watchPostEffect(async (onCleanup) => {
               <DialogTrigger as-child
                 ><AppButton size="sm">{{ t('Открыть карточку') }}</AppButton></DialogTrigger
               >
-              <DialogContent :class="{ dark: mode === 'dark' }" :style="palette">
+              <DialogContent>
                 <DialogHeader>
                   <DialogTitle>{{ t('Карточка товара') }}</DialogTitle>
                   <DialogDescription
@@ -102,6 +128,34 @@ watchPostEffect(async (onCleanup) => {
             </Dialog>
           </div>
           <FormInput label="Поиск" :model-value="t('Лампа')" readonly />
+          <div class="flex flex-wrap gap-2">
+            <Select default-value="all">
+              <SelectTrigger class="w-auto gap-2" :aria-label="t('Статус')">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{{ t('Все') }}</SelectItem>
+                <SelectItem value="active">{{ t('Активен') }}</SelectItem>
+                <SelectItem value="draft">{{ t('Черновик') }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <AppButton variant="secondary" size="sm">{{ t('Действия') }}</AppButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>{{ t('Статус') }}</DropdownMenuSubTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuSubContent>
+                      <DropdownMenuItem>{{ t('Активен') }}</DropdownMenuItem>
+                      <DropdownMenuItem>{{ t('Черновик') }}</DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuSub>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
           <Table>
             <TableHeader>
               <TableRow>

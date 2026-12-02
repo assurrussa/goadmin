@@ -13,6 +13,7 @@ import {
   useForwardPropsEmits,
 } from 'reka-ui'
 import { cn } from '@/lib/utils'
+import { usePreviewPaint } from '@/appearance/preview'
 
 defineOptions({ inheritAttrs: false })
 
@@ -22,6 +23,7 @@ const emits = defineEmits<DialogContentEmits>()
 const delegatedProps = reactiveOmit(props, 'class')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+const previewStyle = usePreviewPaint()
 </script>
 
 <template>
@@ -29,11 +31,13 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     <DialogOverlay
       data-ui="dialog"
       data-part="overlay"
+      :style="previewStyle"
       class="fixed inset-0 z-50 bg-[var(--goadmin-dialog-overlay,var(--color-overlay))] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
     />
     <DialogContent
       data-ui="dialog"
       data-part="content"
+      :style="previewStyle"
       v-bind="{ ...$attrs, ...forwarded }"
       :class="
         cn(
