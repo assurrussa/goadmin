@@ -79,6 +79,11 @@ const projectPalette = computed(() => {
   return {
     light: deriveBrandPalette('', false),
     dark: deriveBrandPalette('', true),
+    surface: { light: previewSurfaceBase('light'), dark: previewSurfaceBase('dark') },
+    presetSurface: {
+      light: previewSurfaceBase('light', true),
+      dark: previewSurfaceBase('dark', true),
+    },
     picker: themePrimaryHex(appearance.dark) || oceanAccent.start,
   }
 })
@@ -97,17 +102,16 @@ const accentPalettes = computed(() =>
     : projectPalette.value,
 )
 const previewPalettes = computed(() => {
-  // Re-evaluate the resolved project roles on viewport/host style changes.
-  void appearance.brandPaletteRevision
+  const roles = draft.paletteId ? projectPalette.value.presetSurface : projectPalette.value.surface
   return {
     light: {
       ...accentPalettes.value.light,
-      ...previewSurfaceBase('light', !!draft.paletteId),
+      ...roles.light,
       ...surfaceTokens(draft, 'light'),
     },
     dark: {
       ...accentPalettes.value.dark,
-      ...previewSurfaceBase('dark', !!draft.paletteId),
+      ...roles.dark,
       ...surfaceTokens(draft, 'dark'),
     },
   }
