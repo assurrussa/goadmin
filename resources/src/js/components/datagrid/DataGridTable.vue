@@ -6,11 +6,11 @@
   >
     <div class="relative w-full overflow-auto">
       <Table>
-        <TableHeader class="bg-surface">
+        <TableHeader class="bg-[var(--goadmin-table-header-bg,var(--goadmin-palette-table-bg,var(--color-surface)))]">
           <TableRow class="hover:bg-transparent border-border-primary">
             <TableHead
               v-if="config.behaviour?.selectable"
-              class="w-12 px-6 sm:w-16 sm:px-8 sticky left-0 bg-surface z-20"
+              class="w-12 px-6 sm:w-16 sm:px-8 sticky left-0 bg-[var(--goadmin-table-header-bg,var(--goadmin-palette-table-bg,var(--color-surface)))] z-20"
             >
               <Checkbox
                 :model-value="allSelected"
@@ -61,7 +61,7 @@
             <!-- Sticky Actions Column Header -->
             <TableHead
               v-if="hasAnyActions"
-              class="relative px-6 py-3 sticky right-0 bg-surface z-20 whitespace-nowrap h-auto"
+              class="relative px-6 py-3 sticky right-0 bg-[var(--goadmin-table-header-bg,var(--goadmin-palette-table-bg,var(--color-surface)))] z-20 whitespace-nowrap h-auto"
             >
               <span class="sr-only">{{ t('Действия') }}</span>
             </TableHead>

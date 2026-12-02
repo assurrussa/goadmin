@@ -107,7 +107,17 @@ export async function fullPaletteAcceptance({ page, expect, get, send }) {
         const live = await colors(page.locator('html'))
         assert.deepEqual(live, samples[mode], `${name}/${mode}: preview/apply/reload paint`)
         const themeOfPreview = mode === 'dark' ? 'light' : 'dark'
-        if (name === 'Graphite') await floatingPaint(page, expect, preview(page, themeOfPreview))
+        if (name === 'Graphite') {
+          await floatingPaint(page, expect, preview(page, themeOfPreview))
+          await page.goto('/products')
+          const header = page.locator('[data-ui="datagrid"][data-part="table"] thead')
+          await expect(header).toHaveCSS('background-color', samples[mode]['--goadmin-palette-table-bg'])
+          const sticky = header.locator('th.sticky')
+          assert.ok(await sticky.count() > 0, 'Products table uses sticky headers')
+          for (const cell of await sticky.all()) {
+            await expect(cell).toHaveCSS('background-color', samples[mode]['--goadmin-palette-table-bg'])
+          }
+        }
         matrix.push({ name, mode, live })
       }
     }
