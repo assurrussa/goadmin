@@ -12,10 +12,11 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { useAdminHeader } from './useAdminHeader'
+import { useAdminRecordSearch } from './useAdminRecordSearch'
 import { isLocalAdminMenuHref, useAdminNavigation } from './useAdminNavigation'
 
 type MenuItem = { name: string; href?: string; children?: MenuItem[] }
-type Destination = { label: string; context: string; href: string }
+type Destination = { key: string; label: string; context: string; href: string }
 
 const { sections } = useAdminNavigation()
 const { accountMenuItems } = useAdminHeader()
@@ -23,7 +24,10 @@ const open = ref(false)
 const query = ref('')
 const searchInput = ref<HTMLInputElement>()
 const resultList = ref<HTMLUListElement>()
-const activeIndex = ref(0)
+const composing = ref(false)
+const activeKey = ref('')
+const { enabled, groups: recordGroups, status } = useAdminRecordSearch(open, query, composing)
+const showRecordSearch = computed(() => enabled.value && status.value !== 'hidden')
 const resultsId = useId()
 let shortcutOpener: HTMLElement | undefined
 const shortcutLabel = ref('Ctrl+K')
@@ -37,7 +41,12 @@ const destinations = computed(() => {
         isLocalAdminMenuHref(item.href) &&
         item.href.split(/[?#]/)[0]?.replace(/\/+$/, '') !== '/auth/logout'
       ) {
-        entries.push({ label, context: [...parents, item.href].join(' · '), href: item.href })
+        entries.push({
+          key: JSON.stringify(['section', label, parents, item.href]),
+          label,
+          context: [...parents, item.href].join(' · '),
+          href: item.href,
+        })
       }
       if (item.children?.length) collect(item.children, [...parents, label])
     }
@@ -61,26 +70,59 @@ function normalize(value: string): string {
   return value.normalize('NFKC').toLocaleLowerCase(locale.value)
 }
 
-const results = computed(() => {
+const sectionsFound = computed(() => {
   const terms = normalize(query.value).trim().split(/\s+/).filter(Boolean)
   return destinations.value.filter(({ label, context }) => {
     const searchable = normalize(`${label} ${context}`)
     return terms.every((term) => searchable.includes(term))
   })
 })
-const optionId = (index: number) => `${resultsId}-${index}`
+const recordsFound = computed(() =>
+  recordGroups.value.flatMap(({ providerKey, title, items }) =>
+    items.map((item) => ({
+      key: JSON.stringify(['record', providerKey, item.key]),
+      label: item.title,
+      context: `${title[locale.value] ?? title.text} · ${item.key}`,
+      href: item.href,
+    })),
+  ),
+)
+const resultGroups = computed(() =>
+  [
+    { key: 'sections', title: t('Разделы'), items: sectionsFound.value },
+    { key: 'records', title: t('Записи'), items: recordsFound.value },
+  ].filter((group) => group.items.length),
+)
+const results = computed(() => resultGroups.value.flatMap((group) => group.items))
+const selected = computed(
+  () => results.value.find((entry) => entry.key === activeKey.value) ?? results.value[0],
+)
+const optionId = (key: string) => `${resultsId}-${encodeURIComponent(key)}`
+const hint = computed(() =>
+  showRecordSearch.value ? t('Название раздела или записи') : t('Название раздела или путь'),
+)
+const resultMessage = computed(() => {
+  if (status.value === 'unavailable') return t('Поиск записей недоступен')
+  if (status.value === 'partial') return t('Часть результатов поиска записей недоступна')
+  if (status.value === 'loading') return t('Поиск записей…')
+  if (enabled.value && status.value === 'idle') return t('Введите название записи')
+  if (status.value === 'ready' && !recordsFound.value.length) return t('Записи не найдены')
+  if (!results.value.length) return t('Совпадений нет')
+  return ''
+})
 watch(
-  results,
+  query,
   () => {
-    activeIndex.value = 0
+    activeKey.value = ''
     if (resultList.value) resultList.value.scrollTop = 0
   },
   { flush: 'sync' },
 )
 watch(open, (value) => {
   if (!value) {
+    composing.value = false
     query.value = ''
-    activeIndex.value = 0
+    activeKey.value = ''
   }
 })
 
@@ -89,17 +131,18 @@ function visit(destination: Destination) {
 }
 
 function onSearchKeydown(event: KeyboardEvent) {
-  if (event.isComposing || !results.value.length) return
+  if (event.isComposing || composing.value || !selected.value) return
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     const count = results.value.length
+    const index = results.value.indexOf(selected.value)
     const change = event.key === 'ArrowDown' ? 1 : -1
-    activeIndex.value = (activeIndex.value + change + count) % count
-    document.getElementById(optionId(activeIndex.value))?.scrollIntoView?.({ block: 'nearest' })
+    const entry = results.value[(index + change + count) % count]!
+    activeKey.value = entry.key
+    document.getElementById(optionId(entry.key))?.scrollIntoView?.({ block: 'nearest' })
   } else if (event.key === 'Enter' && !event.repeat) {
     event.preventDefault()
-    const destination = results.value[activeIndex.value]
-    if (destination) visit(destination)
+    visit(selected.value)
   }
 }
 
@@ -167,11 +210,13 @@ onUnmounted(() => document.removeEventListener('keydown', openWithShortcut))
         variant="ghost"
         size="icon-sm"
         class="shrink-0 lg:w-auto lg:px-2"
-        :aria-label="t('Перейти к разделу')"
+        :aria-label="enabled ? t('Поиск по админке') : t('Перейти к разделу')"
         aria-keyshortcuts="Control+K Meta+K"
       >
         <Search class="size-4" aria-hidden="true" />
-        <span class="hidden lg:inline">{{ t('Перейти к разделу') }}</span>
+        <span class="hidden lg:inline">{{
+          enabled ? t('Поиск по админке') : t('Перейти к разделу')
+        }}</span>
         <kbd
           aria-hidden="true"
           class="hidden rounded border border-border-primary px-1 text-xs text-text-secondary lg:inline"
@@ -188,20 +233,22 @@ onUnmounted(() => document.removeEventListener('keydown', openWithShortcut))
       @close-auto-focus="restoreShortcutFocus"
     >
       <DialogTitle class="pr-6">{{ t('Быстрый переход') }}</DialogTitle>
-      <DialogDescription class="sr-only">{{ t('Название раздела или путь') }}</DialogDescription>
+      <DialogDescription class="sr-only">{{ hint }}</DialogDescription>
       <input
         ref="searchInput"
         v-model="query"
         type="text"
         role="combobox"
         aria-autocomplete="list"
-        :aria-label="t('Поиск разделов')"
+        :aria-label="showRecordSearch ? t('Поиск по админке') : t('Поиск разделов')"
         :aria-controls="resultsId"
         :aria-expanded="results.length > 0"
-        :aria-activedescendant="results.length ? optionId(activeIndex) : undefined"
-        :placeholder="t('Название раздела или путь')"
+        :aria-activedescendant="selected ? optionId(selected.key) : undefined"
+        :placeholder="hint"
         autocomplete="off"
         class="h-10 w-full rounded-md border border-border-primary bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        @compositionstart="composing = true"
+        @compositionend="composing = false"
         @keydown="onSearchKeydown"
       />
       <ul
@@ -212,22 +259,29 @@ onUnmounted(() => document.removeEventListener('keydown', openWithShortcut))
         role="listbox"
         class="max-h-[50dvh] space-y-1 overflow-y-auto"
       >
-        <li
-          v-for="(entry, index) in results"
-          :id="optionId(index)"
-          :key="index"
-          role="option"
-          :aria-selected="index === activeIndex"
-          class="cursor-pointer rounded-md px-3 py-2 text-sm hover:bg-surface-variant"
-          :class="index === activeIndex && 'goadmin-selection-fill bg-primary/10'"
-          @click="visit(entry)"
-        >
-          <span class="block truncate font-medium">{{ entry.label }}</span>
-          <span class="block truncate text-xs text-text-secondary">{{ entry.context }}</span>
+        <li v-for="group in resultGroups" :key="group.key" role="group" :aria-label="group.title">
+          <p v-if="showRecordSearch" class="px-3 py-1 text-xs font-semibold text-text-secondary">
+            {{ group.title }}
+          </p>
+          <ul role="presentation">
+            <li
+              v-for="entry in group.items"
+              :id="optionId(entry.key)"
+              :key="entry.key"
+              role="option"
+              :aria-selected="entry.key === selected?.key"
+              class="cursor-pointer rounded-md px-3 py-2 text-sm hover:bg-surface-variant"
+              :class="entry.key === selected?.key && 'goadmin-selection-fill bg-primary/10'"
+              @click="visit(entry)"
+            >
+              <span class="block truncate font-medium">{{ entry.label }}</span>
+              <span class="block truncate text-xs text-text-secondary">{{ entry.context }}</span>
+            </li>
+          </ul>
         </li>
       </ul>
-      <p v-if="!results.length" role="status" class="text-sm text-text-secondary">
-        {{ t('Совпадений нет') }}
+      <p v-if="resultMessage" role="status" class="text-sm text-text-secondary">
+        {{ resultMessage }}
       </p>
     </DialogContent>
   </Dialog>

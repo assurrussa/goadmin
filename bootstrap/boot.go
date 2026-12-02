@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"time"
 
@@ -109,6 +110,13 @@ func Run(
 		o(&options)
 	}
 
+	// Extensions are built after the Inertia bridge. Own this capability map
+	// so assembly can attach its runtime-derived capabilities before serving.
+	deps.Capabilities = maps.Clone(deps.Capabilities)
+	if deps.Capabilities == nil {
+		deps.Capabilities = make(map[string]bool)
+	}
+	delete(deps.Capabilities, recordSearchCapability)
 	options.menu = menu.ModuleMenu(cfg.Capabilities).Merge(options.menu)
 	adminCfg := cfg.AdminConfig
 	isLocalEnv := cfg.Env == "local" || cfg.Env == "dev" || cfg.Env == "development"

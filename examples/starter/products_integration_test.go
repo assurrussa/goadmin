@@ -105,6 +105,40 @@ func TestProductsPostgresListSnapshot(t *testing.T) {
 	}
 }
 
+func TestProductsPostgresNavigationSearch(t *testing.T) {
+	db, _, owner := productTestDatabase(t, "products")
+	other := productTestActor(t, db, "00000000-0000-4000-8000-000000000002")
+	repo := productRepo{db}
+	create := func(actor host.Actor, name string) string {
+		t.Helper()
+		item, err := repo.create(t.Context(), actor, productInput{Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item.ID
+	}
+	first := create(owner, "Лампа 100%_синяя")
+	create(owner, "Лампа 1000xсиняя")
+	second := create(owner, "Лампа 100%_синяя")
+	create(other, "Лампа 100%_синяя")
+	create(owner, `Лампа путь\файл`)
+
+	search := productSearch{db: db}
+	found, err := search.search(t.Context(), owner, "100%_синяя", 5)
+	if err != nil || len(found) != 2 || found[0].Key != first || found[1].Key != second ||
+		found[0].Href != "/products/records/"+first {
+		t.Fatalf("unexpected literal, owner-scoped search: got %v, error %v", found, err)
+	}
+	found, err = search.search(t.Context(), owner, "\\файл", 1)
+	if err != nil || len(found) != 1 || found[0].Title != `Лампа путь\файл` {
+		t.Fatalf("unexpected literal backslash search: got %v, error %v", found, err)
+	}
+	found, err = search.search(t.Context(), owner, "Лампа", 1)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("unexpected bounded search: got %v, error %v", found, err)
+	}
+}
+
 func TestProductsPostgresConstraintsAndLegacyCorrection(t *testing.T) {
 	db, _, actor := productTestDatabase(t, "products")
 	repo := productRepo{db}

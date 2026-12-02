@@ -18,6 +18,7 @@ import { productEventsAcceptance } from './product-events.mjs'
 import { productPublicationViewAcceptance } from './product-publication-view.mjs'
 import { permissionCheckbox, roleEditorAcceptance } from './role-editor.mjs'
 import { reportNavigationAcceptance } from './navigation-report.mjs'
+import { recordSearchAcceptance } from './record-search.mjs'
 import { confirmedReviewAcceptance, issuedAccessDiagnosisAcceptance } from './confirmed-review.mjs'
 
 const expect = baseExpect.configure({ timeout: 20000 })
@@ -554,6 +555,8 @@ async function runCase(name, config) {
     await logout(page)
     await login(page, credentials.email, credentials.password)
     check('UI-created admin and queues:read role assignment; real restricted login, menu filtering, server 403 and logout protection')
+    await recordSearchAcceptance({ page, config, ownedSQL, expect })
+    check('record search: literal substring, owner scope and keyboard opening over native CSRF')
     const journalLink = await navigationLink(page, '/product-events')
     assert.ok(journalLink, 'an authorized operator can open product activity from the menu')
     await journalLink.click()

@@ -5,15 +5,17 @@ import (
 
 	server "github.com/assurrussa/goadmin/infrastructure/fiber/server"
 	"github.com/assurrussa/goadmin/internal/dashboard"
+	"github.com/assurrussa/goadmin/internal/recordsearch"
 )
 
 // Extension is a small reusable bootstrap extension implementation for host features.
 type Extension struct {
-	dashboardCards []dashboard.Card
-	handlers       []server.Handler
-	middlewares    []fiber.Handler
-	publicRegister []func(*fiber.App)
-	register       []func(*fiber.App)
+	dashboardCards  []dashboard.Card
+	searchProviders []recordsearch.Provider
+	handlers        []server.Handler
+	middlewares     []fiber.Handler
+	publicRegister  []func(*fiber.App)
+	register        []func(*fiber.App)
 }
 
 // WithPublicRegister appends host-owned routes that must remain outside the

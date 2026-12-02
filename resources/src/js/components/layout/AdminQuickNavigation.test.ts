@@ -3,6 +3,8 @@ import { router } from '@inertiajs/vue3'
 import { createApp, h, nextTick, reactive } from 'vue'
 import { createPinia } from 'pinia'
 import { applyLocale } from '@/i18n'
+import * as http from '@/http'
+import { useAuthUserStore } from '@/stores/authUser'
 import { installPresentation } from '@/presentation/context'
 import AdminForm from '@/components/form/AdminForm.vue'
 import TopbarShell from '../../../../examples/theme-topbar/src/AdminShell.vue'
@@ -17,13 +19,21 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
 }))
 
 const page = reactive({
-  props: { adminMenu: { sections: [] as Section[] } },
+  props: {
+    adminMenu: { sections: [] as Section[] },
+    adminCapabilities: { recordSearch: false },
+    adminSessionMaintenance: { sessionEpoch: 'first' },
+    rolePreview: { active: false, roleId: '' },
+  },
   url: '/',
 })
 
 let app: ReturnType<typeof createApp> | undefined
 beforeEach(() => {
   applyLocale('ru')
+  page.props.adminCapabilities.recordSearch = false
+  page.props.adminSessionMaintenance.sessionEpoch = 'first'
+  page.props.rolePreview = { active: false, roleId: '' }
   page.props.adminMenu.sections = [
     {
       key: 'access',
@@ -76,6 +86,7 @@ afterEach(() => {
 function mount(shell?: typeof TopbarShell, dirtyForm = false) {
   const root = document.createElement('div')
   document.body.append(root)
+  const pinia = createPinia()
   app = createApp({
     render: () =>
       h(AdminLayout, null, {
@@ -91,7 +102,15 @@ function mount(shell?: typeof TopbarShell, dirtyForm = false) {
             : null,
         ],
       }),
-  }).use(createPinia())
+  }).use(pinia)
+  useAuthUserStore(pinia).setAuthUser({
+    id: '7',
+    name: 'Alex',
+    lastName: '',
+    email: '',
+    avatarUrl: '',
+    roles: [],
+  })
   installPresentation(app, shell && { id: 'topbar', apiVersion: 1, adminShell: shell })
   app.mount(root)
   return root
@@ -240,5 +259,113 @@ describe('quick navigation', () => {
     options()[0]!.click()
     expect(confirm).toHaveBeenCalledWith('Есть несохранённые изменения. Покинуть страницу?')
     expect(dialog()).not.toBeNull()
+  })
+})
+
+function records(title: string, partial = false) {
+  return Response.json({
+    groups: [
+      {
+        providerKey: 'products',
+        title: { text: 'Products', ru: 'Товары' },
+        status: 'ok',
+        items: [{ key: '18', title, href: '/products/18' }],
+      },
+    ],
+    partial,
+  })
+}
+
+async function openRecordSearch() {
+  page.props.adminCapabilities.recordSearch = true
+  const root = mount()
+  root.querySelector<HTMLButtonElement>(triggerSelector)!.click()
+  await settle()
+}
+
+describe('quick navigation record search', () => {
+  it('keeps a chosen menu result when records arrive and visits the record by keyboard', async () => {
+    const pending = Promise.withResolvers<Response>()
+    const fetch = vi.spyOn(http, 'adminFetch').mockReturnValue(pending.promise)
+    const get = vi.spyOn(router, 'get').mockImplementation(() => {})
+    await openRecordSearch()
+    await filter('roles')
+    key(search(), 'ArrowDown')
+    await settle()
+    const selected = () => document.getElementById(search().getAttribute('aria-activedescendant')!)
+    const previous = selected()
+    expect(previous?.textContent).toContain('/roles/permissions')
+
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    expect(fetch).toHaveBeenCalledWith(
+      '/auth/navigation/search',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ query: 'roles' }),
+        handlesTransportFailure: true,
+      }),
+    )
+    pending.resolve(records('Настольная лампа', true))
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Настольная лампа'))
+    expect(selected()).toBe(previous)
+    expect(dialog()?.textContent).toContain('Часть результатов поиска записей недоступна')
+
+    key(search(), 'ArrowDown')
+    await settle()
+    expect(selected()?.textContent).toContain('Товары · 18')
+    key(search(), 'Enter')
+    expect(get).toHaveBeenCalledWith('/products/18', {}, expect.any(Object))
+  })
+
+  it('clears records when the role preview or epoch changes and discards late responses', async () => {
+    const cancelled = Promise.withResolvers<Response>()
+    const rechecked = Promise.withResolvers<Response>()
+    const fetch = vi
+      .spyOn(http, 'adminFetch')
+      .mockReturnValueOnce(cancelled.promise)
+      .mockReturnValueOnce(rechecked.promise)
+      .mockResolvedValue(Response.json({ groups: [], partial: false }))
+    await openRecordSearch()
+    await filter('лампа')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    page.props.rolePreview = { active: true, roleId: '9' }
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+    cancelled.resolve(records('Старая запись'))
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    expect(dialog()?.textContent).not.toContain('Старая запись')
+
+    rechecked.resolve(records('Разрешённая запись'))
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Разрешённая запись'))
+    page.props.adminSessionMaintenance.sessionEpoch = 'second'
+    await settle()
+    expect(dialog()?.textContent).not.toContain('Разрешённая запись')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
+  })
+
+  it('waits for IME, retains local results on transport failure and stops on close', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetch = vi.spyOn(http, 'adminFetch').mockRejectedValue(new Error('offline'))
+      await openRecordSearch()
+      search().dispatchEvent(new Event('compositionstart', { bubbles: true }))
+      await filter('roles')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(fetch).not.toHaveBeenCalled()
+
+      search().dispatchEvent(new Event('compositionend', { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(250)
+      await settle()
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(dialog()?.textContent).toContain('Поиск записей недоступен')
+      expect(paths()).toContain('Доступ · /roles')
+
+      await filter('other')
+      key(search(), 'Escape')
+      await settle()
+      await vi.advanceTimersByTimeAsync(300)
+      expect(fetch).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

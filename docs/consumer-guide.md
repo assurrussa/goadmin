@@ -210,6 +210,32 @@ cookie name to the server configuration. Use the
 [embedding guide's failure matrix](embedding-client.md#add-change-or-remove-a-page)
 for blank pages, fallback components and failed writes.
 
+### Offer records in the navigation dialog
+
+Register an explicit `host.SearchProvider` with
+`host.NewExtension().WithSearchProviders(...)` from your feature builder.
+Supply a stable key, a `host.SearchText` label, the existing read permission,
+and a search callback. The callback receives a verified `host.Actor`,
+the trimmed query and a result limit. Apply row-level access before LIMIT.
+Return only `host.SearchItem` key, title and root-relative detail URL. The
+destination route still authorizes opening the record.
+
+The core browser route checks the active session, CSRF and current roles
+before invoking a provider. Its budget includes permission checks, waiting
+and provider callbacks. Each callback must support concurrent calls and
+honor context cancellation. Use a bounded, parameterized read query.
+Core limits are five results per provider and twenty per request. Keys are
+limited to 128 bytes, each label or title to 1,024 bytes, each URL to
+2,048 bytes and the response to 128 KiB. Invalid items make that provider
+unavailable. The response reports a partial result if any source fails or
+is omitted at the response limit.
+
+Choose indexes for the data and matching semantics your project owns. An
+ordinary B-tree usually cannot accelerate a literal substring with a leading
+wildcard. PostgreSQL `pg_trgm` may accelerate longer substring patterns.
+Verify short inputs such as two characters with representative data and
+query plans.
+
 ### Selecting canonical administrators for a host-owned team
 
 Use `host.NewAdminDirectory(existingSQLDB, permissionChecker, manageTeamKey)`.

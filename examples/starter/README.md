@@ -278,6 +278,10 @@ with the new revision. The versioned Products
 ledger upgrades existing example tables without resetting records. Standard pages use the embedded
 renderer without a Vue extension. See [CRUD resources](../../docs/crud.md).
 
+With `products` enabled, use `Ctrl+K` or `⌘K` to find a product by name.
+The example searches only records owned by the current operator and
+requires `products:read`. Opening the result checks access again.
+
 ## Review a request
 
 Set `ADMIN_MODULES=requests` in `examples/starter/.env`, then run the command for

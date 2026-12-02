@@ -61,6 +61,7 @@ func TestBuildProbeTestImportsSupportedPackages(t *testing.T) {
 	require.Contains(t, got, "func TestWritableFieldConstraints")
 	require.Contains(t, got, "func TestParameterizedActionContract")
 	require.Contains(t, got, "adminhost.NewExtension().WithDashboardCards")
+	require.Contains(t, got, "adminhost.NewExtension().WithSearchProviders")
 	require.Contains(t, got, "func TestCustomUploadStrategyContract")
 	require.Contains(t, got, "map[string]adminhost.UploadStrategy")
 }

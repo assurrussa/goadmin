@@ -48,6 +48,7 @@ func TestCoreStaticNamespacesRejectFeatureRoutesBeforeConstruction(t *testing.T)
 	for _, route := range []string{
 		"GET /public/custom.js", "HEAD /public/dist/js/app.js", "GET /test/theme", "POST /test/buttons",
 		"GET /dashboard/data", "HEAD /dashboard/data",
+		"POST /auth/navigation/search", "POST /auth/navigation/*",
 	} {
 		t.Run(route, func(t *testing.T) {
 			called := false
