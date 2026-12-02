@@ -49,12 +49,31 @@ test('uses readable dark-theme semantic tokens', () => {
       [...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((match) => [match[1], match[2]]),
     )
   const tokens = { ...declarations(root), ...declarations(dark) }
-  const resolve = (value, seen = new Set()) =>
-    value.replace(/var\((--[\w-]+)\)/g, (_, name) => {
-      assert.ok(tokens[name], `missing token ${name}`)
-      assert.ok(!seen.has(name), `cyclic token ${name}`)
-      return resolve(tokens[name], new Set([...seen, name]))
-    })
+  // Resolve the computed fallback for projects that have not chosen a palette.
+  // Its value may itself contain calc() and host token references.
+  const resolve = (value, seen = new Set()) => {
+    const start = value.indexOf('var(')
+    if (start === -1) return value
+    let end = start + 4
+    let depth = 1
+    for (; end < value.length && depth > 0; end++) {
+      if (value[end] === '(') depth++
+      if (value[end] === ')') depth--
+    }
+    assert.equal(depth, 0, `unterminated token in ${value}`)
+    const reference = value.slice(start + 4, end - 1)
+    const comma = reference.indexOf(',')
+    const name = (comma === -1 ? reference : reference.slice(0, comma)).trim()
+    const fallback = comma === -1 ? undefined : reference.slice(comma + 1).trim()
+    const token = tokens[name] ?? fallback
+    assert.ok(token, `missing token ${name}`)
+    assert.ok(!seen.has(name), `cyclic token ${name}`)
+    return (
+      value.slice(0, start) +
+      resolve(token, new Set([...seen, name])) +
+      resolve(value.slice(end), seen)
+    )
+  }
   const luminance = (name) => {
     assert.ok(tokens[name], `missing token ${name}`)
     const value = resolve(tokens[name]).replace(

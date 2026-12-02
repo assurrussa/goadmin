@@ -7,6 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const jsonNull = `null`
+
 func TestCanvasAndLinkRequestTransitions(t *testing.T) {
 	old := Snapshot{LinkColor: ThemePair[string]{Light: "#123456", Dark: "#FEDCBA"}}
 	colors := json.RawMessage(`{"light":"","dark":"#aAbBcC"}`)
@@ -26,14 +28,14 @@ func TestCanvasAndLinkRequestTransitions(t *testing.T) {
 	require.Equal(t, "inherit", reset.Public().CanvasBackground.Light.Mode)
 	require.Empty(t, reset.Public().LinkColor.Dark)
 	for _, raw := range []string{
-		`null`, `{}`, `{"dark":""}`, `{"light":"","dark":null}`,
+		jsonNull, `{}`, `{"dark":""}`, `{"light":"","dark":null}`,
 		`{"light":"url(x)","dark":""}`, `{"light":"","dark":"","other":""}`,
 	} {
 		_, err = (SaveBrandingRequest{LinkColor: json.RawMessage(raw)}).apply(next)
 		require.ErrorIs(t, err, ErrInvalid, raw)
 	}
 	for _, raw := range []string{
-		`null`, `{"mode":"inherit","color":"#123456","colorEnd":""}`,
+		jsonNull, `{"mode":"inherit","color":"#123456","colorEnd":""}`,
 		`{"mode":"solid","color":"#123456"}`, `{"mode":"gradient","color":"#123456","colorEnd":""}`,
 		`{"mode":"image","color":"","colorEnd":""}`,
 	} {
@@ -70,7 +72,7 @@ func TestPaletteRequestTransitions(t *testing.T) {
 			require.EqualValues(t, 10, next.Version)
 		})
 	}
-	for _, raw := range []string{`null`, `false`, `0`, `[]`, `{}`, `"Graphite"`, `"other"`} {
+	for _, raw := range []string{jsonNull, `false`, `0`, `[]`, `{}`, `"Graphite"`, `"other"`} {
 		_, err := (SaveBrandingRequest{PaletteID: json.RawMessage(raw)}).apply(old)
 		require.ErrorIs(t, err, ErrInvalid, raw)
 	}
