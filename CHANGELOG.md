@@ -8,6 +8,8 @@ after a new tag and its clean-consumer checks complete.
 - All five branding presets apply a consistent palette to navigation, cards,
   controls, tables and dialogs in light and dark mode. Existing branding keeps
   its current appearance until an administrator applies a preset.
+- Quick navigation can search explicitly registered records in the same dialog
+  as menu links. Starter Products checks ownership before returning matches.
 
 ## v0.36.0
 
