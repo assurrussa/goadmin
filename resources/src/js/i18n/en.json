@@ -204,6 +204,7 @@
   "Название раздела или записи": "Section or record name",
   "Введите название записи": "Enter a record name",
   "Записи не найдены": "No records found",
+  "Найдено записей — {count}": "Records found — {count}",
   "Совпадений нет": "No matches",
   "Результаты поиска": "Search results",
   "Сохранить и вернуться к списку": "Save and return to list",

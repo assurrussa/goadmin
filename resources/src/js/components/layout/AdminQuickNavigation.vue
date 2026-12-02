@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { router, usePage } from '@inertiajs/vue3'
 import { Search } from 'lucide-vue-next'
 import { locale, t } from '@/i18n'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -18,6 +18,7 @@ import { isLocalAdminMenuHref, useAdminNavigation } from './useAdminNavigation'
 type MenuItem = { name: string; href?: string; children?: MenuItem[] }
 type Destination = { key: string; label: string; context: string; href: string }
 
+const page = usePage()
 const { sections } = useAdminNavigation()
 const { accountMenuItems } = useAdminHeader()
 const open = ref(false)
@@ -34,6 +35,7 @@ const shortcutLabel = ref('Ctrl+K')
 
 const destinations = computed(() => {
   const entries: Destination[] = []
+  const collected = new Set<string>()
   function collect(items: MenuItem[], parents: string[]) {
     for (const item of items) {
       const label = t(item.name)
@@ -41,12 +43,16 @@ const destinations = computed(() => {
         isLocalAdminMenuHref(item.href) &&
         item.href.split(/[?#]/)[0]?.replace(/\/+$/, '') !== '/auth/logout'
       ) {
-        entries.push({
-          key: JSON.stringify(['section', label, parents, item.href]),
-          label,
-          context: [...parents, item.href].join(' · '),
-          href: item.href,
-        })
+        const key = JSON.stringify(['section', label, parents, item.href])
+        if (!collected.has(key)) {
+          collected.add(key)
+          entries.push({
+            key,
+            label,
+            context: [...parents, item.href].join(' · '),
+            href: item.href,
+          })
+        }
       }
       if (item.children?.length) collect(item.children, [...parents, label])
     }
@@ -118,13 +124,24 @@ watch(
   },
   { flush: 'sync' },
 )
-watch(open, (value) => {
-  if (!value) {
-    composing.value = false
-    query.value = ''
-    activeKey.value = ''
-  }
-})
+watch(
+  open,
+  (value) => {
+    if (!value) {
+      composing.value = false
+      query.value = ''
+      activeKey.value = ''
+    }
+  },
+  { flush: 'sync' },
+)
+watch(
+  () => page.url,
+  () => {
+    open.value = false
+  },
+  { flush: 'sync' },
+)
 
 function visit(destination: Destination) {
   router.get(destination.href, {}, { onStart: () => (open.value = false) })
@@ -280,7 +297,15 @@ onUnmounted(() => document.removeEventListener('keydown', openWithShortcut))
           </ul>
         </li>
       </ul>
-      <p v-if="resultMessage" role="status" class="text-sm text-text-secondary">
+      <p v-if="resultMessage" aria-hidden="true" class="text-sm text-text-secondary">
+        {{ resultMessage }}
+      </p>
+      <p class="sr-only" role="status">
+        {{
+          recordsFound.length
+            ? t('Найдено записей — {count}', undefined, { count: recordsFound.length })
+            : ''
+        }}
         {{ resultMessage }}
       </p>
     </DialogContent>

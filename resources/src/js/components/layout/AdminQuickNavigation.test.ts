@@ -31,6 +31,7 @@ const page = reactive({
 let app: ReturnType<typeof createApp> | undefined
 beforeEach(() => {
   applyLocale('ru')
+  page.url = '/'
   page.props.adminCapabilities.recordSearch = false
   page.props.adminSessionMaintenance.sessionEpoch = 'first'
   page.props.rolePreview = { active: false, roleId: '' }
@@ -308,6 +309,8 @@ describe('quick navigation record search', () => {
     pending.resolve(records('Настольная лампа', true))
     await vi.waitFor(() => expect(dialog()?.textContent).toContain('Настольная лампа'))
     expect(selected()).toBe(previous)
+    expect(document.activeElement).toBe(search())
+    expect(dialog()?.querySelector('[role="status"]')?.textContent).toContain('Найдено записей — 1')
     expect(dialog()?.textContent).toContain('Часть результатов поиска записей недоступна')
 
     key(search(), 'ArrowDown')
@@ -368,4 +371,35 @@ describe('quick navigation record search', () => {
       vi.useRealTimers()
     }
   })
+})
+
+it('clears an outstanding record search when Inertia restores a different page', async () => {
+  const pending = Promise.withResolvers<Response>()
+  const fetch = vi.spyOn(http, 'adminFetch').mockReturnValue(pending.promise)
+  await openRecordSearch()
+  await filter('лампа')
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+
+  page.url = '/products'
+  expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+  pending.resolve(records('Лампа с предыдущей страницы'))
+  await vi.waitFor(() => expect(dialog()).toBeNull())
+
+  document.querySelector<HTMLButtonElement>(triggerSelector)!.click()
+  await settle()
+  expect(search().value).toBe('')
+  expect(dialog()?.textContent).not.toContain('Лампа с предыдущей страницы')
+})
+
+it('gives identical matching menu destinations one option ID', async () => {
+  page.props.adminMenu.sections.push({
+    key: 'duplicate-section',
+    title: 'Доступ',
+    items: [{ name: 'Роли', href: '/roles' }],
+  })
+  const root = mount()
+  root.querySelector<HTMLButtonElement>(triggerSelector)!.click()
+  await settle()
+  expect(paths().filter((path) => path === 'Доступ · /roles')).toHaveLength(1)
+  expect(new Set(options().map((option) => option.id)).size).toBe(options().length)
 })
