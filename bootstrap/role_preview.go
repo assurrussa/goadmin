@@ -30,17 +30,8 @@ func rolePreviewMiddleware(deps Dependencies) fiber.Handler {
 		}
 		id, _ := sess.Get(rolePreviewSessionKey).(int64)
 		sess.Release()
-		// Search uses POST to keep the query out of the URL. This exact
-		// core-owned route only reads records and does not render Inertia props.
 		if isRecordSearchRequest(c) {
-			if id == 0 {
-				return c.Next()
-			}
-			owner := deps.Repos.RolesService != nil && deps.Repos.RolesService.IsSuperAdmin(c, admin.ID)
-			if err := applyRolePreview(c, deps, owner, id, nil); err != nil {
-				return err
-			}
-			return c.Next()
+			return recordSearchRolePreview(c, deps, admin.ID, id)
 		}
 		owner := deps.Repos.RolesService != nil && deps.Repos.RolesService.IsSuperAdmin(c, admin.ID)
 		if c.Path() == rolePreviewPath {
@@ -68,6 +59,19 @@ func rolePreviewMiddleware(deps Dependencies) fiber.Handler {
 		c.Locals("goadmin.rolePreview", state)
 		return c.Next()
 	}
+}
+
+// The core search route uses POST to keep the query out of the URL. It reads
+// records using the selected role policy and returns JSON without page props.
+func recordSearchRolePreview(c fiber.Ctx, deps Dependencies, adminID, roleID int64) error {
+	if roleID == 0 {
+		return c.Next()
+	}
+	owner := deps.Repos.RolesService != nil && deps.Repos.RolesService.IsSuperAdmin(c, adminID)
+	if err := applyRolePreview(c, deps, owner, roleID, nil); err != nil {
+		return err
+	}
+	return c.Next()
 }
 
 func denyRolePreviewLink(c fiber.Ctx, code, message string) error {

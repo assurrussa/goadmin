@@ -217,8 +217,7 @@ func initServer(ctx context.Context, deps Dependencies, cfg Config, app *adminap
 			publicAuthPaths: authrecovery.Paths(cfg.PasswordRecovery),
 		},
 		recordSearchHandler(searchRegistry, searchPermissions),
-		extensions.publicRegistered,
-		extensions.registered,
+		extensions,
 	)
 
 	// Build Server
@@ -330,8 +329,7 @@ func buildRegisteredHandler(
 	uploadContextBuild uploadhost.ContextBuilder,
 	staticFiles staticFilesConfig,
 	recordSearch fiber.Handler,
-	publicRegistered []func(*fiber.App),
-	registered []func(*fiber.App),
+	extensions serverExtensions,
 ) func(*fiber.App) {
 	return func(fiberApp *fiber.App) {
 		registerSessionMaintenance(fiberApp, deps, staticFiles.adminConfig)
@@ -341,7 +339,7 @@ func buildRegisteredHandler(
 		if httpWS != nil {
 			registerRealtimeRoute(fiberApp, deps.System.AdminAuthService, httpWS, staticFiles.csrfCookieName)
 		}
-		registerStaticRoutes(fiberApp, opts.publicFS, staticFiles.routes, publicRegistered, staticFiles.uploadsRoot,
+		registerStaticRoutes(fiberApp, opts.publicFS, staticFiles.routes, extensions.publicRegistered, staticFiles.uploadsRoot,
 			deps.Repos.FileRepo,
 			app.Guard(integrationroles.PermissionDomainUploads, integrationroles.PermissionActionRead),
 			adminmiddleware.AuthAdminMiddlewareWithPublicPaths(
@@ -374,7 +372,7 @@ func buildRegisteredHandler(
 			)
 		}
 
-		for _, register := range registered {
+		for _, register := range extensions.registered {
 			register(fiberApp)
 		}
 	}
