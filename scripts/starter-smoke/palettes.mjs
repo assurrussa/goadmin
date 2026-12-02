@@ -58,12 +58,14 @@ async function floatingPaint(page, expect, panel) {
   const menu = page.locator('[data-ui="dropdown-menu"][data-part="content"]')
   const submenu = page.locator('[data-ui="dropdown-menu"][data-part="sub-content"]')
   await expect(menu).toBeVisible()
-  await menu.getByRole('menuitem', { name: /^(Status|Статус)$/ }).focus()
+  const submenuTrigger = menu.getByRole('menuitem', { name: /^(Status|Статус)$/ })
+  await submenuTrigger.focus()
   await page.keyboard.press('ArrowRight')
   await expect(submenu).toBeVisible()
   assert.deepEqual(await colors(submenu), expected)
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('ArrowLeft')
   await expect(submenu).toHaveCount(0)
+  await expect(submenuTrigger).toBeFocused()
   await settle(menu, menuTrigger)
 }
 
