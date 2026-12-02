@@ -1,0 +1,1 @@
+import{_ as r}from"./Card.vue_vue_type_script_setup_true_lang-Bynt4qD6.js";import{d as o,x as t,V as n,B as l,D as c,W as p,C as _}from"./editor-BAZZ4OXY.js";const u=o({__name:"AppCard",props:{class:{type:[Boolean,null,String,Object,Array]}},setup(s){const a=s;return(e,m)=>(t(),n(l(r),{class:c(a.class)},{default:p(()=>[_(e.$slots,"default")]),_:3},8,["class"]))}});export{u as _};
