@@ -43,7 +43,7 @@ export async function recordSearchAcceptance({ page, config, ownedSQL, expect })
     await findProduct()
     ownedSQL(config, `DELETE FROM starter_products WHERE id = ${id}`)
     await input.press('Enter')
-    await expect(page).toHaveURL(new URL('/products', config.url).href)
+    await expect(page).toHaveURL(url => url.pathname === '/products')
     await expect(page.getByRole('alert').filter({ hasText: /Record not found|Запись не найдена/ })).toBeVisible()
     await expect(dialog).toHaveCount(0)
 

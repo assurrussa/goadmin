@@ -402,7 +402,7 @@ function previewRoles(
       const computed = view.getComputedStyle(probe)
       floating[part] = Object.fromEntries(
         previewFloatingParts[part].tokens.map((key) => {
-          const value = resolve(computed.getPropertyValue(key).trim()) || result[key] || 'initial'
+          const value = resolve(computed.getPropertyValue(key).trim()) || 'initial'
           // These nodes remain in the live body so the opposite mode's scoped
           // host rule can still match. Keep the style resolved for this preview.
           return [key, `${value} !important`]

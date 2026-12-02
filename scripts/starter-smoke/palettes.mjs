@@ -107,9 +107,14 @@ async function componentOverridePaint(page, expect, brandingURL, setTheme) {
   const tab = await page.context().newPage()
   try {
     await tab.addInitScript(pack => {
-      const dark = `html[data-admin-theme=${CSS.escape(pack)}][data-theme-mode="dark"]`
+      if (window.top !== window) return
+      const theme = `html[data-admin-theme=${CSS.escape(pack)}]`
+      const dark = `${theme}[data-theme-mode="dark"]`
+      const light = `${theme}[data-theme-mode="light"]`
       const sheet = new CSSStyleSheet()
       sheet.replaceSync(`
+        ${light} { --goadmin-dialog-bg: #49284e; }
+        ${light} [data-ui="dialog"][data-part="content"] { --goadmin-dialog-bg: initial; }
         ${dark} [data-ui="dialog"][data-part="content"] { --goadmin-dialog-bg: #345678 !important; }
         ${dark} [data-ui="dialog"][data-part="overlay"] { --goadmin-dialog-overlay: #1e2e3e; }
         ${dark} [data-ui="select"][data-part="content"] { --goadmin-menu-bg: #25435f; }
