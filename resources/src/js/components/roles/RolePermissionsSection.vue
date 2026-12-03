@@ -50,14 +50,16 @@
             >
               <Checkbox
                 :model-value="isPermissionSelected(perm.key)"
-                class="mt-0.5 h-5 w-5 rounded-md border-primary/40 shadow-none transition data-[state=checked]:border-success data-[state=checked]:bg-success data-[state=checked]:text-white"
+                class="mt-0.5 h-5 w-5 rounded-md border-[color:var(--goadmin-control-border,var(--color-text-tertiary))] shadow-none transition data-[state=checked]:border-success data-[state=checked]:bg-success data-[state=checked]:text-white"
                 @update:model-value="togglePermission(perm.key)"
               />
               <span class="min-w-0 flex-1">
                 <span
                   :class="[
                     'block text-sm font-semibold transition-colors',
-                    isPermissionSelected(perm.key) ? 'text-success' : 'text-text-primary',
+                    isPermissionSelected(perm.key)
+                      ? 'text-[color:var(--color-badge-success-text)]'
+                      : 'text-text-primary',
                   ]"
                 >
                   {{ actionLabel(perm.action) }}
@@ -90,7 +92,9 @@
                 <span
                   :class="[
                     'block text-sm font-semibold transition-colors',
-                    isPermissionSelected(perm.key) ? 'text-success' : 'text-text-primary',
+                    isPermissionSelected(perm.key)
+                      ? 'text-[color:var(--color-badge-success-text)]'
+                      : 'text-text-primary',
                   ]"
                 >
                   {{ actionLabel(perm.action) }}

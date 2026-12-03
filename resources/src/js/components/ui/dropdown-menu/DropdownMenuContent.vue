@@ -17,7 +17,7 @@ const emits = defineEmits<DropdownMenuContentEmits>()
 const delegatedProps = reactiveOmit(props, 'class')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
-const previewStyle = usePreviewPaint()
+const previewStyle = usePreviewPaint('dropdownContent')
 </script>
 
 <template>

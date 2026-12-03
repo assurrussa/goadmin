@@ -1,5 +1,6 @@
 import { readSurface, surfaceTokens, type BrandSurface, type ThemeMode } from './canvas'
 import { paletteSlots } from './palettes'
+import { previewFloatingParts, type PreviewFloatingStyles } from './preview'
 
 export interface Brand extends Partial<BrandSurface> {
   version: number
@@ -100,9 +101,10 @@ type HostAccent = {
   customSelection: boolean
   complete: boolean
   palette: Record<string, string>
-  surface: Record<string, string>
-  presetSurface: Record<string, string>
+  preview: PreviewAppearance
+  presetPreview: PreviewAppearance
 }
+type PreviewAppearance = { surface: Record<string, string>; floating: PreviewFloatingStyles }
 type InlineDeclaration = { value: string; priority: string }
 const applied = new Map<string, { value: string; previous: InlineDeclaration }>()
 function inlineDeclaration(style: CSSStyleDeclaration, name: string): InlineDeclaration {
@@ -327,11 +329,10 @@ function readHostAccent(
   palette['--goadmin-primary-fill-foreground'] ||=
     read('--color-primary-foreground') || palette['--color-primary-contrast']!
   palette['--goadmin-row-accent'] ||= primary
-  const surface = readPreviewSurface(read)
   return {
     palette,
-    surface,
-    presetSurface: {},
+    preview: { surface: readPreviewSurface(read), floating: {} },
+    presetPreview: { surface: {}, floating: {} },
     stock,
     complete,
     customSelection,
@@ -345,18 +346,20 @@ function readHostAccent(
 function previewRoles(
   root: HTMLElement,
   view: Window,
+  parts: Map<keyof typeof previewFloatingParts, HTMLElement>,
   palette: Record<string, string>,
   preset = false,
-): Record<string, string> {
-  const roles = {
-    'link-color': 'var(--color-primary)',
-    'canvas-bg': 'var(--color-background)',
-    'canvas-image':
-      view.getComputedStyle(root).getPropertyValue('--goadmin-default-canvas-image').trim() ||
-      'none',
-  }
+): PreviewAppearance {
   const previous = root.style.cssText
+  root.toggleAttribute('data-goadmin-color-palette', preset)
   try {
+    const roles = {
+      'link-color': 'var(--color-primary)',
+      'canvas-bg': 'var(--color-background)',
+      'canvas-image':
+        view.getComputedStyle(root).getPropertyValue('--goadmin-default-canvas-image').trim() ||
+        'none',
+    }
     const bindings: string[] = []
     function bind(name: string, expression: string) {
       const marker = 'goadmin-preview-slot-' + bindings.length
@@ -394,9 +397,22 @@ function previewRoles(
       result[key] =
         resolve(style.getPropertyValue(key).trim()) || defaults[role] || 'var(--goadmin-link-color)'
     }
-    return result
+    const floating: PreviewFloatingStyles = {}
+    for (const [part, probe] of parts) {
+      const computed = view.getComputedStyle(probe)
+      floating[part] = Object.fromEntries(
+        previewFloatingParts[part].tokens.map((key) => {
+          const value = resolve(computed.getPropertyValue(key).trim()) || 'initial'
+          // These nodes remain in the live body so the opposite mode's scoped
+          // host rule can still match. Keep the style resolved for this preview.
+          return [key, `${value} !important`]
+        }),
+      )
+    }
+    return { surface: result, floating }
   } finally {
     root.style.cssText = previous
+    root.removeAttribute('data-goadmin-color-palette')
   }
 }
 
@@ -454,6 +470,20 @@ function hostAccents() {
       }
       const copied = !!target && copyHostStyles(target, sheets, media)
       if (target && probe) target.body.append(probe)
+      const parts = new Map<keyof typeof previewFloatingParts, HTMLElement>()
+      if (target) {
+        for (const key of Object.keys(previewFloatingParts) as Array<
+          keyof typeof previewFloatingParts
+        >) {
+          const { ui, part } = previewFloatingParts[key]
+          const element = target.createElement('div')
+          element.dataset.ui = ui
+          element.dataset.part = part
+          element.dataset.state = 'open'
+          target.body.append(element)
+          parts.set(key, element)
+        }
+      }
       const resolve = (variant: boolean) => {
         if (!targetRoot || !frameWindow) return readHostAccent(variant)
         targetRoot.className = classes
@@ -465,8 +495,8 @@ function hostAccents() {
           frameWindow.getComputedStyle(targetRoot),
           copied,
         )
-        Object.assign(accent.surface, previewRoles(targetRoot, frameWindow, accent.palette))
-        accent.presetSurface = previewRoles(targetRoot, frameWindow, accent.palette, true)
+        accent.preview = previewRoles(targetRoot, frameWindow, parts, accent.palette)
+        accent.presetPreview = previewRoles(targetRoot, frameWindow, parts, accent.palette, true)
         return accent
       }
       const light = resolve(false)
@@ -702,13 +732,17 @@ export function applyBrand(brand: Brand, dark: boolean) {
 
 // Resolve the draft against each mode of the unbranded host. Reset inline slots
 // that would otherwise leak the published palette into nested preview cards.
-export function previewSurfaceBase(mode: ThemeMode, preset = false): Record<string, string> {
-  const resolved = hostAccents()[mode]
+export function previewAppearanceBase(mode: ThemeMode, preset = false): PreviewAppearance {
+  const accent = hostAccents()[mode]
+  const resolved = preset ? accent.presetPreview : accent.preview
   return {
-    ...Object.fromEntries(paletteSlots.map((key) => [key, 'initial'])),
-    ...(preset ? resolved.presetSurface : resolved.surface),
-    '--goadmin-brand-link-color': 'initial',
-    '--goadmin-brand-canvas-bg': 'initial',
-    '--goadmin-brand-canvas-image': 'initial',
+    surface: {
+      ...Object.fromEntries(paletteSlots.map((key) => [key, 'initial'])),
+      ...resolved.surface,
+      '--goadmin-brand-link-color': 'initial',
+      '--goadmin-brand-canvas-bg': 'initial',
+      '--goadmin-brand-canvas-image': 'initial',
+    },
+    floating: resolved.floating,
   }
 }

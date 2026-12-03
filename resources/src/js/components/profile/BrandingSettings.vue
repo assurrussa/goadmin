@@ -11,7 +11,7 @@ import {
 import {
   deriveBrandPalette,
   oceanAccent,
-  previewSurfaceBase,
+  previewAppearanceBase,
   readBrand,
   themePrimaryHex,
 } from '@/appearance/brand'
@@ -79,14 +79,17 @@ const projectPalette = computed(() => {
   return {
     light: deriveBrandPalette('', false),
     dark: deriveBrandPalette('', true),
-    surface: { light: previewSurfaceBase('light'), dark: previewSurfaceBase('dark') },
-    presetSurface: {
-      light: previewSurfaceBase('light', true),
-      dark: previewSurfaceBase('dark', true),
+    preview: { light: previewAppearanceBase('light'), dark: previewAppearanceBase('dark') },
+    presetPreview: {
+      light: previewAppearanceBase('light', true),
+      dark: previewAppearanceBase('dark', true),
     },
     picker: themePrimaryHex(appearance.dark) || oceanAccent.start,
   }
 })
+const previewBase = computed(() =>
+  draft.paletteId ? projectPalette.value.presetPreview : projectPalette.value.preview,
+)
 const pickerColor = computed(() =>
   validHex(draft.accentColor) ? draft.accentColor : projectPalette.value.picker,
 )
@@ -102,16 +105,15 @@ const accentPalettes = computed(() =>
     : projectPalette.value,
 )
 const previewPalettes = computed(() => {
-  const roles = draft.paletteId ? projectPalette.value.presetSurface : projectPalette.value.surface
   return {
     light: {
       ...accentPalettes.value.light,
-      ...roles.light,
+      ...previewBase.value.light.surface,
       ...surfaceTokens(draft, 'light'),
     },
     dark: {
       ...accentPalettes.value.dark,
-      ...roles.dark,
+      ...previewBase.value.dark.surface,
       ...surfaceTokens(draft, 'dark'),
     },
   }
@@ -797,6 +799,7 @@ async function apply(reset = false) {
           :key="variant"
           :mode="variant"
           :palette="previewPalettes[variant]"
+          :floating="previewBase[variant].floating"
           :name="draft.name"
           :logos="urls"
         />

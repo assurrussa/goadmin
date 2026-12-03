@@ -556,7 +556,7 @@ async function runCase(name, config) {
     await login(page, credentials.email, credentials.password)
     check('UI-created admin and queues:read role assignment; real restricted login, menu filtering, server 403 and logout protection')
     await recordSearchAcceptance({ page, config, ownedSQL, expect })
-    check('record search: literal substring, owner scope and keyboard opening over native CSRF')
+    check('record search: literal substring, owner scope, keyboard opening, stale result recovery and direct 404')
     const journalLink = await navigationLink(page, '/product-events')
     assert.ok(journalLink, 'an authorized operator can open product activity from the menu')
     await journalLink.click()

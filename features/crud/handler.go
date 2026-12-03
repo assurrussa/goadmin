@@ -350,8 +350,10 @@ func (h *handler[R, C, U]) page(c fiber.Ctx, edit bool) error {
 	}
 	r, err := h.pageRecord(c, a, edit)
 	if err != nil {
-		if c.Method() == fiber.MethodGet && coreinertia.HasRecordEditAttempt(c) &&
-			(errors.Is(err, ErrDenied) || errors.Is(err, ErrNotFound)) {
+		notFound := errors.Is(err, ErrNotFound)
+		staleVisit := !edit && notFound && c.Get(goinertia.HeaderInertia) != ""
+		recoveringEdit := coreinertia.HasRecordEditAttempt(c) && (notFound || errors.Is(err, ErrDenied))
+		if c.Method() == fiber.MethodGet && (staleVisit || recoveringEdit) {
 			return h.redirectRecordAccessFailure(c, err)
 		}
 		return h.failure(c, err, nil)
@@ -469,9 +471,11 @@ func (h *handler[R, C, U]) redirectRecordAccessFailure(c fiber.Ctx, err error) e
 	_, message, _ := classifyFailure(err)
 	h.app.WithValidationErrors(c, goinertia.ValidationErrors{"form": {message}})
 	if c.Method() == fiber.MethodGet {
-		id := requestID(c)
-		h.discardDeniedRecordFlash(c, id)
-		coreinertia.ScopeCRUDRecordAccessFallback(c, h.d.BasePath, id)
+		if coreinertia.HasRecordEditAttempt(c) {
+			id := requestID(c)
+			h.discardDeniedRecordFlash(c, id)
+			coreinertia.ScopeCRUDRecordAccessFallback(c, h.d.BasePath, id)
+		}
 		return h.redirect(c, h.listURL(c))
 	}
 	return h.redirectUpdate(c, h.listURL(c), false)
