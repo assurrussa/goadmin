@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { selectTheme, assertSystemTheme, selectSettingsSection, assertSettingsNavigation, assertBrandingLayout } from './appearance-controls.mjs'
 import path from 'node:path'
 import { appearanceGeometry, appearanceVisualAcceptance } from './appearance-visual.mjs'
+import { fullPaletteAcceptance } from './palettes.mjs'
 
 // Keep the deliberate HTTP failure in its own page and validate every network,
 // console and page error there. The main acceptance page still requires zero errors.
@@ -363,13 +364,14 @@ export async function appearanceAcceptance({ page, context, browser, config, cre
     light: { mode: 'inherit', color: '', colorEnd: '' },
     dark: { mode: 'inherit', color: '', colorEnd: '' },
   })
+  const fullPalettes = await fullPaletteAcceptance({ page, expect, get, send })
   await appearanceVisualAcceptance({ browser, context, page, config, folder, name, expect, result, get, send })
   result.appearance = { crossBrowser: true, relogin: true, autosave: true, ownerIsolation: true,
     history: { appearance: true, branding: true }, longBrandMobile: true,
     settingsNavigation: { desktopGroups: true, mobileSelect: true, brandingPermission: true },
     themeButton: { threeModeCycle: true, liveSystemAndReload: true },
     branding: { published: true, publicPNG: true, etag: true, reset: true, resetCancelAndKeyboard: true, unfinishedGradientConflict: gradientConflict,
-      schemeContrast, customContrast, appliedLightAndDark: true },
+      schemeContrast, fullPalettes, customContrast, appliedLightAndDark: true },
     densityGeometry: { compactRowHeight, comfortableRowHeight },
     browserZoom200Percent: true, nativeCSRF: true, nativeRBAC: true, preview: true }
 }

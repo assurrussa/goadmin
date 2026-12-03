@@ -7,18 +7,18 @@ second toy implementation. It needs no custom Vue, Redis, uploads or mail servic
 
 ## 1. Start the published example
 
-Clone the published `v0.35.0` tag and configure the required secrets. In that
+Clone the published `v0.36.0` tag and configure the required secrets. In that
 checkout's private `.env`, select the Products example. [Starter setup](../examples/starter/README.md#start-with-the-published-library)
 
 ```dotenv
-GOADMIN_VERSION=v0.35.0
+GOADMIN_VERSION=v0.36.0
 ADMIN_MODULES=products
 ```
 
 From `examples/starter`, run:
 
 ```sh
-GOADMIN_VERSION=v0.35.0 docker compose up --build
+GOADMIN_VERSION=v0.36.0 docker compose up --build
 ```
 
 Open `http://localhost:8080`. On a fresh database, register the first administrator
@@ -60,7 +60,7 @@ permission definitions does **not** grant them to every administrator.
 
 ## 3. Follow the implementation into your host
 
-The code below comes from the v0.35.0 starter. Select
+The code below comes from the v0.36.0 starter. Select
 `ADMIN_MODULES=products,product-events` and start the matching checkout
 using [source mode](../examples/starter/README.md#run-the-current-source) or
 the published command in step 1. The Products form shows the
@@ -201,8 +201,8 @@ Existing maintainer checks cover these boundaries; reuse them rather than treati
 successful compilation as end-to-end acceptance:
 
 - `go test ./features/crud ./reference/externalconsumer` from the repository root.
-- In the current checkout, run `make externalconsumer-local`. In the v0.35.0
-  checkout from step 1, run `make externalconsumer-published VERSION=v0.35.0`
+- In the current checkout, run `make externalconsumer-local`. In the v0.36.0
+  checkout from step 1, run `make externalconsumer-published VERSION=v0.36.0`
   to check the published package with that release's consumer.
 - From `examples/starter`, run `PRODUCTS_TEST_DSN='<isolated PostgreSQL URL>' go test -tags=integration -run '^TestProductsPostgresCASIsolationAndAuditRollback$' .`.
   This requires create-database privileges and creates/drops its own test database.

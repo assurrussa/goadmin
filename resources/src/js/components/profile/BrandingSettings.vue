@@ -80,6 +80,10 @@ const projectPalette = computed(() => {
     light: deriveBrandPalette('', false),
     dark: deriveBrandPalette('', true),
     surface: { light: previewSurfaceBase('light'), dark: previewSurfaceBase('dark') },
+    presetSurface: {
+      light: previewSurfaceBase('light', true),
+      dark: previewSurfaceBase('dark', true),
+    },
     picker: themePrimaryHex(appearance.dark) || oceanAccent.start,
   }
 })
@@ -97,18 +101,21 @@ const accentPalettes = computed(() =>
       }
     : projectPalette.value,
 )
-const previewPalettes = computed(() => ({
-  light: {
-    ...accentPalettes.value.light,
-    ...projectPalette.value.surface.light,
-    ...surfaceTokens(draft, 'light'),
-  },
-  dark: {
-    ...accentPalettes.value.dark,
-    ...projectPalette.value.surface.dark,
-    ...surfaceTokens(draft, 'dark'),
-  },
-}))
+const previewPalettes = computed(() => {
+  const roles = draft.paletteId ? projectPalette.value.presetSurface : projectPalette.value.surface
+  return {
+    light: {
+      ...accentPalettes.value.light,
+      ...roles.light,
+      ...surfaceTokens(draft, 'light'),
+    },
+    dark: {
+      ...accentPalettes.value.dark,
+      ...roles.dark,
+      ...surfaceTokens(draft, 'dark'),
+    },
+  }
+})
 
 function changeCanvas(theme: ThemeMode, event: Event) {
   const mode = (event.target as HTMLSelectElement).value as Canvas['mode']
@@ -146,6 +153,7 @@ type ColorDraft = ReturnType<typeof defaultSurface> & {
 }
 function copyColors(colors: ColorDraft): ColorDraft {
   return {
+    paletteId: colors.paletteId,
     accentColor: colors.accentColor,
     accentColorEnd: colors.accentColorEnd,
     linkColor: { ...colors.linkColor },
@@ -172,6 +180,12 @@ function colorSummary(colors: ColorDraft) {
   const formatted = (first: string, second: string) =>
     [first, second].filter(Boolean).join(' → ') || inherit
   return [
+    {
+      label: t('Цветовая схема'),
+      value:
+        brandingSchemes.find((scheme) => scheme.colors.paletteId === colors.paletteId)?.name ||
+        inherit,
+    },
     { label: t('Акцентный цвет'), value: formatted(colors.accentColor, colors.accentColorEnd) },
     ...themeModes.flatMap((theme) => {
       const mode = t(theme === 'dark' ? 'Тёмная' : 'Светлая')
@@ -250,6 +264,7 @@ const unregisterRecovery = registerBrandingRecovery(() => {
     path: '/auth/profile/settings',
     created: Date.now(),
     version: version.value,
+    paletteId: draft.paletteId,
     linkColor: { ...draft.linkColor },
     canvasBackground: {
       light: { ...draft.canvasBackground.light },
@@ -511,6 +526,7 @@ async function apply(reset = false) {
         version: version.value,
         ...draft,
         reset,
+        paletteId: !reset && draft.paletteId !== baseline.paletteId ? draft.paletteId : undefined,
         linkColor:
           !reset && themeModes.some((m) => draft.linkColor[m] !== baseline.linkColor[m])
             ? draft.linkColor
@@ -599,19 +615,22 @@ async function apply(reset = false) {
             }}<input
               v-model="draft.name"
               maxlength="80"
-              class="appearance-select min-w-0 w-full rounded-lg border border-border-primary bg-card px-3"
+              class="appearance-select min-w-0 w-full rounded-lg border px-3"
           /></label>
         </div>
         <div class="space-y-4 border-t border-border-secondary pt-5">
           <h3 class="font-semibold">{{ t('Цветовая схема') }}</h3>
           <p class="text-sm text-text-secondary">
-            {{ t('Схема заменит общий акцент, ссылки и фон обеих тем в черновике.') }}
+            {{
+              t('Схема задаёт палитру поверхностей, акцент, ссылки и фон в светлой и тёмной темах.')
+            }}
           </p>
           <div class="flex flex-wrap gap-2">
             <button
               v-for="scheme in brandingSchemes"
-              :key="scheme.name"
+              :key="scheme.colors.paletteId"
               type="button"
+              :aria-pressed="draft.paletteId === scheme.colors.paletteId"
               class="flex min-h-11 items-center gap-2 rounded-lg border border-border-primary bg-card px-3 text-sm font-medium"
               @click="selectScheme(scheme.colors)"
             >
@@ -651,7 +670,7 @@ async function apply(reset = false) {
             <select
               :id="accentModeId"
               :value="accentMode"
-              class="appearance-select min-w-0 w-full rounded-lg border border-border-primary bg-card px-3"
+              class="appearance-select min-w-0 w-full rounded-lg border px-3"
               @change="setAccentMode"
             >
               <option value="project">{{ t('По настройкам проекта') }}</option>
@@ -717,7 +736,7 @@ async function apply(reset = false) {
                 <select
                   :value="draft.canvasBackground[theme].mode"
                   data-part="canvas-mode"
-                  class="appearance-select rounded-lg border border-border-primary bg-card px-3"
+                  class="appearance-select rounded-lg border px-3"
                   @change="changeCanvas(theme, $event)"
                 >
                   <option value="inherit">{{ t('По настройкам проекта') }}</option>

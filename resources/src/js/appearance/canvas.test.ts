@@ -29,3 +29,26 @@ it('rebases complete groups per mode and preserves current values for legacy rec
   expect(current.canvasBackground.light).toEqual(draft.canvasBackground.light)
   expect(current.linkColor.dark).toBe('#AABBCC')
 })
+
+it('retains server palette for old recovery and carries explicit palette edits', () => {
+  const target = { ...defaultSurface(), paletteId: 'graphite' as const }
+  mergeSurfaceDraft(target, { linkColor: { light: '#123456', dark: '' } }, {})
+  expect(target.paletteId).toBe('graphite')
+  const edited = { paletteId: '' as const }
+  mergeSurfaceDraft(target, edited, { paletteId: 'graphite' })
+  expect(target.paletteId).toBe('')
+  expect(readSurface({ paletteId: 'ocean' }).paletteId).toBe('ocean')
+})
+
+it('derives neutral role tokens for each palette and mode and leaves inheritance intact', () => {
+  const ids = ['ocean', 'graphite', 'emerald', 'violet', 'mono'] as const
+  const tones = ids.map((paletteId) => {
+    const light = surfaceTokens({ paletteId }, 'light')
+    const dark = surfaceTokens({ paletteId }, 'dark')
+    expect(Object.keys(light)).toEqual(Object.keys(dark))
+    expect(light['--goadmin-palette-text']).not.toBe(dark['--goadmin-palette-text'])
+    return dark['--goadmin-palette-card']
+  })
+  expect(new Set(tones).size).toBe(ids.length)
+  expect(surfaceTokens({}, 'dark')).toEqual({})
+})

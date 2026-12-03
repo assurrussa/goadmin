@@ -128,7 +128,7 @@ function change(event: Event) {
       :required="field.required"
       :aria-invalid="!!error"
       :aria-describedby="describedBy"
-      class="appearance-select w-full rounded-lg border border-border-primary bg-card px-3 text-text-primary"
+      class="appearance-select w-full rounded-lg border px-3 text-text-primary"
       @change="change"
     >
       <option
@@ -155,7 +155,7 @@ function change(event: Event) {
       :required="field.required"
       :aria-invalid="!!message"
       :aria-describedby="describedBy"
-      class="appearance-select w-full rounded-lg border border-border-primary bg-card px-3 text-text-primary"
+      class="appearance-select w-full rounded-lg border px-3 text-text-primary"
       @input="change"
     />
     <LocalizedDatePicker

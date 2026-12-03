@@ -1,3 +1,5 @@
+import { isPaletteId, neutralPalette, type PaletteID } from './palettes'
+
 export type ThemeMode = 'light' | 'dark'
 type ThemePair<T> = Record<ThemeMode, T>
 export interface Canvas {
@@ -6,6 +8,7 @@ export interface Canvas {
   colorEnd: string
 }
 export interface BrandSurface {
+  paletteId: PaletteID
   linkColor: ThemePair<string>
   canvasBackground: ThemePair<Canvas>
 }
@@ -15,6 +18,7 @@ export const validHex = (value: unknown): value is string =>
   typeof value === 'string' && /^#[\da-f]{6}$/i.test(value)
 export const inheritCanvas = (): Canvas => ({ mode: 'inherit', color: '', colorEnd: '' })
 export const defaultSurface = (): BrandSurface => ({
+  paletteId: '',
   linkColor: { light: '', dark: '' },
   canvasBackground: { light: inheritCanvas(), dark: inheritCanvas() },
 })
@@ -31,6 +35,7 @@ export function isCanvas(value: unknown, draft = false): value is Canvas {
 
 export function readSurface(brand: Partial<BrandSurface>): BrandSurface {
   const surface = defaultSurface()
+  if (isPaletteId(brand.paletteId)) surface.paletteId = brand.paletteId
   for (const mode of themeModes) {
     const link = brand.linkColor?.[mode]
     if (validHex(link)) surface.linkColor[mode] = link
@@ -44,7 +49,7 @@ export function surfaceTokens(
   brand: Partial<BrandSurface>,
   mode: ThemeMode,
 ): Record<string, string> {
-  const tokens: Record<string, string> = {}
+  const tokens = neutralPalette(brand.paletteId, mode)
   const link = brand.linkColor?.[mode]
   if (validHex(link)) tokens['--goadmin-brand-link-color'] = link
   const bg = brand.canvasBackground?.[mode]
@@ -61,6 +66,8 @@ export function mergeSurfaceDraft(
   edited: Partial<BrandSurface>,
   base: Partial<BrandSurface>,
 ) {
+  if (edited.paletteId !== undefined && edited.paletteId !== base.paletteId)
+    target.paletteId = edited.paletteId
   for (const mode of themeModes) {
     const link = edited.linkColor?.[mode]
     if (link !== undefined && link !== base.linkColor?.[mode]) target.linkColor[mode] = link

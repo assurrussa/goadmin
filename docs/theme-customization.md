@@ -126,6 +126,28 @@ new server clears both groups. Old recovery drafts preserve the server's new
 fields. The v0.33.0 server only writes its original columns, including on reset;
 rolling back the application and bundle preserves the newer color columns.
 
+## Full color palettes
+
+Ocean, Graphite, Emerald, Violet, and Mono set the light and dark neutral
+surfaces used across the admin and sign-in shells. Choosing a palette also
+fills the existing accent, link, and canvas fields. These fields remain
+editable. Resetting one field retains the selected palette. Resetting all
+colors returns to the project's colors and keeps the brand name and logos.
+
+The branding document publishes `paletteId`. It accepts `ocean`, `graphite`,
+`emerald`, `violet`, `mono`, or the empty string for project inheritance.
+A normal PUT that omits the ID preserves it. Explicit null and unknown IDs
+are invalid. A full reset clears the ID in the same versioned write as the
+other branding fields.
+
+Upgrading preserves the current appearance until someone explicitly chooses
+a palette. Existing host color roles and documented component overrides retain
+priority. The preview resolves the same roles in both modes, including colors
+for floating dialogs and menus. To roll back to v0.36.0, deploy its server and
+UI together and retain the expanded database schema. The old server preserves
+the stored ID, even during a reset. After upgrading again the ID restores the
+base palette, while the known color fields cleared by the old reset stay clear.
+
 ## Shell variables
 
 | Variable | Default | Shared use |

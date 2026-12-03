@@ -992,7 +992,7 @@ it('publishes complete per-mode groups only after Apply, keeps the other link mo
   })
 })
 
-it('previews a paired scheme, edits one theme and publishes only the existing branding fields', async () => {
+it('previews a paired scheme, edits one theme and publishes the palette ID and branding fields', async () => {
   const root = await mount()
   const rootAccent = document.documentElement.style.getPropertyValue('--color-primary')
   input(root, 0, 'Keep name')
@@ -1022,6 +1022,7 @@ it('previews a paired scheme, edits one theme and publishes only the existing br
     reset: false,
     version: 1,
     name: 'Keep name',
+    paletteId: 'emerald',
     accentColor: '#137358',
     accentColorEnd: '',
     linkColor: { light: '#14543F', dark: '' },

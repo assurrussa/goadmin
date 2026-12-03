@@ -14,7 +14,7 @@
         {{ t('Разделы настроек') }}
         <select
           :value="section"
-          class="appearance-select rounded-lg border border-border-primary bg-card px-3 text-text-primary"
+          class="appearance-select rounded-lg border px-3 text-text-primary"
           @change="selectSection"
         >
           <optgroup v-for="group in settingsGroups" :key="group.label" :label="t(group.label)">

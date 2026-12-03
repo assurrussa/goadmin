@@ -1171,7 +1171,7 @@
   "Недавние цвета": "Recent colors",
   "Палитра": "Palette",
   "Цветовая схема": "Color scheme",
-  "Схема заменит общий акцент, ссылки и фон обеих тем в черновике.": "A scheme replaces the shared accent, links and backgrounds for both themes in your draft.",
+  "Схема задаёт палитру поверхностей, акцент, ссылки и фон в светлой и тёмной темах.": "The scheme sets surface colors, accent, links, and canvas in both light and dark modes.",
   "Вернуть цвета до выбора схемы": "Undo scheme selection",
   "Общий акцент для обеих тем": "Shared accent for both themes",
   "Наследовать цвет ссылок этой темы": "Inherit this theme’s link color",

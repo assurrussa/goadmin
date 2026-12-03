@@ -3,6 +3,12 @@
 This file records changes prepared in the checkout. A release is published only
 after a new tag and its clean-consumer checks complete.
 
+## v0.37.0 candidate
+
+- All five branding presets apply a consistent palette to navigation, cards,
+  controls, tables and dialogs in light and dark mode. Existing branding keeps
+  its current appearance until an administrator applies a preset.
+
 ## v0.36.0
 
 - Custom admin pages can carry a validated source view through links and

@@ -23,6 +23,7 @@ func (s *BrandStore) Version(ctx context.Context) (int64, error) {
 
 func (s *BrandStore) Load(ctx context.Context) (Snapshot, error) {
 	var row struct {
+		PaletteID        string `db:"palette_id"`
 		LinkColor        []byte `db:"link_color"`
 		CanvasBackground []byte `db:"canvas_background"`
 		Version          int64  `db:"version"`
@@ -33,7 +34,7 @@ func (s *BrandStore) Load(ctx context.Context) (Snapshot, error) {
 		Dark             []byte `db:"logo_dark"`
 	}
 	err := admintx.Wrap(s.db).ScanOne(ctx, "branding.load", &row,
-		`SELECT version,name,accent_color,accent_color_end,link_color,canvas_background,logo_light,logo_dark
+		`SELECT version,name,accent_color,accent_color_end,link_color,canvas_background,logo_light,logo_dark,palette_id
 FROM goadmin_branding WHERE singleton=true`)
 	if err != nil {
 		return Snapshot{}, err
@@ -42,7 +43,7 @@ FROM goadmin_branding WHERE singleton=true`)
 	// Decode only at the store boundary so cached snapshots remain immutable.
 	snapshot := Snapshot{
 		Version: row.Version, Name: row.Name, AccentColor: row.Accent, AccentColorEnd: row.AccentEnd,
-		LogoLight: string(row.Light), LogoDark: string(row.Dark),
+		LogoLight: string(row.Light), LogoDark: string(row.Dark), PaletteID: row.PaletteID,
 	}
 	if err = json.Unmarshal(row.LinkColor, &snapshot.LinkColor); err != nil {
 		return Snapshot{}, err
@@ -57,10 +58,10 @@ func (s *BrandStore) Save(ctx context.Context, version int64, next Snapshot) (in
 	var v int64
 	err := admintx.Wrap(s.db).ScanOne(ctx, "branding.save", &v,
 		`UPDATE goadmin_branding SET version=version+1,name=$2,accent_color=$3,logo_light=$4,logo_dark=$5,
-accent_color_end=$6,link_color=$7,canvas_background=$8,updated_at=NOW()
+accent_color_end=$6,link_color=$7,canvas_background=$8,palette_id=$9,updated_at=NOW()
 WHERE singleton=true AND version=$1 RETURNING version`,
 		version, next.Name, next.AccentColor, []byte(next.LogoLight), []byte(next.LogoDark), next.AccentColorEnd,
-		next.LinkColor, canvasDefaults(next.CanvasBackground))
+		next.LinkColor, canvasDefaults(next.CanvasBackground), next.PaletteID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, adminpreferences.ErrConflict
 	}

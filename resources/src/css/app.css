@@ -78,20 +78,20 @@
 
     --neutral-h: var(--hue-neutral);
     --neutral-s: var(--saturation-neutral);
-    --color-background: hsl(var(--neutral-h) 64% 95.7%);
-    --color-surface: hsl(var(--neutral-h) 62.5% 96.9%);
-    --color-surface-variant: hsl(var(--neutral-h), 16%, 92%);
-    --color-card: hsl(var(--neutral-h), 0%, 100%);
-    --color-card-hover: hsl(var(--neutral-h), 20%, 97%);
+    --color-background: hsl(var(--goadmin-palette-background, var(--neutral-h) 64% 95.7%));
+    --color-surface: hsl(var(--goadmin-palette-surface, var(--neutral-h) 62.5% 96.9%));
+    --color-surface-variant: hsl(var(--goadmin-palette-muted, var(--neutral-h) 16% 92%));
+    --color-card: hsl(var(--goadmin-palette-card, var(--neutral-h) 0% 100%));
+    --color-card-hover: hsl(var(--goadmin-palette-hover, var(--neutral-h) 20% 97%));
 
-    --color-text-primary: hsl(var(--neutral-h), 15%, 16%);
-    --color-text-secondary: hsl(var(--neutral-h), 10%, 37%);
-    --color-text-tertiary: hsl(var(--neutral-h), 9%, 43%);
-    --color-text-disabled: hsl(var(--neutral-h), 8%, 64%);
+    --color-text-primary: hsl(var(--goadmin-palette-text, var(--neutral-h) 15% 16%));
+    --color-text-secondary: hsl(var(--goadmin-palette-secondary-text, var(--neutral-h) 10% 37%));
+    --color-text-tertiary: hsl(var(--goadmin-palette-tertiary-text, var(--neutral-h) 9% 43%));
+    --color-text-disabled: hsl(var(--goadmin-palette-disabled-text, var(--neutral-h) 8% 64%));
     --color-text-white: #ffffff;
 
-    --color-border-primary: hsl(var(--neutral-h) 44% 87.5%);
-    --color-border-secondary: hsl(var(--neutral-h) 56% 93%);
+    --color-border-primary: hsl(var(--goadmin-palette-border, var(--neutral-h) 44% 87.5%));
+    --color-border-secondary: hsl(var(--goadmin-palette-divider, var(--neutral-h) 56% 93%));
     --color-border-focus: var(--color-primary);
 
     --color-success: hsl(var(--hue-success), var(--saturation-success), 38%);
@@ -128,7 +128,9 @@
 
     --color-primary-rgb: 37, 99, 200;
     --color-background-rgb: 237, 244, 251;
-    --goadmin-ocean-canvas-start: hsl(var(--neutral-h) 65% 93.3%);
+    --goadmin-ocean-canvas-start: hsl(
+      var(--goadmin-palette-background, var(--neutral-h) 65% 93.3%)
+    );
     --color-overlay: rgba(15, 23, 42, 0.45);
 
     --radius-sm: 8px;
@@ -156,42 +158,46 @@
     --color-category-yoga-text: #5e35b1;
 
     /* Semantic utilities follow the runtime palette and host overrides. */
+    --goadmin-preset-popover: hsl(var(--goadmin-palette-popover));
+    --goadmin-preset-input: hsl(var(--goadmin-palette-input));
+    --goadmin-preset-muted: hsl(var(--goadmin-palette-muted));
+    --goadmin-preset-hover: hsl(var(--goadmin-palette-hover));
     --color-foreground: var(--color-text-primary);
     --color-card-foreground: var(--color-text-primary);
-    --color-popover: var(--color-card);
+    --color-popover: var(--goadmin-preset-popover, var(--color-card));
     --color-popover-foreground: var(--color-text-primary);
     --color-primary-foreground: var(--color-primary-contrast);
-    --color-secondary: var(--color-surface);
+    --color-secondary: var(--goadmin-preset-muted, var(--color-surface));
     --color-secondary-foreground: var(--color-text-primary);
     --color-muted: var(--color-surface-variant);
     --color-muted-foreground: var(--color-text-secondary);
-    --color-accent: var(--color-surface);
+    --color-accent: var(--goadmin-preset-hover, var(--color-surface));
     --color-accent-foreground: var(--color-text-primary);
     --color-destructive: var(--color-error);
     --color-destructive-foreground: hsl(0, 0%, 98%);
     --color-border: var(--color-border-primary);
-    --color-input: var(--color-border-primary);
+    --color-input: var(--goadmin-preset-input, var(--color-border-primary));
     --color-ring: var(--color-focus-ring);
 
     /* shadcn-vue tokens (HSL components) */
-    --background: var(--neutral-h) 64% 95.7%;
-    --foreground: var(--neutral-h) 15% 16%;
-    --card: var(--neutral-h) 0% 100%;
-    --card-foreground: var(--neutral-h) 15% 16%;
-    --popover: var(--neutral-h) 0% 100%;
-    --popover-foreground: var(--neutral-h) 15% 16%;
+    --background: var(--goadmin-palette-background, var(--neutral-h) 64% 95.7%);
+    --foreground: var(--goadmin-palette-text, var(--neutral-h) 15% 16%);
+    --card: var(--goadmin-palette-card, var(--neutral-h) 0% 100%);
+    --card-foreground: var(--goadmin-palette-text, var(--neutral-h) 15% 16%);
+    --popover: var(--goadmin-palette-popover, var(--neutral-h) 0% 100%);
+    --popover-foreground: var(--goadmin-palette-text, var(--neutral-h) 15% 16%);
     --primary: var(--primary-h) var(--primary-s) var(--primary-l);
     --primary-foreground: 0 0% 100%;
-    --secondary: var(--neutral-h) 20% 95%;
-    --secondary-foreground: var(--neutral-h) 15% 16%;
-    --muted: var(--neutral-h) 16% 92%;
-    --muted-foreground: var(--neutral-h) 10% 37%;
-    --accent: var(--neutral-h) 20% 95%;
-    --accent-foreground: var(--neutral-h) 15% 16%;
+    --secondary: var(--goadmin-palette-muted, var(--neutral-h) 20% 95%);
+    --secondary-foreground: var(--goadmin-palette-text, var(--neutral-h) 15% 16%);
+    --muted: var(--goadmin-palette-muted, var(--neutral-h) 16% 92%);
+    --muted-foreground: var(--goadmin-palette-secondary-text, var(--neutral-h) 10% 37%);
+    --accent: var(--goadmin-palette-hover, var(--neutral-h) 20% 95%);
+    --accent-foreground: var(--goadmin-palette-text, var(--neutral-h) 15% 16%);
     --destructive: var(--hue-error) var(--saturation-error) 44%;
     --destructive-foreground: 0 0% 98%;
-    --border: var(--neutral-h) 17% 91%;
-    --input: var(--neutral-h) 17% 91%;
+    --border: var(--goadmin-palette-border, var(--neutral-h) 17% 91%);
+    --input: var(--goadmin-palette-input, var(--neutral-h) 17% 91%);
     --ring: var(--primary-h) var(--primary-s) 46%;
     --radius: var(--radius-md);
   }
@@ -207,23 +213,31 @@
     --color-primary-darker: hsl(var(--primary-h), var(--primary-s), 54%);
     --color-primary-contrast: hsl(var(--neutral-h), 18%, 12%);
 
-    --color-background: hsl(calc(var(--neutral-h) + 4) 40% 10.4%);
-    --color-surface: hsl(calc(var(--neutral-h) + 5) 42.5% 14.3%);
-    --color-surface-variant: hsl(var(--neutral-h), 12%, 20%);
-    --color-card: hsl(calc(var(--neutral-h) + 4) 41.5% 16.1%);
-    --color-card-hover: hsl(var(--neutral-h), 12%, 18%);
+    --color-background: hsl(
+      var(--goadmin-palette-background, calc(var(--neutral-h) + 4) 40% 10.4%)
+    );
+    --color-surface: hsl(var(--goadmin-palette-surface, calc(var(--neutral-h) + 5) 42.5% 14.3%));
+    --color-surface-variant: hsl(var(--goadmin-palette-muted, var(--neutral-h) 12% 20%));
+    --color-card: hsl(var(--goadmin-palette-card, calc(var(--neutral-h) + 4) 41.5% 16.1%));
+    --color-card-hover: hsl(var(--goadmin-palette-hover, var(--neutral-h) 12% 18%));
 
-    --color-text-primary: hsl(var(--neutral-h), 10%, 93%);
-    --color-text-secondary: hsl(var(--neutral-h), 9%, 75%);
-    --color-text-tertiary: hsl(var(--neutral-h), 8%, 65%);
-    --color-text-disabled: hsl(var(--neutral-h), 7%, 50%);
+    --color-text-primary: hsl(var(--goadmin-palette-text, var(--neutral-h) 10% 93%));
+    --color-text-secondary: hsl(var(--goadmin-palette-secondary-text, var(--neutral-h) 9% 75%));
+    --color-text-tertiary: hsl(var(--goadmin-palette-tertiary-text, var(--neutral-h) 8% 65%));
+    --color-text-disabled: hsl(var(--goadmin-palette-disabled-text, var(--neutral-h) 7% 50%));
 
-    --color-border-primary: hsl(calc(var(--neutral-h) + 1) 34.4% 25.7%);
-    --color-border-secondary: hsl(calc(var(--neutral-h) + 1) 38.6% 22.4%);
+    --color-border-primary: hsl(
+      var(--goadmin-palette-border, calc(var(--neutral-h) + 1) 34.4% 25.7%)
+    );
+    --color-border-secondary: hsl(
+      var(--goadmin-palette-divider, calc(var(--neutral-h) + 1) 38.6% 22.4%)
+    );
 
     --color-primary-rgb: 143, 178, 234;
     --color-background-rgb: 16, 25, 37;
-    --goadmin-ocean-canvas-start: hsl(calc(var(--neutral-h) + 3) 50% 17.3%);
+    --goadmin-ocean-canvas-start: hsl(
+      var(--goadmin-palette-background, calc(var(--neutral-h) + 3) 50% 17.3%)
+    );
     --color-overlay: rgba(0, 0, 0, 0.55);
 
     --color-a11y-dark: hsl(var(--neutral-h), 16%, 94%);
@@ -238,9 +252,13 @@
      * --color-* theme variables directly. Keep them synchronized with the
      * runtime dark palette instead of leaving the light @theme values active.
      */
+    --goadmin-preset-popover: hsl(var(--goadmin-palette-popover));
+    --goadmin-preset-input: hsl(var(--goadmin-palette-input));
+    --goadmin-preset-muted: hsl(var(--goadmin-palette-muted));
+    --goadmin-preset-hover: hsl(var(--goadmin-palette-hover));
     --color-foreground: var(--color-text-primary);
     --color-card-foreground: var(--color-text-primary);
-    --color-popover: var(--color-card);
+    --color-popover: var(--goadmin-preset-popover, var(--color-card));
     --color-popover-foreground: var(--color-text-primary);
     --color-primary-foreground: var(--color-primary-contrast);
     --color-secondary: var(--color-surface-variant);
@@ -251,7 +269,7 @@
     --color-accent-foreground: var(--color-text-primary);
     --color-destructive-foreground: hsl(var(--hue-error), 20%, 12%);
     --color-border: var(--color-border-primary);
-    --color-input: var(--color-border-primary);
+    --color-input: var(--goadmin-preset-input, var(--color-border-primary));
     --color-ring: var(--color-focus-ring);
 
     --color-category-gym-bg: rgba(239, 68, 68, 0.2);
@@ -282,24 +300,24 @@
     --color-badge-primary-text: hsl(var(--primary-h) var(--primary-s) 76%);
 
     /* shadcn-vue tokens (HSL components) */
-    --background: calc(var(--neutral-h) + 4) 40% 10.4%;
-    --foreground: var(--neutral-h) 10% 93%;
-    --card: calc(var(--neutral-h) + 4) 41.5% 16.1%;
-    --card-foreground: var(--neutral-h) 10% 93%;
-    --popover: var(--neutral-h) 11% 14%;
-    --popover-foreground: var(--neutral-h) 10% 93%;
+    --background: var(--goadmin-palette-background, calc(var(--neutral-h) + 4) 40% 10.4%);
+    --foreground: var(--goadmin-palette-text, var(--neutral-h) 10% 93%);
+    --card: var(--goadmin-palette-card, calc(var(--neutral-h) + 4) 41.5% 16.1%);
+    --card-foreground: var(--goadmin-palette-text, var(--neutral-h) 10% 93%);
+    --popover: var(--goadmin-palette-popover, var(--neutral-h) 11% 14%);
+    --popover-foreground: var(--goadmin-palette-text, var(--neutral-h) 10% 93%);
     --primary: var(--primary-h) var(--primary-s) var(--primary-l);
     --primary-foreground: var(--neutral-h) 18% 12%;
-    --secondary: var(--neutral-h) 12% 20%;
-    --secondary-foreground: var(--neutral-h) 10% 93%;
-    --muted: var(--neutral-h) 12% 20%;
-    --muted-foreground: var(--neutral-h) 9% 75%;
-    --accent: var(--neutral-h) 12% 18%;
-    --accent-foreground: var(--neutral-h) 10% 93%;
+    --secondary: var(--goadmin-palette-muted, var(--neutral-h) 12% 20%);
+    --secondary-foreground: var(--goadmin-palette-text, var(--neutral-h) 10% 93%);
+    --muted: var(--goadmin-palette-muted, var(--neutral-h) 12% 20%);
+    --muted-foreground: var(--goadmin-palette-secondary-text, var(--neutral-h) 9% 75%);
+    --accent: var(--goadmin-palette-hover, var(--neutral-h) 12% 18%);
+    --accent-foreground: var(--goadmin-palette-text, var(--neutral-h) 10% 93%);
     --destructive: var(--hue-error) var(--saturation-error) 72%;
     --destructive-foreground: var(--hue-error) 20% 12%;
-    --border: var(--neutral-h) 10% 23%;
-    --input: var(--neutral-h) 10% 23%;
+    --border: var(--goadmin-palette-border, var(--neutral-h) 10% 23%);
+    --input: var(--goadmin-palette-input, var(--neutral-h) 10% 23%);
     --ring: var(--primary-h) var(--primary-s) 74%;
     --radius: var(--radius-md);
   }
@@ -655,6 +673,16 @@
   --goadmin-control-height-xl: 52px;
   --goadmin-card-padding: 28px;
   --goadmin-textarea-min-height: 96px;
+}
+@layer components {
+  .appearance-select {
+    border-color: var(--color-border-primary);
+    background-color: var(--color-card);
+  }
+  :where([data-goadmin-color-palette]) .appearance-select {
+    border-color: var(--goadmin-control-border, var(--color-input));
+    background-color: var(--goadmin-control-bg, var(--goadmin-palette-control-bg));
+  }
 }
 .appearance-select {
   min-height: var(--goadmin-control-height, 36px);

@@ -54,6 +54,7 @@ func (p PersonalPayload) Validate() error {
 }
 
 type PublicBranding struct {
+	PaletteID        string            `json:"paletteId"`
 	LinkColor        ThemePair[string] `json:"linkColor"`
 	CanvasBackground ThemePair[Canvas] `json:"canvasBackground"`
 	Version          int64             `json:"version"`
@@ -64,6 +65,7 @@ type PublicBranding struct {
 	LogoDarkURL      string            `json:"logoDarkUrl"`
 }
 type BrandingPayload struct {
+	PaletteID        string            `json:"paletteId"`
 	LinkColor        ThemePair[string] `json:"linkColor"`
 	CanvasBackground ThemePair[Canvas] `json:"canvasBackground"`
 	Name             string            `json:"name"`
@@ -78,6 +80,7 @@ type BrandingDocument struct {
 	Pending bool            `json:"pending,omitempty"`
 }
 type SaveBrandingRequest struct {
+	PaletteID        json.RawMessage `json:"paletteId,omitempty"`
 	LinkColor        json.RawMessage `json:"linkColor,omitempty"`
 	CanvasBackground json.RawMessage `json:"canvasBackground,omitempty"`
 	Version          int64           `json:"version"`
@@ -91,6 +94,7 @@ type SaveBrandingRequest struct {
 
 // Snapshot stores image bytes as immutable strings, safe across shallow RCU copies.
 type Snapshot struct {
+	PaletteID        string `db:"palette_id"`
 	LinkColor        ThemePair[string]
 	CanvasBackground ThemePair[Canvas]
 	Version          int64  `db:"version"`
@@ -104,7 +108,7 @@ type Snapshot struct {
 func (s Snapshot) Public() PublicBranding {
 	p := PublicBranding{
 		Version: s.Version, Name: s.Name, AccentColor: s.AccentColor, AccentColorEnd: s.AccentColorEnd,
-		LinkColor: s.LinkColor, CanvasBackground: canvasDefaults(s.CanvasBackground),
+		PaletteID: s.PaletteID, LinkColor: s.LinkColor, CanvasBackground: canvasDefaults(s.CanvasBackground),
 	}
 	if s.LogoLight != "" {
 		p.LogoLightURL = fmt.Sprintf("/public/branding/light?v=%d", s.Version)
@@ -118,7 +122,7 @@ func (s Snapshot) Public() PublicBranding {
 func (s Snapshot) Document() BrandingDocument {
 	p := s.Public()
 	return BrandingDocument{Version: p.Version, Payload: BrandingPayload{
-		LinkColor: p.LinkColor, CanvasBackground: p.CanvasBackground,
+		PaletteID: p.PaletteID, LinkColor: p.LinkColor, CanvasBackground: p.CanvasBackground,
 		Name: p.Name, AccentColor: p.AccentColor, AccentColorEnd: p.AccentColorEnd,
 		LogoLightURL: p.LogoLightURL, LogoDarkURL: p.LogoDarkURL,
 	}}
@@ -131,6 +135,19 @@ func (r SaveBrandingRequest) apply(old Snapshot) (Snapshot, error) {
 		return Snapshot{}, ErrInvalid
 	}
 	old.Version = r.Version + 1
+	if r.PaletteID != nil {
+		raw := bytes.TrimSpace(r.PaletteID)
+		var id string
+		if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &id) != nil {
+			return Snapshot{}, ErrInvalid
+		}
+		switch id {
+		case "", "ocean", "graphite", "emerald", "violet", "mono":
+			old.PaletteID = id
+		default:
+			return Snapshot{}, ErrInvalid
+		}
+	}
 	if r.LinkColor != nil {
 		colors, err := decodePair(r.LinkColor, decodeLink)
 		if err != nil {
