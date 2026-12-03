@@ -30,6 +30,9 @@ func rolePreviewMiddleware(deps Dependencies) fiber.Handler {
 		}
 		id, _ := sess.Get(rolePreviewSessionKey).(int64)
 		sess.Release()
+		if isRecordSearchRequest(c) {
+			return recordSearchRolePreview(c, deps, admin.ID, id)
+		}
 		owner := deps.Repos.RolesService != nil && deps.Repos.RolesService.IsSuperAdmin(c, admin.ID)
 		if c.Path() == rolePreviewPath {
 			return controlRolePreview(c, deps, owner)
@@ -56,6 +59,19 @@ func rolePreviewMiddleware(deps Dependencies) fiber.Handler {
 		c.Locals("goadmin.rolePreview", state)
 		return c.Next()
 	}
+}
+
+// The core search route uses POST to keep the query out of the URL. It reads
+// records using the selected role policy and returns JSON without page props.
+func recordSearchRolePreview(c fiber.Ctx, deps Dependencies, adminID, roleID int64) error {
+	if roleID == 0 {
+		return c.Next()
+	}
+	owner := deps.Repos.RolesService != nil && deps.Repos.RolesService.IsSuperAdmin(c, adminID)
+	if err := applyRolePreview(c, deps, owner, roleID, nil); err != nil {
+		return err
+	}
+	return c.Next()
 }
 
 func denyRolePreviewLink(c fiber.Ctx, code, message string) error {
@@ -114,6 +130,9 @@ func applyRolePreview(c fiber.Ctx, deps Dependencies, owner bool, id int64, stat
 		return fiber.ErrServiceUnavailable
 	}
 	c.SetContext(policy)
+	if state == nil {
+		return nil
+	}
 	state["roleName"] = role.Name
 	state["roleId"] = strconv.FormatInt(id, 10)
 	state["actions"] = rolePreviewActionPresentation(c, deps)

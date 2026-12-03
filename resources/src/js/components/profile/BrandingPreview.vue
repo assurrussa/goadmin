@@ -2,7 +2,7 @@
 import { computed, ref, watchPostEffect, nextTick, provide } from 'vue'
 import { type ThemeMode } from '@/appearance/canvas'
 import { contrastOnSurface } from '@/appearance/brand'
-import { previewPaint } from '@/appearance/preview'
+import { previewPaint, type PreviewFloatingStyles } from '@/appearance/preview'
 import { t } from '@/i18n'
 import { House, Package } from 'lucide-vue-next'
 import AdminBrand from '@/components/layout/AdminBrand.vue'
@@ -50,11 +50,15 @@ import {
 const props = defineProps<{
   mode: ThemeMode
   palette: Record<string, string>
+  floating: PreviewFloatingStyles
   name: string
   logos: Readonly<Record<ThemeMode, string>>
 }>()
 const paint = computed(() => ({ ...props.palette, colorScheme: props.mode }))
-provide(previewPaint, paint)
+provide(
+  previewPaint,
+  computed(() => ({ base: paint.value, floating: props.floating })),
+)
 
 const link = ref<HTMLAnchorElement>()
 const lowContrast = ref(false)

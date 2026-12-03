@@ -36,6 +36,7 @@ import (
 	integrationroles "github.com/assurrussa/goadmin/internal/auth"
 	"github.com/assurrussa/goadmin/internal/authrecovery"
 	"github.com/assurrussa/goadmin/internal/dashboard"
+	"github.com/assurrussa/goadmin/internal/recordsearch"
 	"github.com/assurrussa/goadmin/internal/uploadintegration"
 	adminshared "github.com/assurrussa/goadmin/shared"
 )
@@ -119,6 +120,21 @@ func initServer(ctx context.Context, deps Dependencies, cfg Config, app *adminap
 	if err != nil {
 		return nil, fmt.Errorf("build dashboard: %w", err)
 	}
+	searchRegistry, err := recordsearch.New(extensions.searchProviders)
+	if err != nil {
+		return nil, fmt.Errorf("build record search: %w", err)
+	}
+	searchPermissions, canCheck := deps.Repos.RolesService.(recordSearchPermissions)
+	if searchRegistry.HasProviders() && !canCheck {
+		return nil, errors.New("record search requires canonical subject permission checks")
+	}
+	if searchRegistry.HasProviders() && deps.Capabilities != nil {
+		deps.Capabilities[recordSearchCapability] = true
+	}
+	shutdownConnections := func(ctx context.Context) error {
+		searchRegistry.Close()
+		return shutdownRealtime(ctx)
+	}
 
 	// Define Middlewares
 	defaultMiddlewares := make([]fiber.Handler, 0, 3+len(extensions.middlewares))
@@ -200,8 +216,8 @@ func initServer(ctx context.Context, deps Dependencies, cfg Config, app *adminap
 			csrfCookieName:  getCookieTokenName(cfg.AdminConfig),
 			publicAuthPaths: authrecovery.Paths(cfg.PasswordRecovery),
 		},
-		extensions.publicRegistered,
-		extensions.registered,
+		recordSearchHandler(searchRegistry, searchPermissions),
+		extensions,
 	)
 
 	// Build Server
@@ -225,7 +241,7 @@ func initServer(ctx context.Context, deps Dependencies, cfg Config, app *adminap
 		server.WithDisableStartupMessage(cfg.ServerConfig.DisableStartupMessage),
 		server.WithPrefork(cfg.ServerConfig.Prefork),
 		server.WithShutdown(shutdownFn),
-		server.WithShutdownConnections(shutdownRealtime),
+		server.WithShutdownConnections(shutdownConnections),
 		server.WithMiddlewares(defaultMiddlewares),
 	))
 	if err != nil {
@@ -238,6 +254,7 @@ func initServer(ctx context.Context, deps Dependencies, cfg Config, app *adminap
 
 type serverExtensions struct {
 	dashboardCards   []dashboard.Card
+	searchProviders  []recordsearch.Provider
 	staticRoutes     []StaticRoute
 	middlewares      []fiber.Handler
 	handlers         []server.Handler
@@ -258,6 +275,11 @@ func buildServerExtensions(app *adminapp.App, builders []ExtensionBuilder) (serv
 
 		if cards, ok := ext.(interface{ DashboardCards() []dashboard.Card }); ok {
 			result.dashboardCards = append(result.dashboardCards, cards.DashboardCards()...)
+		}
+		if providers, ok := ext.(interface {
+			SearchProviders() []recordsearch.Provider
+		}); ok {
+			result.searchProviders = append(result.searchProviders, providers.SearchProviders()...)
 		}
 
 		if routes, ok := ext.(StaticRoutesExtension); ok {
@@ -306,8 +328,8 @@ func buildRegisteredHandler(
 	httpWS *handlers.HTTPHandler,
 	uploadContextBuild uploadhost.ContextBuilder,
 	staticFiles staticFilesConfig,
-	publicRegistered []func(*fiber.App),
-	registered []func(*fiber.App),
+	recordSearch fiber.Handler,
+	extensions serverExtensions,
 ) func(*fiber.App) {
 	return func(fiberApp *fiber.App) {
 		registerSessionMaintenance(fiberApp, deps, staticFiles.adminConfig)
@@ -317,7 +339,7 @@ func buildRegisteredHandler(
 		if httpWS != nil {
 			registerRealtimeRoute(fiberApp, deps.System.AdminAuthService, httpWS, staticFiles.csrfCookieName)
 		}
-		registerStaticRoutes(fiberApp, opts.publicFS, staticFiles.routes, publicRegistered, staticFiles.uploadsRoot,
+		registerStaticRoutes(fiberApp, opts.publicFS, staticFiles.routes, extensions.publicRegistered, staticFiles.uploadsRoot,
 			deps.Repos.FileRepo,
 			app.Guard(integrationroles.PermissionDomainUploads, integrationroles.PermissionActionRead),
 			adminmiddleware.AuthAdminMiddlewareWithPublicPaths(
@@ -328,6 +350,7 @@ func buildRegisteredHandler(
 			adminHistoryMiddleware(app.HTTPManager()),
 			rolePreviewMiddleware(deps),
 		)
+		fiberApp.Post(RecordSearchPath, recordSearch)
 		for _, transport := range opts.uploadTransports {
 			store := transport.TusStore
 			if store == nil {
@@ -349,7 +372,7 @@ func buildRegisteredHandler(
 			)
 		}
 
-		for _, register := range registered {
+		for _, register := range extensions.registered {
 			register(fiberApp)
 		}
 	}

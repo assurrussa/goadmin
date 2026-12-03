@@ -350,6 +350,23 @@ func TestDashboardPublicContract(t *testing.T) {
 	}
 }
 
+func TestRecordSearchPublicContract(t *testing.T) {
+	extension := adminhost.NewExtension().WithSearchProviders(adminhost.SearchProvider{
+		Key: "consumer.reports",
+		Title: adminhost.SearchText{Text: "Reports", RU: "Отчёты"},
+		PermissionKey: adminhost.NewPermissionKey("reports", "read"),
+		Search: func(_ context.Context, actor adminhost.Actor, query string, limit int) ([]adminhost.SearchItem, error) {
+			if actor.IsZero() || query == "" || limit == 0 {
+				return nil, nil
+			}
+			return []adminhost.SearchItem{{Key: "weekly", Title: "Weekly report", Href: "/reports/weekly"}}, nil
+		},
+	})
+	if extension == nil {
+		t.Fatal("record search must use supported facade types only")
+	}
+}
+
 func TestHostNavigationContract(t *testing.T) {
 	source := adminhost.NavigationSource{Path: "/reports", QueryKeys: []string{"period"}}
 	const query = "/reports?period=week"

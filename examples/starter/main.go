@@ -289,7 +289,7 @@ func run() error {
 			if moduleErr != nil {
 				return moduleErr
 			}
-			modules = append(modules, products)
+			modules = append(modules, products, productSearchModule(starterDB))
 		}
 		if selected["products-mcp"] {
 			read, moduleErr := mcp.Module(agentConfig, productsResource(), productsReader(productRepo{starterDB}))
